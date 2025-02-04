@@ -1,0 +1,17 @@
+solver:
+  timeout_ms: 5000
+  memory_limit_mb: 4096
+  proof_mode: true
+  model_validation: true
+  
+tactics:
+  - "simplify"
+  - "split-all"
+  - "solve-eqs"
+  - "smt"
+
+sorts:
+  - Int
+  - Bool
+  - Real
+  - "Array Int Int" 
