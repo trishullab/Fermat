@@ -1,0 +1,23 @@
+name: .conda
+channels:
+  - defaults
+  - conda-forge
+  - pytorch
+dependencies:
+  - python=3.10
+  - pip
+  - networkx
+  - numpy
+  - pytorch
+  - pyyaml
+  - anthropic
+  - pytest
+  - black
+  - flake8
+  - mypy
+  - pip:
+    - openai
+    - google-generativeai 
+    - z3-solver
+    - "litellm>=0.9.0"  # Specify newer version of litellm
+    - tiktoken
