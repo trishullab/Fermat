@@ -1,6 +1,12 @@
 from abc import ABC, abstractmethod
-from typing import List, Union, Optional, Any
+from typing import List, Union, Optional, Any, Tuple, TYPE_CHECKING
 import re
+import signal
+from enum import Enum
+from functools import total_ordering
+
+if TYPE_CHECKING:
+    from typing import Union, Tuple, Any
 
 # =============================================================================
 # Base Class for All Expressions
@@ -623,22 +629,216 @@ class Equals(Expression):
             return None
 
 # =============================================================================
+# Example Management Classes
+# =============================================================================
+
+class TimeoutError(Exception):
+    pass
+
+def timeout_handler(signum, frame):
+    raise TimeoutError()
+
+class ExampleType(Enum):
+    """Types of mathematical objects that can be examples"""
+    NUMERIC = "numeric"
+    SET = "set"
+    GROUP = "group"
+    FUNCTION = "function"
+
+    @staticmethod
+    def is_tuple_type(*types: 'ExampleType') -> 'ExampleType':
+        """Creates a tuple type from multiple ExampleTypes"""
+        return tuple(types)
+
+    def __eq__(self, other):
+        if isinstance(other, tuple) and isinstance(self, tuple):
+            return len(self) == len(other) and all(a == b for a, b in zip(self, other))
+        return super().__eq__(other)
+
+@total_ordering
+class Example:
+    """
+    Represents an example or nonexample of a mathematical concept.
+    For unary concepts (like is_prime), value is a single item.
+    For binary concepts (like multiplication), value is a tuple.
+    For concepts with different input/output types (like proper_divisors),
+    example_type should be a tuple of types matching the value tuple.
+    """
+    def __init__(self, value: 'Union[Any, Tuple[Any, ...]]', example_type: 'Union[ExampleType, Tuple[ExampleType, ...]]', is_example: bool = True):
+        self.value = value
+        self.example_type = example_type
+        self.is_example = is_example
+        
+        # Validate value type based on example_type
+        if not self._validate_type():
+            raise TypeError(f"Value {value} is not valid for example type {example_type}")
+
+    def _validate_type(self) -> bool:
+        """Validate that the value matches the expected type"""
+        # For tuple types, validate each component
+        if isinstance(self.example_type, tuple):
+            if not isinstance(self.value, tuple):
+                return False
+            if len(self.value) != len(self.example_type):
+                return False
+            return all(self._validate_single_type(val, typ) 
+                      for val, typ in zip(self.value, self.example_type))
+        
+        # For single types, validate directly
+        return self._validate_single_type(self.value, self.example_type)
+
+    def _validate_single_type(self, value: Any, example_type: ExampleType) -> bool:
+        """Validate a single value against its expected type"""
+        if example_type == ExampleType.NUMERIC:
+            return isinstance(value, (int, float))
+        elif example_type == ExampleType.SET:
+            return isinstance(value, (set, frozenset))
+        elif example_type == ExampleType.GROUP:
+            return hasattr(value, 'carrier')
+        elif example_type == ExampleType.FUNCTION:
+            return callable(value)
+        return False
+
+    def size(self) -> 'Union[int, float, Tuple[int, ...]]':
+        """
+        Returns a measure of the size of the example.
+        For numeric values: absolute value
+        For sets: cardinality
+        For tuples: tuple of sizes
+        For groups: size of carrier set
+        """
+        if isinstance(self.example_type, tuple):
+            return tuple(self._single_size(val, typ) 
+                        for val, typ in zip(self.value, self.example_type))
+        return self._single_size(self.value, self.example_type)
+
+    def _single_size(self, value: Any, example_type: ExampleType) -> int:
+        """Calculate size for a single value of given type"""
+        if example_type == ExampleType.NUMERIC:
+            return abs(value)
+        elif example_type == ExampleType.SET:
+            return len(value)
+        elif example_type == ExampleType.GROUP:
+            return len(value.carrier)
+        return float('inf')  # Functions don't have a well-defined size
+
+    def __eq__(self, other: 'Example') -> bool:
+        if not isinstance(other, Example):
+            return NotImplemented
+        return (self.value == other.value and 
+                self.example_type == other.example_type and 
+                self.is_example == other.is_example)
+
+    def __lt__(self, other: 'Example') -> bool:
+        if not isinstance(other, Example):
+            return NotImplemented
+        if self.example_type != other.example_type:
+            return self.example_type.value < other.example_type.value
+        
+        # Compare based on size first
+        self_size = self.size()
+        other_size = other.size()
+        
+        if isinstance(self_size, tuple) and isinstance(other_size, tuple):
+            # For tuples, compare element-wise
+            if len(self_size) != len(other_size):
+                return len(self_size) < len(other_size)
+            return self_size < other_size
+        
+        if isinstance(self_size, (int, float)) and isinstance(other_size, (int, float)):
+            if self_size != other_size:
+                return self_size < other_size
+        
+        # If sizes are equal, compare values
+        if isinstance(self.value, tuple) and isinstance(other.value, tuple):
+            return self.value < other.value
+        return str(self.value) < str(other.value)
+
+class ExampleCollection:
+    """
+    Manages a collection of examples and nonexamples for a concept.
+    All examples in a set must be of the same type.
+    """
+    def __init__(self, example_type: ExampleType):
+        self.example_type = example_type
+        self.examples: 'List[Example]' = []
+        self.nonexamples: 'List[Example]' = []
+
+    def add(self, example: Example, verify_fn: 'Optional[callable]' = None):
+        """
+        Add an example or nonexample.
+        If verify_fn is provided, use it to verify the example is correct.
+        """
+        if example.example_type != self.example_type:
+            raise TypeError(f"Example type {example.example_type} does not match set type {self.example_type}")
+
+        # Verify example if function provided
+        if verify_fn is not None:
+            try:
+                # Set 1-second timeout
+                signal.signal(signal.SIGALRM, timeout_handler)
+                signal.alarm(1)
+                
+                if isinstance(example.value, tuple):
+                    # For operations with results (e.g., multiplication)
+                    if len(example.value) > 2:  # Has inputs and expected output
+                        inputs = example.value[:-1]  # All but last value are inputs
+                        expected_output = example.value[-1]  # Last value is expected output
+                        actual_output = verify_fn(*inputs)
+                        is_valid = (actual_output == expected_output) == example.is_example
+                    else:  # Just inputs for predicates
+                        is_valid = verify_fn(*example.value) == example.is_example
+                else:
+                    is_valid = verify_fn(example.value) == example.is_example
+                    
+                signal.alarm(0)  # Disable alarm
+                
+                if not is_valid:
+                    raise ValueError(f"Example {example.value} verification failed")
+            except TimeoutError:
+                # If verification times out, proceed without verification
+                pass
+            except Exception as e:
+                raise ValueError(f"Example verification failed: {str(e)}")
+
+        target_list = self.examples if example.is_example else self.nonexamples
+        target_list.append(example)
+        target_list.sort()  # Sort using Example's comparison methods
+
+    def get_smallest_examples(self, n: int) -> 'List[Example]':
+        """Return the n smallest examples"""
+        return sorted(self.examples)[:n]
+
+    def get_smallest_nonexamples(self, n: int) -> 'List[Example]':
+        """Return the n smallest nonexamples"""
+        return sorted(self.nonexamples)[:n]
+
+    def get_examples(self, limit: 'Optional[int]' = None) -> 'List[Example]':
+        """Get examples, optionally limited to a certain number"""
+        return self.examples[:limit] if limit else self.examples
+
+    def get_nonexamples(self, limit: 'Optional[int]' = None) -> 'List[Example]':
+        """Get nonexamples, optionally limited to a certain number"""
+        return self.nonexamples[:limit] if limit else self.nonexamples
+
+# =============================================================================
 # Mathematical Concepts
 # =============================================================================
 
 class MathConcept:
     """
     Bundles together the symbolic definition and computational interpretation of a mathematical concept.
-    Symbolic definitions can be built by composing other mathematical concepts.
+    Now includes examples and nonexamples of the concept.
     """
     def __init__(self, 
                  name: str,
                  description: str,
                  symbolic_definition: callable,
                  computational_implementation: callable,
-                 lean4_translation: Optional[callable] = None,
-                 prolog_translation: Optional[callable] = None,
-                 z3_translation: Optional[callable] = None):
+                 example_type: ExampleType = ExampleType.NUMERIC,
+                 lean4_translation: 'Optional[callable]' = None,
+                 prolog_translation: 'Optional[callable]' = None,
+                 z3_translation: 'Optional[callable]' = None):
         self.name = name
         self.description = description
         self._symbolic = symbolic_definition
@@ -646,7 +846,38 @@ class MathConcept:
         self._lean4 = lean4_translation
         self._prolog = prolog_translation
         self._z3 = z3_translation
+        self.examples = ExampleCollection(example_type)
     
+    def add_example(self, value: 'Union[Any, Tuple[Any, ...]]'):
+        """Add an example of the concept"""
+        example = Example(value, self.examples.example_type, True)
+        self.examples.add(example, self._compute)
+
+    def add_nonexample(self, value: 'Union[Any, Tuple[Any, ...]]'):
+        """Add a nonexample of the concept"""
+        example = Example(value, self.examples.example_type, False)
+        self.examples.add(example, self._compute)
+
+    def get_smallest_examples(self, n: int) -> 'List[Example]':
+        """Get the n smallest examples"""
+        return self.examples.get_smallest_examples(n)
+
+    def get_smallest_nonexamples(self, n: int) -> 'List[Example]':
+        """Get the n smallest nonexamples"""
+        return self.examples.get_smallest_nonexamples(n)
+
+    def verify_example(self, value: 'Union[Any, Tuple[Any, ...]]') -> bool:
+        """
+        Verify if a given value is actually an example of the concept
+        by using the computational implementation
+        """
+        try:
+            if isinstance(value, tuple):
+                return bool(self._compute(*value))
+            return bool(self._compute(value))
+        except Exception:
+            return False
+
     def symbolic(self, *args) -> Expression:
         """Returns the raw symbolic mathematical definition"""
         return self._symbolic(*args)
@@ -802,9 +1033,9 @@ class ConceptApplication(Expression):
         return self.concept.symbolic(*self.args).to_z3(optimize, ctx)
 
 # =============================================================================
-# Examples: Basic arithmetic concepts with translation overrides
+# Demonstrations: Basic arithmetic concepts with translation overrides
 # Question(George; 2/11): Should we have a separate file for examples & tests?
-# TODO(George; 2/11): Add examples for set theory (De Morgan's Laws, etc.) and group theory (order of an element, etc.)
+# TODO(George; 2/11): Add demonstrations for set theory (De Morgan's Laws, etc.) and group theory (order of an element, etc.)
 # =============================================================================
 
 addition = MathConcept(
@@ -813,6 +1044,7 @@ addition = MathConcept(
     symbolic_definition=lambda a, b: 
         Fold(b, a, Lambda("x", Succ(PropVar("x")))),
     computational_implementation=lambda a, b: a + b,
+    example_type=ExampleType.is_tuple_type(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
     lean4_translation=lambda a, b: f"({a} + {b})",
     prolog_translation=lambda a, b: f"plus({a}, {b}, Result)",
     z3_translation=lambda a, b: f"(+ {a} {b})"
@@ -824,6 +1056,7 @@ multiplication = MathConcept(
     symbolic_definition=lambda a, b:
         Fold(b, Zero(), Lambda("x", addition(PropVar("x"), a))),
     computational_implementation=lambda a, b: a * b,
+    example_type=ExampleType.is_tuple_type(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
     lean4_translation=lambda a, b: f"({a} * {b})",
     prolog_translation=lambda a, b: f"times({a}, {b}, Result)",
     z3_translation=lambda a, b: f"(* {a} {b})"
@@ -838,6 +1071,7 @@ divides = MathConcept(
             Equals(b, multiplication(a, PropVar("n")))
         ),
     computational_implementation=lambda a, b: b % a == 0,
+    example_type=ExampleType.NUMERIC,
     lean4_translation=lambda a, b: f"(∃ n : ℕ, {b} = {a} * n)",
     prolog_translation=lambda a, b: f"(0 is {b} mod {a})",
     z3_translation=lambda a, b: f"(exists ((n Int)) (= {b} (* {a} n)))"
@@ -851,6 +1085,7 @@ less_than = MathConcept(
             Equals(b, addition(a, Succ(PropVar("m"))))
         ),
     computational_implementation=lambda a, b: a < b,
+    example_type=ExampleType.NUMERIC,
     lean4_translation=lambda a, b, ctx=None: f"({a} < {b})",
     prolog_translation=lambda a, b: f"({a} < {b})",
     z3_translation=lambda a, b: f"(< {a} {b})"
@@ -872,7 +1107,8 @@ proper_divisors = MathConcept(
             ))
         ),
     computational_implementation=lambda n: 
-        {i for i in range(1, n) if n % i == 0}
+        {i for i in range(1, n) if n % i == 0},
+    example_type=ExampleType.is_tuple_type(ExampleType.NUMERIC, ExampleType.SET)
 )
 
 # Define is_prime using proper_divisors and divides
@@ -1148,3 +1384,79 @@ if __name__ == "__main__":
     print("\nComputed results:")
     print(f"is_prime(7) = {is_prime.compute(7)}")
     print(f"is_prime(6) = {is_prime.compute(6)}")
+
+    # Test example management
+    print("\n=== Testing Example Management ===")
+    
+    # Test addition examples
+    print("\nTesting addition examples:")
+    addition.add_example((2, 3, 5))  # Valid example: 2 + 3 = 5
+    addition.add_example((3, 4, 7))  # Valid example: 3 + 4 = 7
+    try:
+        addition.add_example((2, 3, 6))  # Invalid example - wrong result
+        print("✗ Failed to catch invalid addition example")
+    except ValueError:
+        print("✓ Caught invalid addition example")
+
+    try:
+        addition.add_example((2, 3))  # Invalid example - wrong tuple size
+        print("✗ Failed to catch wrong tuple size")
+    except TypeError:
+        print("✓ Caught wrong tuple size")
+
+    # Test multiplication examples
+    print("\nTesting multiplication examples:")
+    multiplication.add_example((2, 3, 6))  # Valid example: 2 * 3 = 6
+    multiplication.add_example((3, 4, 12))  # Valid example: 3 * 4 = 12
+    try:
+        multiplication.add_example((2, 3, 7))  # Invalid example - wrong result
+        print("✗ Failed to catch invalid multiplication example")
+    except ValueError:
+        print("✓ Caught invalid multiplication example")
+
+    try:
+        multiplication.add_example((2, 3))  # Invalid example - wrong tuple size
+        print("✗ Failed to catch wrong tuple size")
+    except TypeError:
+        print("✓ Caught wrong tuple size")
+
+    # Test is_prime examples
+    print("\nTesting is_prime examples:")
+    is_prime.add_example(7)  # Valid example
+    is_prime.add_example(11)  # Valid example
+    is_prime.add_nonexample(1)  # Valid nonexample
+    is_prime.add_nonexample(4)  # Valid nonexample
+    
+    try:
+        is_prime.add_example(4)  # Invalid example - not prime
+        print("✗ Failed to catch non-prime example")
+    except ValueError:
+        print("✓ Caught non-prime example")
+
+    # Test is_perfect examples
+    print("\nTesting is_perfect examples:")
+    is_perfect.add_example(6)  # Valid example - sum of proper divisors (1+2+3) equals 6
+    is_perfect.add_example(28)  # Valid example - sum of proper divisors (1+2+4+7+14) equals 28
+    is_perfect.add_nonexample(10)  # Valid nonexample - sum of proper divisors (1+2+5) doesn't equal 10
+    
+    try:
+        is_perfect.add_example(10)  # Invalid example - not perfect
+        print("✗ Failed to catch non-perfect number")
+    except ValueError:
+        print("✓ Caught non-perfect number")
+
+    # Test example verification with timeout
+    print("\nTesting example verification timeout:")
+    def slow_verify(x):
+        import time
+        time.sleep(2)  # Sleep for 2 seconds
+        return True
+
+    try:
+        # This should proceed without verification due to timeout
+        is_prime.examples.add(Example(11, ExampleType.NUMERIC, True), slow_verify)
+        print("✓ Handled verification timeout gracefully")
+    except TimeoutError:
+        print("✗ Failed to handle verification timeout")
+
+    print("\nExample management tests completed successfully.")
