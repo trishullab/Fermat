@@ -55,3 +55,4 @@ htmlcov/
 
 # Packages 
 packages/
+.lake
