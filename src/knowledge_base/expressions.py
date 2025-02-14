@@ -738,95 +738,6 @@ class Group(Expression):
 
         return True
 
-    def group_axioms(self) -> Expression:
-        """
-        Returns a symbolic expression representing the group axioms.
-        This expression uses our DSL constructs (Forall, Implies, And, Equals, In, and Apply).
-        Note: Here we assume that the carrier has an associated domain.
-        """
-        # For clarity, we name our group components symbolically.
-        a, b, c = PropVar("a"), PropVar("b"), PropVar("c")
-        # Closure: ∀ a, b ∈ carrier, op(a, b) ∈ carrier.
-        closure = Forall(
-            "a",
-            self.carrier.domain,
-            Forall(
-                "b",
-                self.carrier.domain,
-                Implies(
-                    And(In(a, self.carrier), In(b, self.carrier)),
-                    In(ConceptApplication(self.op, a, b), self.carrier),
-                ),
-            ),
-        )
-        # Associativity: ∀ a, b, c ∈ carrier, op(op(a, b), c) = op(a, op(b, c)).
-        associativity = Forall(
-            "a",
-            self.carrier.domain,
-            Forall(
-                "b",
-                self.carrier.domain,
-                Forall(
-                    "c",
-                    self.carrier.domain,
-                    Implies(
-                        And(
-                            In(a, self.carrier),
-                            In(b, self.carrier),
-                            In(c, self.carrier),
-                        ),
-                        Equals(
-                            ConceptApplication(
-                                self.op, ConceptApplication(self.op, a, b), c
-                            ),
-                            ConceptApplication(
-                                self.op, a, ConceptApplication(self.op, b, c)
-                            ),
-                        ),
-                    ),
-                ),
-            ),
-        )
-        # Identity: identity ∈ carrier and ∀ a ∈ carrier, op(identity, a) = a and op(a, identity) = a.
-        identity_axiom = And(
-            In(self.identity, self.carrier),
-            Forall(
-                "a",
-                self.carrier.domain,
-                Implies(
-                    In(a, self.carrier),
-                    And(
-                        Equals(ConceptApplication(self.op, self.identity, a), a),
-                        Equals(ConceptApplication(self.op, a, self.identity), a),
-                    ),
-                ),
-            ),
-        )
-        # Inverses: ∀ a ∈ carrier, inv(a) ∈ carrier and op(a, inv(a)) = identity and op(inv(a), a) = identity.
-        inverse_axiom = Forall(
-            "a",
-            self.carrier.domain,
-            Implies(
-                In(a, self.carrier),
-                And(
-                    In(ConceptApplication(self.inverse, a), self.carrier),
-                    Equals(
-                        ConceptApplication(
-                            self.op, a, ConceptApplication(self.inverse, a)
-                        ),
-                        self.identity,
-                    ),
-                    Equals(
-                        ConceptApplication(
-                            self.op, ConceptApplication(self.inverse, a), a
-                        ),
-                        self.identity,
-                    ),
-                ),
-            ),
-        )
-        return And(closure, associativity, identity_axiom, inverse_axiom)
-
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return (
             f"Group({self.carrier.to_lean4(optimize, ctx)}, "
@@ -902,28 +813,6 @@ class AbelianGroup(Group):
                         raise ValueError(
                             f"Commutativity violated: op({a}, {b}) != op({b}, {a})"
                         )
-
-    def group_axioms(self) -> Expression:
-        """
-        Returns a symbolic expression representing the abelian group axioms.
-        This includes all the standard group axioms plus the commutativity condition.
-        """
-        # Get the standard group axioms from the parent.
-        base_axioms = super().group_axioms()
-        # Define commutativity symbolically: ∀ a, b ∈ carrier, op(a, b) = op(b, a)
-        commutativity = Forall(
-            "a",
-            self.carrier.domain,
-            Forall(
-                "b",
-                self.carrier.domain,
-                Equals(
-                    ConceptApplication(self.op, PropVar("a"), PropVar("b")),
-                    ConceptApplication(self.op, PropVar("b"), PropVar("a")),
-                ),
-            ),
-        )
-        return And(base_axioms, commutativity)
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         # For Lean, you might indicate that the group is abelian in the translation.
