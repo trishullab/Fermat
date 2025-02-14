@@ -43,6 +43,7 @@ class ExampleType(Enum):
     SET = "set"
     GROUP = "group"
     FUNCTION = "function"
+    ANY = "ANY"
 
     @staticmethod
     def is_tuple_type(*types: "ExampleType") -> "ExampleType":

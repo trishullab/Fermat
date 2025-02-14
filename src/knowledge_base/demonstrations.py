@@ -41,6 +41,7 @@ from .expressions import (
     SetCardinality,
     SetSum,
     Fold,
+    Group,
 )
 from .entities import (
     Concept,
@@ -482,144 +483,64 @@ power_set = Concept(
     ),  # Input is a set, output is a set (of sets)
 )
 
-
 # =============================================================================
 # Demonstrations: Group Theory Concepts & Conjectures
 # =============================================================================
 
-# Define group
-group = Concept(
-    name="group",
-    description="A set G with a binary operation * that satisfies closure, associativity, identity, and invertibility",
-    symbolic_definition=lambda G, op: And(
-        # Closure: ∀ a, b ∈ G, a * b ∈ G
-        Forall(
-            "a",
-            G.domain,
-            Forall("b", G.domain, In(Apply(op, PropVar("a"), PropVar("b")), G)),
-        ),
-        And(
-            # Associativity: ∀ a, b, c ∈ G, (a * b) * c = a * (b * c)
-            Forall(
-                "a",
-                G.domain,
-                Forall(
-                    "b",
-                    G.domain,
-                    Forall(
-                        "c",
-                        G.domain,
-                        Equals(
-                            Apply(
-                                op, Apply(op, PropVar("a"), PropVar("b")), PropVar("c")
-                            ),
-                            Apply(
-                                op, PropVar("a"), Apply(op, PropVar("b"), PropVar("c"))
-                            ),
-                        ),
-                    ),
-                ),
-            ),
-            And(
-                # Identity: ∃ e ∈ G, ∀ a ∈ G, a * e = e * a = a
-                Exists(
-                    "e",
-                    G.domain,
-                    And(
-                        Forall(
-                            "a",
-                            G.domain,
-                            And(
-                                Equals(
-                                    Apply(op, PropVar("a"), PropVar("e")), PropVar("a")
-                                ),
-                                Equals(
-                                    Apply(op, PropVar("e"), PropVar("a")), PropVar("a")
-                                ),
-                            ),
-                        ),
-                        # Invertibility: ∀ a ∈ G, ∃ b ∈ G, a * b = b * a = e
-                        Forall(
-                            "a",
-                            G.domain,
-                            Exists(
-                                "b",
-                                G.domain,
-                                And(
-                                    Equals(
-                                        Apply(op, PropVar("a"), PropVar("b")),
-                                        PropVar("e"),
-                                    ),
-                                    Equals(
-                                        Apply(op, PropVar("b"), PropVar("a")),
-                                        PropVar("e"),
-                                    ),
-                                ),
-                            ),
-                        ),
-                    ),
-                ),
-            ),
-        ),
+# Define group cardinality
+group_cardinality = Concept(
+    name="group_cardinality",
+    description=(
+        "The cardinality of a group is the number of elements in its carrier (underlying set). "
+        "For a group represented as an instance of Group, this is simply the size of its carrier."
     ),
-    computational_implementation=lambda G, op, e: all(
-        op(a, b) in G
-        and e in G
-        and op(op(a, b), c) == op(a, op(b, c))
-        and op(a, e) == a
-        and op(e, a) == a
-        and any(op(a, b) == e and op(b, a) == e for b in G)
-        for a in G
-        for b in G
-        for c in G
-    ),
-    example_type=ExampleType.is_tuple_type(ExampleType.SET, ExampleType.FUNCTION),
+    # Symbolically, we extract the carrier (a Set) from the group and apply SetCardinality.
+    symbolic_definition=lambda grp: SetCardinality(grp.carrier),
+    # Computationally, we evaluate the carrier to a concrete Python set and take its length.
+    computational_implementation=lambda grp: len(grp.carrier.evaluate()),
+    # We assume the input is of a GROUP type (or ANY if not otherwise defined) and the output is numeric.
+    example_type=ExampleType.is_tuple_type(ExampleType.ANY, ExampleType.NUMERIC),
+    lean4_translation=lambda grp: f"|{grp.carrier.to_lean4()}|",
+    prolog_translation=lambda grp: f"group_cardinality({grp.carrier.to_prolog()}, Result)",
+    z3_translation=lambda grp: f"(cardinality {grp.carrier.to_z3()})",
 )
 
-# Define abelian group
+
 abelian_group = Concept(
     name="abelian_group",
-    description="An abelian group is a group whose binary operation is commutative.",
-    symbolic_definition=lambda G, op: And(
-        # Must be a group...
-        group.symbolic_definition(G, op),
-        # ...and the operation is commutative: ∀ a, b ∈ G, a * b = b * a
+    description=(
+        "An abelian group is a group whose binary operation is commutative. "
+        "That is, for all elements a and b in the group, op(a, b) = op(b, a)."
+    ),
+    symbolic_definition=lambda grp: And(
+        # First, ensure that the group axioms hold.
+        grp.group_axioms(),
+        # Then, add the commutativity axiom: ∀ a, b ∈ carrier, op(a, b) = op(b, a)
         Forall(
             "a",
-            G.domain,
+            grp.carrier.domain,
             Forall(
                 "b",
-                G.domain,
+                grp.carrier.domain,
                 Equals(
-                    Apply(op, PropVar("a"), PropVar("b")),
-                    Apply(op, PropVar("b"), PropVar("a")),
+                    ConceptApplication(grp.op, PropVar("a"), PropVar("b")),
+                    ConceptApplication(grp.op, PropVar("b"), PropVar("a")),
                 ),
             ),
         ),
     ),
-    computational_implementation=lambda G, op: (
-        group.computational_implementation(G, op)
-        and all(op(a, b) == op(b, a) for a in G for b in G)
+    computational_implementation=lambda grp: all(
+        grp.op(a, b) == grp.op(b, a)
+        for a in grp.carrier.evaluate()
+        for b in grp.carrier.evaluate()
     ),
-    example_type=ExampleType.is_tuple_type(ExampleType.SET, ExampleType.FUNCTION),
-)
-
-subgroup = Concept(
-    name="subgroup",
-    description="A subgroup H of a group G is a subset of G that forms a group under the same binary operation.",
-    symbolic_definition=lambda G, H, op: And(
-        # H is a subset of G
-        subset.symbolic_definition(H, G),
-        # H with op must itself satisfy the group axioms
-        group.symbolic_definition(H, op),
+    example_type=ExampleType.is_tuple_type(ExampleType.ANY, ExampleType.BOOLEAN),
+    lean4_translation=lambda grp: (
+        f"(∀ a b ∈ {grp.carrier.to_lean4()}, "
+        f"{grp.op.to_lean4()} a b = {grp.op.to_lean4()} b a)"
     ),
-    computational_implementation=lambda G, H, op: (
-        subset.computational_implementation(H, G)
-        and group.computational_implementation(H, op)
-    ),
-    example_type=ExampleType.is_tuple_type(
-        ExampleType.SET, ExampleType.SET, ExampleType.FUNCTION
-    ),
+    prolog_translation=lambda grp: f"abelian_group({grp.to_prolog()}, Result)",
+    z3_translation=lambda grp: f"(abelian_group {grp.to_z3()})",
 )
 
 
