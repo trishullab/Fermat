@@ -19,19 +19,13 @@ The module also includes comprehensive tests and demonstrations that can be run 
 """
 
 from typing import List, Union, Optional, Any, Tuple, Set
-from .expressions import (
+from .entities import (
     Expression, PropVar, Not, And, Or, Implies,
     Forall, Exists, Set, SetDomain, In,
     Zero, Succ, Nat, NatDomain, Lambda, Apply, Equals,
-    SetCardinality, SetSum, Fold
-)
-from .entities import (
-    Concept,
-    ExampleType,
-    Example,
-    Conjecture,
-    ConceptApplication,
-    Context
+    SetCardinality, SetSum, Fold,
+    Concept, ExampleType, Example, Conjecture, ConceptApplication, Context,
+    ExampleStructure, ConceptType
 )
 
 # =============================================================================
@@ -44,7 +38,11 @@ addition = Concept(
     symbolic_definition=lambda a, b: 
         Fold(b, a, Lambda("x", Succ(PropVar("x")))),
     computational_implementation=lambda a, b: a + b,
-    example_type=ExampleType.is_tuple_type(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
+        input_arity=2
+    ),
     lean4_translation=lambda a, b: f"({a} + {b})",
     prolog_translation=lambda a, b: f"plus({a}, {b}, Result)",
     z3_translation=lambda a, b: f"(+ {a} {b})"
@@ -56,7 +54,11 @@ multiplication = Concept(
     symbolic_definition=lambda a, b:
         Fold(b, Zero(), Lambda("x", addition(PropVar("x"), a))),
     computational_implementation=lambda a, b: a * b,
-    example_type=ExampleType.is_tuple_type(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
+        input_arity=2
+    ),
     lean4_translation=lambda a, b: f"({a} * {b})",
     prolog_translation=lambda a, b: f"times({a}, {b}, Result)",
     z3_translation=lambda a, b: f"(* {a} {b})"
@@ -71,7 +73,11 @@ divides = Concept(
             Equals(b, multiplication(a, PropVar("n")))
         ),
     computational_implementation=lambda a, b: b % a == 0,
-    example_type=ExampleType.NUMERIC,
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.PREDICATE,
+        component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+        input_arity=2
+    ),
     lean4_translation=lambda a, b: f"(∃ n : ℕ, {b} = {a} * n)",
     prolog_translation=lambda a, b: f"(0 is {b} mod {a})",
     z3_translation=lambda a, b: f"(exists ((n Int)) (= {b} (* {a} n)))"
@@ -85,7 +91,11 @@ less_than = Concept(
             Equals(b, addition(a, Succ(PropVar("m"))))
         ),
     computational_implementation=lambda a, b: a < b,
-    example_type=ExampleType.NUMERIC,
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.PREDICATE,
+        component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+        input_arity=2
+    ),
     lean4_translation=lambda a, b, ctx=None: f"({a} < {b})",
     prolog_translation=lambda a, b: f"({a} < {b})",
     z3_translation=lambda a, b: f"(< {a} {b})"
@@ -108,7 +118,11 @@ proper_divisors = Concept(
         ),
     computational_implementation=lambda n: 
         {i for i in range(1, n) if n % i == 0},
-    example_type=ExampleType.is_tuple_type(ExampleType.NUMERIC, ExampleType.SET)
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.NUMERIC, ExampleType.SET),
+        input_arity=1
+    )
 )
 
 # Define is_prime using proper_divisors and divides
@@ -129,7 +143,12 @@ is_prime = Concept(
             )
         ),
     computational_implementation=lambda n:
-        n > 1 and all(n % i != 0 for i in range(2, int(n ** 0.5) + 1))
+        n > 1 and all(n % i != 0 for i in range(2, int(n ** 0.5) + 1)),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.PREDICATE,
+        component_types=(ExampleType.NUMERIC,),
+        input_arity=1
+    )
 )
 
 is_perfect = Concept(
@@ -138,7 +157,12 @@ is_perfect = Concept(
     symbolic_definition=lambda n:
         Equals(n, SetSum(ConceptApplication(proper_divisors, n))),
     computational_implementation=lambda n: 
-        n == sum(i for i in range(1, n) if n % i == 0)
+        n == sum(i for i in range(1, n) if n % i == 0),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.PREDICATE,
+        component_types=(ExampleType.NUMERIC,),
+        input_arity=1
+    )
 )
 
 is_even = Concept(
@@ -146,7 +170,12 @@ is_even = Concept(
     description="A number divisible by 2",
     symbolic_definition=lambda n: 
         ConceptApplication(divides, Nat(2), n),
-    computational_implementation=lambda n: n % 2 == 0
+    computational_implementation=lambda n: n % 2 == 0,
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.PREDICATE,
+        component_types=(ExampleType.NUMERIC,),
+        input_arity=1
+    )
 )
 
 leq_than = Concept(
@@ -157,6 +186,11 @@ leq_than = Concept(
             Equals(b, addition(a, PropVar("m")))
         ),
     computational_implementation=lambda a, b: a <= b,
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.PREDICATE,
+        component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+        input_arity=2
+    ),
     lean4_translation=lambda a, b, ctx=None: f"({a} ≤ {b})",
     prolog_translation=lambda a, b: f"({a} =< {b})",
     z3_translation=lambda a, b: f"(<= {a} {b})"
@@ -168,6 +202,11 @@ greater_than = Concept(
     symbolic_definition=lambda a, b:
         Not(ConceptApplication(leq_than, a, b)),
     computational_implementation=lambda a, b: a > b,
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.PREDICATE,
+        component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+        input_arity=2
+    ),
     lean4_translation=lambda a, b: f"({a} > {b})",
     prolog_translation=lambda a, b: f"({a} > {b})",
     z3_translation=lambda a, b: f"(> {a} {b})"
@@ -179,6 +218,11 @@ geq_than = Concept(
     symbolic_definition=lambda a, b:
         Not(ConceptApplication(less_than, a, b)),
     computational_implementation=lambda a, b: a >= b,
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.PREDICATE,
+        component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+        input_arity=2
+    ),
     lean4_translation=lambda a, b: f"({a} ≥ {b})",
     prolog_translation=lambda a, b: f"({a} >= {b})",
     z3_translation=lambda a, b: f"(>= {a} {b})"
@@ -205,7 +249,11 @@ gcd = Concept(
         )),
     computational_implementation=lambda a, b:
         b if a == 0 else gcd.compute(b % a, a),
-    example_type=ExampleType.NUMERIC
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
+        input_arity=2
+    )
 )
 
 lcm = Concept(
@@ -228,8 +276,18 @@ lcm = Concept(
             )
         )),
     computational_implementation=lambda a, b:
-        abs(a * b) // gcd.compute(a, b)
+        abs(a * b) // gcd.compute(a, b),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
+        input_arity=2
+    )
 )
+
+# TODO(George; 2/14): Reconsider example_structure for conjectures. Different conjectures may need different
+# example handling approaches. For instance, some conjectures might need counterexamples, others might
+# need families of examples, and others might not need examples at all. Consider making example_structure
+# optional for conjectures or developing a more flexible system for conjecture examples.
 
 infinitude_of_primes = Conjecture(
     name="infinitude_of_primes",
@@ -257,18 +315,18 @@ twin_prime_conjecture = Conjecture(
                          ConceptApplication(greater_than, PropVar("p"), PropVar("n")),
                          And(
                              ConceptApplication(is_prime, PropVar("p")),
-                             ConceptApplication(is_prime, 
-                                 Apply(addition, PropVar("p"), Nat(2)))
+                             ConceptApplication(is_prime, addition(PropVar("p"), Nat(2)))
                          )
                      ))),
-    computational_implementation=lambda bound=1000: 
-        any(is_prime.compute(p) and is_prime.compute(p + 2) 
-            for p in range(bound))
+    computational_implementation=lambda bound=1000:
+        all(any(is_prime.compute(p) and is_prime.compute(p+2)
+                for p in range(n+1, min(2*n, bound)))
+            for n in range(1, bound))
 )
 
 goldbach_conjecture = Conjecture(
     name="goldbach_conjecture",
-    description="Every even integer greater than 2 can be expressed as the sum of two prime numbers",
+    description="Every even integer greater than 2 can be expressed as the sum of two primes",
     symbolic_definition=lambda: 
         Forall("n", NatDomain(),
                Implies(
@@ -276,47 +334,20 @@ goldbach_conjecture = Conjecture(
                        ConceptApplication(greater_than, PropVar("n"), Nat(2)),
                        ConceptApplication(is_even, PropVar("n"))
                    ),
-                   Exists("p1", NatDomain(),
-                         Exists("p2", NatDomain(),
+                   Exists("p", NatDomain(),
+                         Exists("q", NatDomain(),
                                And(
                                    And(
-                                       ConceptApplication(is_prime, PropVar("p1")),
-                                       ConceptApplication(is_prime, PropVar("p2"))
+                                       ConceptApplication(is_prime, PropVar("p")),
+                                       ConceptApplication(is_prime, PropVar("q"))
                                    ),
-                                   Equals(
-                                       PropVar("n"),
-                                       ConceptApplication(addition, PropVar("p1"), PropVar("p2"))
-                                   )
+                                   Equals(PropVar("n"), 
+                                         addition(PropVar("p"), PropVar("q")))
                                ))))),
     computational_implementation=lambda bound=1000:
-        all(any(is_prime.compute(p) and is_prime.compute(n - p)
-                for p in range(2, n))
+        all(any(is_prime.compute(p) and is_prime.compute(n-p)
+                for p in range(2, n-1))
             for n in range(4, bound, 2))
-)
-
-distributivity_union_over_intersection = Conjecture(
-    name="distributivity_union_over_intersection",
-    description="Union distributes over intersection: A ∪ (B ∩ C) = (A ∪ B) ∩ (A ∪ C)",
-    symbolic_definition=lambda: 
-        Forall("A", SetDomain(),
-            Forall("B", SetDomain(),
-                Forall("C", SetDomain(),
-                    Equals(
-                        ConceptApplication(set_union, PropVar("A"),
-                            ConceptApplication(set_intersection, PropVar("B"), PropVar("C"))),
-                        ConceptApplication(set_intersection,
-                            ConceptApplication(set_union, PropVar("A"), PropVar("B")),
-                            ConceptApplication(set_union, PropVar("A"), PropVar("C")))
-                    )))),
-    computational_implementation=lambda bound=10:
-        all(
-            set().union(A, B.intersection(C)) == 
-            set().union(A, B).intersection(set().union(A, C))
-            for n in range(1, bound)
-            for A in [set(range(i)) for i in range(n)]
-            for B in [set(range(i)) for i in range(n)]
-            for C in [set(range(i)) for i in range(n)]
-        )
 )
 
 # =============================================================================
@@ -338,7 +369,11 @@ set_union = Concept(
             )
         ),
     computational_implementation=lambda A, B: A.union(B),
-    example_type=ExampleType.is_tuple_type(ExampleType.SET, ExampleType.SET, ExampleType.SET),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.SET, ExampleType.SET, ExampleType.SET),
+        input_arity=2
+    ),
     lean4_translation=lambda A, B: f"({A} ∪ {B})",
     prolog_translation=lambda A, B: f"union({A}, {B}, Result)",
     z3_translation=lambda A, B: f"(union {A} {B})"
@@ -359,7 +394,11 @@ set_intersection = Concept(
             )
         ),
     computational_implementation=lambda A, B: A.intersection(B),
-    example_type=ExampleType.is_tuple_type(ExampleType.SET, ExampleType.SET, ExampleType.SET),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.SET, ExampleType.SET, ExampleType.SET),
+        input_arity=2
+    ),
     lean4_translation=lambda A, B: f"({A} ∩ {B})",
     prolog_translation=lambda A, B: f"intersection({A}, {B}, Result)",
     z3_translation=lambda A, B: f"(inter {A} {B})"
@@ -380,7 +419,11 @@ set_difference = Concept(
             )
         ),
     computational_implementation=lambda A, B: A.difference(B),
-    example_type=ExampleType.is_tuple_type(ExampleType.SET, ExampleType.SET, ExampleType.SET),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.SET, ExampleType.SET, ExampleType.SET),
+        input_arity=2
+    ),
     lean4_translation=lambda A, B: f"({A} \\ {B})",
     prolog_translation=lambda A, B: f"subtract({A}, {B}, Result)",
     z3_translation=lambda A, B: f"(setminus {A} {B})"
@@ -407,7 +450,11 @@ symmetric_difference = Concept(
             )
         ),
     computational_implementation=lambda A, B: A.symmetric_difference(B),
-    example_type=ExampleType.is_tuple_type(ExampleType.SET, ExampleType.SET, ExampleType.SET),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.SET, ExampleType.SET, ExampleType.SET),
+        input_arity=2
+    ),
     lean4_translation=lambda A, B: f"(({A} \\ {B}) ∪ ({B} \\ {A}))",
     prolog_translation=lambda A, B: f"symmetric_difference({A}, {B}, Result)",
     z3_translation=lambda A, B: f"(union (setminus {A} {B}) (setminus {B} {A}))"
@@ -425,7 +472,11 @@ subset = Concept(
             )
         ),
     computational_implementation=lambda A, B: A.issubset(B),
-    example_type=ExampleType.is_tuple_type(ExampleType.SET, ExampleType.SET),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.PREDICATE,
+        component_types=(ExampleType.SET, ExampleType.SET),
+        input_arity=2
+    ),
     lean4_translation=lambda A, B: f"({A} ⊆ {B})",
     prolog_translation=lambda A, B: f"subset({A}, {B})",
     z3_translation=lambda A, B: f"(subset {A} {B})"
@@ -446,7 +497,33 @@ power_set = Concept(
         frozenset(x for j, x in enumerate(A) if i & (1 << j))
         for i in range(1 << len(A))
     },
-    example_type=ExampleType.is_tuple_type(ExampleType.SET, ExampleType.SET)  # Input is a set, output is a set (of sets)
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.SET, ExampleType.SET),
+        input_arity=1
+    )
+)
+
+distributivity_union_over_intersection = Conjecture(
+    name="distributivity_union_over_intersection",
+    description="Union distributes over intersection: A ∪ (B ∩ C) = (A ∪ B) ∩ (A ∪ C)",
+    symbolic_definition=lambda: 
+        Forall("A", SetDomain(),
+               Forall("B", SetDomain(),
+                      Forall("C", SetDomain(),
+                             Equals(
+                                 ConceptApplication(set_union, PropVar("A"),
+                                     ConceptApplication(set_intersection, PropVar("B"), PropVar("C"))),
+                                 ConceptApplication(set_intersection,
+                                     ConceptApplication(set_union, PropVar("A"), PropVar("B")),
+                                     ConceptApplication(set_union, PropVar("A"), PropVar("C")))
+                             )))),
+    computational_implementation=lambda bound=10:
+        all(A.union(B.intersection(C)) == 
+            A.union(B).intersection(A.union(C))
+            for A in [{i for i in range(bound)} for _ in range(3)]
+            for B in [{i for i in range(bound)} for _ in range(3)]
+            for C in [{i for i in range(bound)} for _ in range(3)])
 )
 
 # =============================================================================
@@ -852,3 +929,98 @@ def test_example_management():
         assert False, "Should have raised ValueError"
     except ValueError:
         pass
+
+# TODO(George; 2/12): This is a basic implementation of Z3 for finding examples of primes.
+# We need to identify the best way to do counterexample synthesis/proof finding here.
+def test_z3_prime_examples():
+    """Test using Z3 to find prime and non-prime numbers and add them as examples."""
+    from z3 import Int, Solver, Not, And, Or, Exists, ForAll
+
+    print("\nTesting Z3 prime number example generation:")
+    
+    # Create Z3 solver
+    s = Solver()
+    n = Int('n')
+
+    print("\nDefining primality in Z3:")
+    print("A number n is prime if:")
+    print("1. n > 1")
+    print("2. For all k between 1 and n:")
+    print("   If k divides n, then k must be either 1 or n")
+
+    # Define primality using Z3's quantifiers and arithmetic:
+    # n is prime if:
+    # 1. n > 1
+    # 2. For all k between 1 and n, if k divides n then k must be 1 or n
+    k = Int('k')
+    divides = (n % k == 0)  # k divides n
+    z3_is_prime = And(
+        n > 1,
+        ForAll(k,
+            Implies(
+                And(k > 0, k <= n),  # For all k in range [1, n]
+                Implies(
+                    divides,         # If k divides n
+                    Or(k == 1, k == n)  # Then k must be 1 or n
+                )
+            )
+        )
+    )
+
+    print("\nLooking for a prime number with constraints:")
+    print("- Using Z3's definition of primality")
+    print("- n < 100 (for reasonable bounds)")
+    
+    # Add constraints
+    s.add(z3_is_prime)  # Must be prime by our definition
+    s.add(n < 100)   # Reasonable upper bound
+
+    # Find a prime number
+    print("\nChecking satisfiability for prime...")
+    if s.check().r == 1:  # 1 means satisfiable
+        m = s.model()
+        prime_value = m[n].as_long()
+        print(f"Z3 found prime number: {prime_value}")
+        print(f"Verifying {prime_value} is prime using our computational implementation...")
+        is_prime.add_example(prime_value)
+        assert is_prime.verify_example(prime_value)
+        print(f"✓ Verified {prime_value} is prime")
+    else:
+        print("No solution found for prime number")
+    
+    # Reset solver and find a non-prime
+    s.reset()
+    
+    print("\nLooking for a non-prime number with constraints:")
+    print("- Must have a proper divisor (not 1 or itself)")
+    print("- n > 1 (to avoid trivial cases)")
+    print("- n < 100 (for reasonable bounds)")
+    
+    # For non-prime numbers, we can use a simpler definition:
+    # There exists a k between 1 and n that divides n and is not 1 or n
+    z3_is_composite = And(
+        n > 1,
+        Exists(k,
+            And(
+                k > 1,
+                k < n,
+                divides  # k divides n
+            )
+        )
+    )
+    
+    # Add constraints for non-prime
+    s.add(z3_is_composite)  # Must be composite
+    s.add(n < 100)        # Reasonable bound
+    
+    print("\nChecking satisfiability for non-prime...")
+    if s.check().r == 1:
+        m = s.model()
+        non_prime_value = m[n].as_long()
+        print(f"Z3 found non-prime number: {non_prime_value}")
+        print(f"Verifying {non_prime_value} is not prime using our computational implementation...")
+        is_prime.add_nonexample(non_prime_value)
+        assert not is_prime.verify_example(non_prime_value)
+        print(f"✓ Verified {non_prime_value} is not prime")
+    else:
+        print("No solution found for non-prime number")
