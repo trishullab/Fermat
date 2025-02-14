@@ -505,27 +505,19 @@ group_cardinality = Concept(
     z3_translation=lambda grp: f"(cardinality {grp.carrier.to_z3()})",
 )
 
-
-abelian_group = Concept(
-    name="abelian_group",
-    description=(
-        "An abelian group is a group whose binary operation is commutative. "
-        "That is, for all elements a and b in the group, op(a, b) = op(b, a)."
-    ),
-    symbolic_definition=lambda grp: And(
-        # First, ensure that the group axioms hold.
-        grp.group_axioms(),
-        # Then, add the commutativity axiom: ∀ a, b ∈ carrier, op(a, b) = op(b, a)
+# Define abelian group
+is_abelian = Concept(
+    name="is_abelian",
+    description="A group is abelian if its operation is commutative.",
+    symbolic_definition=lambda grp: Forall(
+        "a",
+        grp.carrier,
         Forall(
-            "a",
-            grp.carrier.domain,
-            Forall(
-                "b",
-                grp.carrier.domain,
-                Equals(
-                    ConceptApplication(grp.op, PropVar("a"), PropVar("b")),
-                    ConceptApplication(grp.op, PropVar("b"), PropVar("a")),
-                ),
+            "b",
+            grp.carrier,
+            Equals(
+                grp.op(PropVar("a"), PropVar("b")),
+                grp.op(PropVar("b"), PropVar("a")),
             ),
         ),
     ),
@@ -534,13 +526,32 @@ abelian_group = Concept(
         for a in grp.carrier.evaluate()
         for b in grp.carrier.evaluate()
     ),
-    example_type=ExampleType.is_tuple_type(ExampleType.ANY, ExampleType.BOOLEAN),
-    lean4_translation=lambda grp: (
-        f"(∀ a b ∈ {grp.carrier.to_lean4()}, "
-        f"{grp.op.to_lean4()} a b = {grp.op.to_lean4()} b a)"
+)
+
+
+# Define conjugation by element
+conjugation = Concept(
+    name="conjugation",
+    description=(
+        "Conjugation of a group element x by an element g is defined as g * x * g⁻¹. "
+        "This operation is fundamental in group theory, capturing how one element 'acts' on another."
     ),
-    prolog_translation=lambda grp: f"abelian_group({grp.to_prolog()}, Result)",
-    z3_translation=lambda grp: f"(abelian_group {grp.to_z3()})",
+    # Symbolic definition: for a group 'grp', g and x in its carrier, the conjugate is:
+    # op(op(g, x), inverse(g))
+    symbolic_definition=lambda grp, g, x: ConceptApplication(
+        grp.op, ConceptApplication(grp.op, g, x), ConceptApplication(grp.inverse, g)
+    ),
+    # Computational implementation: perform the operation using the group's op and inverse functions.
+    computational_implementation=lambda grp, g, x: grp.op(grp.op(g, x), grp.inverse(g)),
+    # The example type expects a tuple: (group, element g, element x)
+    example_type=ExampleType.is_tuple_type(
+        ExampleType.ANY,  # group (an instance of Group)
+        ExampleType.ANY,  # element g
+        ExampleType.ANY,  # element x
+    ),
+    lean4_translation=lambda grp, g, x: f"({g} * {x} * {grp.inverse(g)})",
+    prolog_translation=lambda grp, g, x: f"conjugate({grp.to_prolog()}, {g}, {x}, Result)",
+    z3_translation=lambda grp, g, x: f"(conjugate {grp.to_z3()} {g} {x})",
 )
 
 
