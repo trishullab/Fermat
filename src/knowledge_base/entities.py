@@ -40,7 +40,7 @@ from enum import Enum
 from functools import total_ordering
 import re
 import signal
-from typing import List, Union, Optional, Any, Tuple
+from typing import List, Union, Optional, Any, Tuple, Callable
 from contextlib import contextmanager
 
 from utils.logging import logger
@@ -687,6 +687,128 @@ class Fold(Expression):
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         # Z3 doesn't have direct fold, we'd need to use recursion/quantifiers
         return f"(fold {self.count.to_z3(optimize, ctx)} {self.base.to_z3(optimize, ctx)} {self.step_fn.to_z3(optimize, ctx)})"
+
+
+# =============================================================================
+# Group Classes
+# =============================================================================
+
+
+class Group(Expression):
+    """
+    Represents a group structure with a carrier (set), a binary operation, an identity element,
+    and an inverse function. Optionally, the group axioms can be checked if the carrier is concrete.
+    """
+
+    def __init__(
+        self,
+        carrier: Set,
+        op: Callable[[Any, Any], Any],
+        identity: Any,
+        inverse: Callable[[Any], Any],
+        check_axioms: bool = False,
+    ):
+        """
+        Initializes a Group instance.
+
+        Parameters:
+        - carrier: A Set instance representing the group's carrier.
+        - op: A binary operation (can be a function or symbolic Expression) representing the group operation.
+        - identity: The identity element.
+        - inverse: A function (or symbolic Expression) that returns the inverse of a given element.
+        - check_axioms: If True and the carrier is concrete (has elements), perform a computational check of the group axioms.
+        """
+        self.carrier = carrier
+        self.op = op
+        self.identity = identity
+        self.inverse = inverse
+
+        # Optionally check the axioms if the carrier has concrete elements.
+        if check_axioms and self.carrier.elements is not None:
+            if not self._check_axioms():
+                raise ValueError(
+                    "The provided structure does not satisfy the group axioms."
+                )
+
+    def _check_axioms(self) -> bool:
+        """
+        Performs a computational check of the group axioms on the concrete carrier.
+        Returns True if all axioms hold, otherwise False.
+        Note: This method only works if self.carrier.elements is a concrete iterable.
+        """
+        # For brevity, we assume self.carrier.elements is a Python set or list.
+        elems = self.carrier.elements
+        if elems is None:
+            raise ValueError("Carrier elements are not concrete; cannot check axioms.")
+
+        # Check closure: For all a, b in carrier, op(a, b) must be in carrier.
+        for a in elems:
+            for b in elems:
+                try:
+                    result = self.op(a, b)
+                except Exception as e:
+                    raise ValueError(f"Error applying the group operation: {e}")
+                if result not in elems:
+                    return False
+
+        # Check associativity: For all a, b, c in carrier, op(op(a, b), c) == op(a, op(b, c))
+        for a in elems:
+            for b in elems:
+                for c in elems:
+                    if self.op(self.op(a, b), c) != self.op(a, self.op(b, c)):
+                        return False
+
+        # Check identity: identity must be in carrier and op(identity, a) == a == op(a, identity)
+        if self.identity not in elems:
+            return False
+        for a in elems:
+            if self.op(self.identity, a) != a or self.op(a, self.identity) != a:
+                return False
+
+        # Check inverses: For each a in carrier, its inverse must be in carrier and op(a, inv(a)) == identity.
+        for a in elems:
+            inv_a = self.inverse(a)
+            if inv_a not in elems:
+                return False
+            if self.op(a, inv_a) != self.identity or self.op(inv_a, a) != self.identity:
+                return False
+
+        return True
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return (
+            f"Group({self.carrier.to_lean4(optimize, ctx)}, "
+            f"{self.op.to_lean4(optimize, ctx) if hasattr(self.op, 'to_lean4') else self.op}, "
+            f"{self.identity.to_lean4(optimize, ctx) if hasattr(self.identity, 'to_lean4') else self.identity}, "
+            f"{self.inverse.to_lean4(optimize, ctx) if hasattr(self.inverse, 'to_lean4') else self.inverse})"
+        )
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return (
+            f"group({self.carrier.to_prolog(optimize, ctx)}, "
+            f"{self.op.to_prolog(optimize, ctx) if hasattr(self.op, 'to_prolog') else self.op}, "
+            f"{self.identity.to_prolog(optimize, ctx) if hasattr(self.identity, 'to_prolog') else self.identity}, "
+            f"{self.inverse.to_prolog(optimize, ctx) if hasattr(self.inverse, 'to_prolog') else self.inverse})"
+        )
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return (
+            f"(group {self.carrier.to_z3(optimize, ctx)} "
+            f"{self.op.to_z3(optimize, ctx) if hasattr(self.op, 'to_z3') else self.op} "
+            f"{self.identity.to_z3(optimize, ctx) if hasattr(self.identity, 'to_z3') else self.identity} "
+            f"{self.inverse.to_z3(optimize, ctx) if hasattr(self.inverse, 'to_z3') else self.inverse})"
+        )
+
+    def evaluate(self) -> Any:
+        """
+        In a concrete setting, this could return a tuple representing the group structure.
+        """
+        return (
+            self.carrier.evaluate(),
+            self.op,
+            self.identity.evaluate(),
+            self.inverse,
+        )
 
 
 # =============================================================================
