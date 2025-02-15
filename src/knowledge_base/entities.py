@@ -831,6 +831,7 @@ class ExampleType(Enum):
     SET = "set"
     GROUP = "group"
     FUNCTION = "function"
+    GROUPELEMENT = "group_element"
     ANY = "ANY"
 
     @staticmethod
