@@ -8,7 +8,7 @@ It is organized into two main categories:
 
 2. Conjecture production rules (productions.conjectures)
    - Rules that generate new conjectures from existing concepts/conjectures
-   - Examples: generalize, compose, strengthen/weaken, analogy
+   - Examples: equivalence, implication, generalize, compose, strengthen/weaken, analogy
 """
 
 from .concepts import (
@@ -24,7 +24,15 @@ from .concepts import (
     test_negate
 )
 
+from .conjectures import (
+    EquivalenceRule,
+    ImplicationRule,
+    test_equivalence,
+    test_implication
+)
+
 __all__ = [
+    # Concept rules
     'ComposeRule',
     'ExistsRule',
     'MapIterateRule',
@@ -34,5 +42,11 @@ __all__ = [
     'test_exists',
     'test_map_iteration',
     'test_match',
-    'test_negate'
+    'test_negate',
+    
+    # Conjecture rules
+    'EquivalenceRule',
+    'ImplicationRule',
+    'test_equivalence',
+    'test_implication'
 ] 
