@@ -527,6 +527,75 @@ distributivity_union_over_intersection = Conjecture(
 )
 
 # =============================================================================
+# Demonstrations: Group Theory Concepts & Conjectures
+# =============================================================================
+
+# Define group cardinality
+group_cardinality = Concept(
+    name="group_cardinality",
+    description=(
+        "The cardinality of a group is the number of elements in its carrier (underlying set). "
+        "For a group represented as an instance of Group, this is simply the size of its carrier."
+    ),
+    # Symbolically, we extract the carrier (a Set) from the group and apply SetCardinality.
+    symbolic_definition=lambda grp: SetCardinality(grp.carrier),
+    # Computationally, we evaluate the carrier to a concrete Python set and take its length.
+    computational_implementation=lambda grp: len(grp.carrier.evaluate()),
+    example_type=ExampleType.is_tuple_type(ExampleType.GROUP, ExampleType.NUMERIC),
+    lean4_translation=lambda grp: f"|{grp.carrier.to_lean4()}|",
+    prolog_translation=lambda grp: f"group_cardinality({grp.carrier.to_prolog()}, Result)",
+    z3_translation=lambda grp: f"(cardinality {grp.carrier.to_z3()})",
+)
+
+# Define abelian group
+is_abelian = Concept(
+    name="is_abelian",
+    description="A group is abelian if its operation is commutative.",
+    symbolic_definition=lambda grp: Forall(
+        "a",
+        grp.carrier,
+        Forall(
+            "b",
+            grp.carrier,
+            Equals(
+                grp.op(PropVar("a"), PropVar("b")),
+                grp.op(PropVar("b"), PropVar("a")),
+            ),
+        ),
+    ),
+    computational_implementation=lambda grp: all(
+        grp.op(a, b) == grp.op(b, a)
+        for a in grp.carrier.evaluate()
+        for b in grp.carrier.evaluate()
+    ),
+)
+
+# Define conjugation by element
+conjugation = Concept(
+    name="conjugation",
+    description=(
+        "Conjugation of a group element x by an element g is defined as g * x * g⁻¹. "
+        "This operation is fundamental in group theory, capturing how one element 'acts' on another."
+    ),
+    # Symbolic definition: for a group 'grp', g and x in its carrier, the conjugate is:
+    # op(op(g, x), inverse(g))
+    symbolic_definition=lambda grp, g, x: ConceptApplication(
+        grp.op, ConceptApplication(grp.op, g, x), ConceptApplication(grp.inverse, g)
+    ),
+    # Computational implementation: perform the operation using the group's op and inverse functions.
+    computational_implementation=lambda grp, g, x: grp.op(grp.op(g, x), grp.inverse(g)),
+    # The example type expects a tuple: (group, element g, element x)
+    example_type=ExampleType.is_tuple_type(
+        ExampleType.GROUP,  # group (an instance of Group)
+        ExampleType.GROUPELEMENT,  # element g
+        ExampleType.GROUPELEMENT,  # element x
+    ),
+    lean4_translation=lambda grp, g, x: f"({g} * {x} * {grp.inverse(g)})",
+    prolog_translation=lambda grp, g, x: f"conjugate({grp.to_prolog()}, {g}, {x}, Result)",
+    z3_translation=lambda grp, g, x: f"(conjugate {grp.to_z3()} {g} {x})",
+)
+
+# =============================================================================
 # Example Usage and Testing
 # =============================================================================
 

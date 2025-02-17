@@ -1,3 +1,5 @@
+namespace Basics
+
 class Group (G : Type) where
   mul : G → G → G
   one : G
@@ -11,3 +13,5 @@ instance [g : Group G] : Mul G where
   mul := g.mul
 
 notation:70 a " * " b:70 => Group.mul a b
+
+end Basics

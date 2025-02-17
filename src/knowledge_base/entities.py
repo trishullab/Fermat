@@ -40,7 +40,7 @@ from enum import Enum
 from functools import total_ordering
 import re
 import signal
-from typing import List, Union, Optional, Any, Tuple
+from typing import List, Union, Optional, Any, Tuple, Callable
 from contextlib import contextmanager
 
 from utils.logging import logger
@@ -50,8 +50,10 @@ from utils.logging import logger
 # Base Class for All Expressions
 # =============================================================================
 
+
 class Context:
     """Tracks bound variables and other context during expression manipulation"""
+
     def __init__(self):
         self.bound_vars = set()
         self.var_counter = {}  # Maps base names to count of usage
@@ -73,6 +75,7 @@ class Context:
             return base
         return f"{base}_{count}"
 
+
 class Expression(ABC):
     @abstractmethod
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
@@ -92,7 +95,8 @@ class Expression(ABC):
 
 class ConceptApplication(Expression):
     """Represents application of a mathematical concept"""
-    def __init__(self, concept: 'Entity', *args):
+
+    def __init__(self, concept: "Entity", *args):
         self.concept = concept
         self.args = args
 
@@ -104,31 +108,55 @@ class ConceptApplication(Expression):
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         if optimize and self.concept._lean4:
-            translated_args = [arg.to_lean4(optimize, ctx) if isinstance(arg, Expression) else str(self._filter_example_type(arg)) for arg in self.args]
+            translated_args = [
+                (
+                    arg.to_lean4(optimize, ctx)
+                    if isinstance(arg, Expression)
+                    else str(self._filter_example_type(arg))
+                )
+                for arg in self.args
+            ]
             filtered_args = [arg for arg in translated_args if arg is not None]
             return self.concept._lean4(*filtered_args)
         return self.concept.symbolic(*self.args).to_lean4(optimize, ctx)
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         if optimize and self.concept._prolog:
-            translated_args = [arg.to_prolog(optimize, ctx) if isinstance(arg, Expression) else str(self._filter_example_type(arg)) for arg in self.args]
+            translated_args = [
+                (
+                    arg.to_prolog(optimize, ctx)
+                    if isinstance(arg, Expression)
+                    else str(self._filter_example_type(arg))
+                )
+                for arg in self.args
+            ]
             filtered_args = [arg for arg in translated_args if arg is not None]
             return self.concept._prolog(*filtered_args)
         return self.concept.symbolic(*self.args).to_prolog(optimize, ctx)
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         if optimize and self.concept._z3:
-            translated_args = [arg.to_z3(optimize, ctx) if isinstance(arg, Expression) else str(self._filter_example_type(arg)) for arg in self.args]
+            translated_args = [
+                (
+                    arg.to_z3(optimize, ctx)
+                    if isinstance(arg, Expression)
+                    else str(self._filter_example_type(arg))
+                )
+                for arg in self.args
+            ]
             filtered_args = [arg for arg in translated_args if arg is not None]
             return self.concept._z3(*filtered_args)
         return self.concept.symbolic(*self.args).to_z3(optimize, ctx)
+
 
 # =============================================================================
 # Propositional Logic Classes
 # =============================================================================
 
+
 class PropVar(Expression):
     """A propositional variable (atomic proposition)."""
+
     def __init__(self, name: str):
         self.name = name
 
@@ -142,6 +170,7 @@ class PropVar(Expression):
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return self.name
 
+
 class Not(Expression):
     def __init__(self, expr: Expression):
         self.expr = expr
@@ -154,6 +183,7 @@ class Not(Expression):
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return f"Not({self.expr.to_z3(optimize, ctx)})"
+
 
 class And(Expression):
     def __init__(self, left: Expression, right: Expression):
@@ -178,6 +208,7 @@ class And(Expression):
         right = self.right.to_z3(optimize, ctx)
         return f"And({left}, {right})"
 
+
 class Or(Expression):
     def __init__(self, left: Expression, right: Expression):
         self.left = left
@@ -190,7 +221,10 @@ class Or(Expression):
         return f"({self.left.to_prolog(optimize, ctx)}; {self.right.to_prolog(optimize, ctx)})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"Or({self.left.to_z3(optimize, ctx)}, {self.right.to_z3(optimize, ctx)})"
+        return (
+            f"Or({self.left.to_z3(optimize, ctx)}, {self.right.to_z3(optimize, ctx)})"
+        )
+
 
 class Implies(Expression):
     def __init__(self, antecedent: Expression, consequent: Expression):
@@ -207,9 +241,11 @@ class Implies(Expression):
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return f"Implies({self.antecedent.to_z3(optimize, ctx)}, {self.consequent.to_z3(optimize, ctx)})"
 
+
 # =============================================================================
 # Quantifiers
 # =============================================================================
+
 
 class Forall(Expression):
     def __init__(self, var: str, domain: Expression, body: Expression):
@@ -240,6 +276,7 @@ class Forall(Expression):
         body = self.body.to_z3(optimize, ctx)
         return f"(forall (({self.var} {domain})) {body})"
 
+
 class Exists(Expression):
     def __init__(self, var: str, domain: Expression, body: Expression):
         self.var = var
@@ -264,16 +301,24 @@ class Exists(Expression):
         body = self.body.to_z3(optimize, ctx)
         return f"(exists (({self.var} {domain})) {body})"
 
+
 # =============================================================================
 # Set Theory Classes
 # =============================================================================
+
 
 class Set(Expression):
     """
     Represents a set with a specified element type.
     Can be defined either by listing elements or by a predicate.
     """
-    def __init__(self, domain: Expression, elements: Optional[List[Expression]] = None, predicate: Optional[Expression] = None):
+
+    def __init__(
+        self,
+        domain: Expression,
+        elements: Optional[List[Expression]] = None,
+        predicate: Optional[Expression] = None,
+    ):
         if elements is None and predicate is None:
             raise ValueError("Must provide either elements or predicate")
         if elements is not None and predicate is not None:
@@ -325,11 +370,15 @@ class Set(Expression):
                 return None
         elif isinstance(self.domain, NatDomain):
             # For natural numbers, we can try to evaluate up to some bound
-            raise NotImplementedError("Evaluation of predicate-defined sets requires a proper bounding strategy")
+            raise NotImplementedError(
+                "Evaluation of predicate-defined sets requires a proper bounding strategy"
+            )
         return None
+
 
 class SetDomain(Expression):
     """Represents the domain/type of sets"""
+
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Set"
 
@@ -339,8 +388,10 @@ class SetDomain(Expression):
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "(Array Int Bool)"  # Z3 represents sets as arrays of booleans
 
+
 class In(Expression):
     """Represents set membership (x ∈ A)"""
+
     def __init__(self, element: Expression, set_expr: Expression):
         self.element = element
         self.set_expr = set_expr
@@ -354,11 +405,15 @@ class In(Expression):
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return f"(select {self.set_expr.to_z3(optimize, ctx)} {self.element.to_z3(optimize, ctx)})"
 
+
 class SetCardinality(Expression):
     """Represents the cardinality of a set"""
+
     def __init__(self, set_expr: Expression):
         if not isinstance(set_expr, (Set, ConceptApplication)):
-            raise TypeError("SetCardinality can only be applied to set-valued expressions")
+            raise TypeError(
+                "SetCardinality can only be applied to set-valued expressions"
+            )
         self.set = set_expr
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
@@ -391,15 +446,19 @@ class SetCardinality(Expression):
         elif isinstance(self.set, ConceptApplication):
             try:
                 # Try to compute the concept and get the length of its result if possible
-                result = self.set.concept.compute(*[arg.evaluate() for arg in self.set.args])
+                result = self.set.concept.compute(
+                    *[arg.evaluate() for arg in self.set.args]
+                )
                 if isinstance(result, set):
                     return len(result)
             except (AttributeError, TypeError):
                 pass
         return None
 
+
 class SetSum(Expression):
     """Represents the sum of elements in a set-valued expression"""
+
     def __init__(self, set_expr: Expression):
         if not isinstance(set_expr, (Set, ConceptApplication)):
             raise TypeError("SetSum can only be applied to set-valued expressions")
@@ -432,16 +491,20 @@ class SetSum(Expression):
         elif isinstance(self.set_expr, ConceptApplication):
             try:
                 # Try to compute the concept and sum its result if possible
-                result = self.set_expr.concept.compute(*[arg.evaluate() for arg in self.set_expr.args])
+                result = self.set_expr.concept.compute(
+                    *[arg.evaluate() for arg in self.set_expr.args]
+                )
                 if isinstance(result, set):
                     return sum(result)
             except (AttributeError, TypeError):
                 pass
         return None
 
+
 # =============================================================================
 # Natural Numbers Classes
 # =============================================================================
+
 
 class Zero(Expression):
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
@@ -452,6 +515,7 @@ class Zero(Expression):
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "0"
+
 
 class Succ(Expression):
     def __init__(self, n: Expression):
@@ -466,8 +530,10 @@ class Succ(Expression):
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return f"(succ {self.n.to_z3(optimize, ctx)})"
 
+
 class Nat(Expression):
     """A natural number"""
+
     def __init__(self, value: int):
         if not isinstance(value, int) or value < 0:
             raise ValueError("Natural numbers must be non-negative integers")
@@ -485,8 +551,10 @@ class Nat(Expression):
     def evaluate(self) -> int:
         return self.value
 
+
 class NatDomain(Expression):
     """Represents the domain/type of natural numbers"""
+
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "ℕ"  # Unicode for natural numbers
 
@@ -496,12 +564,15 @@ class NatDomain(Expression):
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Int"  # Z3 doesn't have built-in naturals, we use integers
 
+
 # =============================================================================
 # Function Classes
 # =============================================================================
 
+
 class Lambda(Expression):
     """Represents a lambda/anonymous function"""
+
     def __init__(self, var_name: str, body: Expression):
         self.var_name = var_name
         self.body = body
@@ -521,8 +592,10 @@ class Lambda(Expression):
         body = self.body.to_z3(optimize, ctx)
         return f"(lambda (({self.var_name} Int)) {body})"
 
+
 class Apply(Expression):
     """Represents function application"""
+
     def __init__(self, fn: Expression, arg: Expression):
         self.fn = fn
         self.arg = arg
@@ -536,8 +609,10 @@ class Apply(Expression):
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return f"(apply {self.fn.to_z3(optimize, ctx)} {self.arg.to_z3(optimize, ctx)})"
 
+
 class Equals(Expression):
     """Represents mathematical equality between two expressions"""
+
     def __init__(self, left: Expression, right: Expression):
         self.left = left
         self.right = right
@@ -559,7 +634,7 @@ class Equals(Expression):
         left = self.left.to_z3(optimize, ctx)
         right = self.right.to_z3(optimize, ctx)
         return f"(= {left} {right})"
-    
+
     def evaluate(self) -> Optional[bool]:
         """
         Attempts to evaluate equality for concrete cases.
@@ -571,18 +646,23 @@ class Equals(Expression):
             # Handle Nat equality
             if isinstance(self.left, Nat) and isinstance(self.right, Nat):
                 return self.left.evaluate() == self.right.evaluate()
-            
+
             # Handle explicit Set equality
-            if (isinstance(self.left, Set) and isinstance(self.right, Set) and 
-                self.left.elements is not None and self.right.elements is not None):
+            if (
+                isinstance(self.left, Set)
+                and isinstance(self.right, Set)
+                and self.left.elements is not None
+                and self.right.elements is not None
+            ):
                 left_vals = self.left.evaluate()
                 right_vals = self.right.evaluate()
                 if left_vals is not None and right_vals is not None:
                     return left_vals == right_vals
-            
+
             return None  # Cannot evaluate equality
         except AttributeError:
             return None
+
 
 class Fold(Expression):
     """
@@ -592,9 +672,10 @@ class Fold(Expression):
     - Addition(a,b) = fold(b, a, succ)  # Add b to a by applying succ b times
     - Multiplication(a,b) = fold(b, 0, λx.add(a,x))  # Add a to itself b times
     """
+
     def __init__(self, count: Expression, base: Expression, step_fn: Expression):
         self.count = count  # How many times to apply step_fn
-        self.base = base   # Starting value
+        self.base = base  # Starting value
         self.step_fn = step_fn  # Function to apply at each step
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
@@ -608,52 +689,188 @@ class Fold(Expression):
         return f"(fold {self.count.to_z3(optimize, ctx)} {self.base.to_z3(optimize, ctx)} {self.step_fn.to_z3(optimize, ctx)})"
 
 
+# =============================================================================
+# Group Classes
+# =============================================================================
+
+
+class Group(Expression):
+    """
+    Represents a group structure with a carrier (set), a binary operation, an identity element,
+    and an inverse function. Optionally, the group axioms can be checked if the carrier is concrete.
+    """
+
+    def __init__(
+        self,
+        carrier: Set,
+        op: Callable[[Any, Any], Any],
+        identity: Any,
+        inverse: Callable[[Any], Any],
+        check_axioms: bool = False,
+    ):
+        """
+        Initializes a Group instance.
+
+        Parameters:
+        - carrier: A Set instance representing the group's carrier.
+        - op: A binary operation (can be a function or symbolic Expression) representing the group operation.
+        - identity: The identity element.
+        - inverse: A function (or symbolic Expression) that returns the inverse of a given element.
+        - check_axioms: If True and the carrier is concrete (has elements), perform a computational check of the group axioms.
+        """
+        self.carrier = carrier
+        self.op = op
+        self.identity = identity
+        self.inverse = inverse
+
+        # Optionally check the axioms if the carrier has concrete elements.
+        if check_axioms and self.carrier.elements is not None:
+            if not self._check_axioms():
+                raise ValueError(
+                    "The provided structure does not satisfy the group axioms."
+                )
+
+    def _check_axioms(self) -> bool:
+        """
+        Performs a computational check of the group axioms on the concrete carrier.
+        Returns True if all axioms hold, otherwise False.
+        Note: This method only works if self.carrier.elements is a concrete iterable.
+        """
+        # For brevity, we assume self.carrier.elements is a Python set or list.
+        elems = self.carrier.elements
+        if elems is None:
+            raise ValueError("Carrier elements are not concrete; cannot check axioms.")
+
+        # Check closure: For all a, b in carrier, op(a, b) must be in carrier.
+        for a in elems:
+            for b in elems:
+                try:
+                    result = self.op(a, b)
+                except Exception as e:
+                    raise ValueError(f"Error applying the group operation: {e}")
+                if result not in elems:
+                    return False
+
+        # Check associativity: For all a, b, c in carrier, op(op(a, b), c) == op(a, op(b, c))
+        for a in elems:
+            for b in elems:
+                for c in elems:
+                    if self.op(self.op(a, b), c) != self.op(a, self.op(b, c)):
+                        return False
+
+        # Check identity: identity must be in carrier and op(identity, a) == a == op(a, identity)
+        if self.identity not in elems:
+            return False
+        for a in elems:
+            if self.op(self.identity, a) != a or self.op(a, self.identity) != a:
+                return False
+
+        # Check inverses: For each a in carrier, its inverse must be in carrier and op(a, inv(a)) == identity.
+        for a in elems:
+            inv_a = self.inverse(a)
+            if inv_a not in elems:
+                return False
+            if self.op(a, inv_a) != self.identity or self.op(inv_a, a) != self.identity:
+                return False
+
+        return True
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return (
+            f"Group({self.carrier.to_lean4(optimize, ctx)}, "
+            f"{self.op.to_lean4(optimize, ctx) if hasattr(self.op, 'to_lean4') else self.op}, "
+            f"{self.identity.to_lean4(optimize, ctx) if hasattr(self.identity, 'to_lean4') else self.identity}, "
+            f"{self.inverse.to_lean4(optimize, ctx) if hasattr(self.inverse, 'to_lean4') else self.inverse})"
+        )
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return (
+            f"group({self.carrier.to_prolog(optimize, ctx)}, "
+            f"{self.op.to_prolog(optimize, ctx) if hasattr(self.op, 'to_prolog') else self.op}, "
+            f"{self.identity.to_prolog(optimize, ctx) if hasattr(self.identity, 'to_prolog') else self.identity}, "
+            f"{self.inverse.to_prolog(optimize, ctx) if hasattr(self.inverse, 'to_prolog') else self.inverse})"
+        )
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return (
+            f"(group {self.carrier.to_z3(optimize, ctx)} "
+            f"{self.op.to_z3(optimize, ctx) if hasattr(self.op, 'to_z3') else self.op} "
+            f"{self.identity.to_z3(optimize, ctx) if hasattr(self.identity, 'to_z3') else self.identity} "
+            f"{self.inverse.to_z3(optimize, ctx) if hasattr(self.inverse, 'to_z3') else self.inverse})"
+        )
+
+    def evaluate(self) -> Any:
+        """
+        In a concrete setting, this could return a tuple representing the group structure.
+        """
+        return (
+            self.carrier.evaluate(),
+            self.op,
+            self.identity.evaluate(),
+            self.inverse,
+        )
+
 
 # =============================================================================
 # Example Management Classes
 # =============================================================================
 
+
 class TimeoutError(Exception):
     pass
+
 
 def timeout_handler(signum, frame):
     raise TimeoutError()
 
+
 class ExampleType(Enum):
     """Types of mathematical objects that can be examples"""
+
     NUMERIC = "numeric"
     SET = "set"
     GROUP = "group"
     FUNCTION = "function"
+    GROUPELEMENT = "group_element"
+    ANY = "ANY"
 
     @staticmethod
-    def is_tuple_type(*types: 'ExampleType') -> 'ExampleType':
+    def is_tuple_type(*types: "ExampleType") -> "ExampleType":
         """Create a tuple type from component types"""
         return tuple(types)
 
+
 class ConceptType(Enum):
     """Types of mathematical concepts"""
+
     RELATION = "relation"  # General n-ary relation
     FUNCTION = "function"  # Maps inputs to outputs
     PREDICATE = "predicate"  # Special case: returns boolean
+
 
 class ExampleStructure:
     """
     Represents the structure of examples for a concept, including both their
     type information and semantic meaning.
     """
-    def __init__(self, 
-                 concept_type: ConceptType,
-                 component_types: Tuple[ExampleType, ...],
-                 input_arity: Optional[int] = None):  # Required for both functions and predicates
+
+    def __init__(
+        self,
+        concept_type: ConceptType,
+        component_types: Tuple[ExampleType, ...],
+        input_arity: Optional[int] = None,
+    ):  # Required for both functions and predicates
         self.concept_type = concept_type
         self.component_types = component_types
         self.input_arity = input_arity
-        
+
         # Validate the structure
-        if concept_type in (ConceptType.FUNCTION, ConceptType.PREDICATE) and input_arity is None:
+        if (
+            concept_type in (ConceptType.FUNCTION, ConceptType.PREDICATE)
+            and input_arity is None
+        ):
             raise ValueError(f"{concept_type.value} must specify input_arity")
-            
+
         if concept_type == ConceptType.FUNCTION:
             # For functions, component_types should include input types and output type
             if len(component_types) != input_arity + 1:
@@ -668,7 +885,7 @@ class ExampleStructure:
                     f"Predicates with arity {input_arity} must have {input_arity} component types "
                     f"(got {len(component_types)})"
                 )
-            
+
     def validate_example(self, value: Any) -> bool:
         """Validate that a value matches this example structure"""
         if not isinstance(value, tuple):
@@ -677,17 +894,20 @@ class ExampleStructure:
                 value = (value,)
             else:
                 return False
-            
+
         expected_len = (
-            self.input_arity + 1 if self.concept_type == ConceptType.FUNCTION
+            self.input_arity + 1
+            if self.concept_type == ConceptType.FUNCTION
             else self.input_arity
         )
         if len(value) != expected_len:
             return False
-            
-        return all(self._validate_single_type(val, typ) 
-                  for val, typ in zip(value, self.component_types))
-                  
+
+        return all(
+            self._validate_single_type(val, typ)
+            for val, typ in zip(value, self.component_types)
+        )
+
     def _validate_single_type(self, value: Any, example_type: ExampleType) -> bool:
         """Validate a single value against its expected type"""
         if example_type == ExampleType.NUMERIC:
@@ -695,26 +915,35 @@ class ExampleStructure:
         elif example_type == ExampleType.SET:
             return isinstance(value, (set, frozenset))
         elif example_type == ExampleType.GROUP:
-            return hasattr(value, 'carrier')
+            return hasattr(value, "carrier")
         elif example_type == ExampleType.FUNCTION:
             return callable(value)
         return False
+
 
 @total_ordering
 class Example:
     """
     Represents an example or nonexample of a mathematical concept.
     """
-    def __init__(self, value: Tuple[Any, ...], example_structure: ExampleStructure, is_example: bool = True):
+
+    def __init__(
+        self,
+        value: Tuple[Any, ...],
+        example_structure: ExampleStructure,
+        is_example: bool = True,
+    ):
         self.value = value
         self.example_structure = example_structure
         self.is_example = is_example
-        
+
         # Validate value type based on example_structure
         if not example_structure.validate_example(value):
-            raise TypeError(f"Value {value} is not valid for example structure {example_structure}")
+            raise TypeError(
+                f"Value {value} is not valid for example structure {example_structure}"
+            )
 
-    def size(self) -> 'Union[int, float, Tuple[int, ...]]':
+    def size(self) -> "Union[int, float, Tuple[int, ...]]":
         """
         Returns a measure of the size of the example.
         For numeric values: absolute value
@@ -723,8 +952,10 @@ class Example:
         For groups: size of carrier set
         """
         if isinstance(self.example_structure.component_types, tuple):
-            return tuple(self._single_size(val, typ) 
-                        for val, typ in zip(self.value, self.example_structure.component_types))
+            return tuple(
+                self._single_size(val, typ)
+                for val, typ in zip(self.value, self.example_structure.component_types)
+            )
         return self._single_size(self.value, self.example_structure.component_types)
 
     def _single_size(self, value: Any, example_type: ExampleType) -> int:
@@ -735,35 +966,43 @@ class Example:
             return len(value)
         elif example_type == ExampleType.GROUP:
             return len(value.carrier)
-        return float('inf')  # Functions don't have a well-defined size
+        return float("inf")  # Functions don't have a well-defined size
 
-    def __eq__(self, other: 'Example') -> bool:
+    def __eq__(self, other: "Example") -> bool:
         if not isinstance(other, Example):
             return NotImplemented
-        return (self.value == other.value and 
-                self.example_structure == other.example_structure and 
-                self.is_example == other.is_example)
+        return (
+            self.value == other.value
+            and self.example_structure == other.example_structure
+            and self.is_example == other.is_example
+        )
 
-    def __lt__(self, other: 'Example') -> bool:
+    def __lt__(self, other: "Example") -> bool:
         if not isinstance(other, Example):
             return NotImplemented
-        if self.example_structure.component_types != other.example_structure.component_types:
-            return self.example_structure.component_types.value < other.example_structure.component_types.value
-        
+        if (
+            self.example_structure.component_types
+            != other.example_structure.component_types
+        ):
+            return (
+                self.example_structure.component_types.value
+                < other.example_structure.component_types.value
+            )
+
         # Compare based on size first
         self_size = self.size()
         other_size = other.size()
-        
+
         if isinstance(self_size, tuple) and isinstance(other_size, tuple):
             # For tuples, compare element-wise
             if len(self_size) != len(other_size):
                 return len(self_size) < len(other_size)
             return self_size < other_size
-        
+
         if isinstance(self_size, (int, float)) and isinstance(other_size, (int, float)):
             if self_size != other_size:
                 return self_size < other_size
-        
+
         # If sizes are equal, compare values
         if isinstance(self.value, tuple) and isinstance(other.value, tuple):
             return self.value < other.value
@@ -776,41 +1015,50 @@ class Example:
         if isinstance(self.value, tuple):
             # Convert any unhashable elements in the tuple to strings
             hashable_value = tuple(
-                str(x) if isinstance(x, (set, list, dict)) else x
-                for x in self.value
+                str(x) if isinstance(x, (set, list, dict)) else x for x in self.value
             )
         elif isinstance(self.value, (set, list, dict)):
             hashable_value = str(self.value)
-            
-        return hash((hashable_value, self.example_structure.concept_type, self.is_example))
+
+        return hash(
+            (hashable_value, self.example_structure.concept_type, self.is_example)
+        )
+
 
 class ExampleCollection:
     """
     Manages a collection of examples and nonexamples for a concept.
     Provides methods for adding, retrieving, and verifying examples.
     """
-    
+
     def __init__(self, example_structure: ExampleStructure):
         """Initialize empty sets for examples and nonexamples"""
         self.example_structure = example_structure
         self._examples = set()  # Set of valid examples
         self._nonexamples = set()  # Set of valid nonexamples
         self._warned_duplicates = set()  # Track duplicates we've warned about
-        
-    def add(self, example: Example, verify_fn: 'Optional[callable]' = None):
+
+    def add(self, example: Example, verify_fn: "Optional[callable]" = None):
         """
         Add an example or nonexample to the collection.
         Optionally verify it using the provided verification function.
         Duplicates are not added, and warnings are issued for repeated attempts.
         """
-        if example.example_structure.component_types != self.example_structure.component_types:
-            raise TypeError(f"Example structure {example.example_structure} does not match collection structure {self.example_structure}")
+        if (
+            example.example_structure.component_types
+            != self.example_structure.component_types
+        ):
+            raise TypeError(
+                f"Example structure {example.example_structure} does not match collection structure {self.example_structure}"
+            )
 
         # Check for duplicates before proceeding
         target_set = self._examples if example.is_example else self._nonexamples
         if example in target_set:
             if example not in self._warned_duplicates:
-                print(f"Warning: Duplicate {'example' if example.is_example else 'nonexample'} {example.value}")
+                print(
+                    f"Warning: Duplicate {'example' if example.is_example else 'nonexample'} {example.value}"
+                )
                 self._warned_duplicates.add(example)
             return
 
@@ -821,49 +1069,67 @@ class ExampleCollection:
                     # Split input and output based on input_arity
                     input_arity = self.example_structure.input_arity
                     inputs = example.value[:input_arity]
-                    expected_output = example.value[input_arity] if len(example.value) > input_arity else None
-                    
+                    expected_output = (
+                        example.value[input_arity]
+                        if len(example.value) > input_arity
+                        else None
+                    )
+
                     # For functions, verify that f(inputs) = expected_output
                     if self.example_structure.concept_type == ConceptType.FUNCTION:
                         actual_output = verify_fn(*inputs)
                         if example.is_example and actual_output != expected_output:
-                            raise ValueError(f"Example verification failed: {inputs} -> {actual_output} != {expected_output}")
-                        elif not example.is_example and actual_output == expected_output:
-                            raise ValueError(f"Nonexample verification failed: {inputs} -> {actual_output} == {expected_output}")
+                            raise ValueError(
+                                f"Example verification failed: {inputs} -> {actual_output} != {expected_output}"
+                            )
+                        elif (
+                            not example.is_example and actual_output == expected_output
+                        ):
+                            raise ValueError(
+                                f"Nonexample verification failed: {inputs} -> {actual_output} == {expected_output}"
+                            )
                     # For predicates, verify boolean output
                     else:
                         result = verify_fn(*inputs)
                         if example.is_example and not result:
-                            raise ValueError(f"Example verification failed for {example.value}")
+                            raise ValueError(
+                                f"Example verification failed for {example.value}"
+                            )
                         elif not example.is_example and result:
-                            raise ValueError(f"Nonexample verification failed for {example.value}")
+                            raise ValueError(
+                                f"Nonexample verification failed for {example.value}"
+                            )
             except TimeoutError:
-                print(f"Warning: Verification timed out for {'example' if example.is_example else 'nonexample'} {example.value}")
+                print(
+                    f"Warning: Verification timed out for {'example' if example.is_example else 'nonexample'} {example.value}"
+                )
             except Exception as e:
                 raise ValueError(f"Example verification failed: {str(e)}")
 
         # Add to appropriate set
         target_set.add(example)
 
-    def get_smallest_examples(self, n: int) -> 'List[Example]':
+    def get_smallest_examples(self, n: int) -> "List[Example]":
         """Return the n smallest examples"""
         return sorted(self._examples)[:n]
 
-    def get_smallest_nonexamples(self, n: int) -> 'List[Example]':
+    def get_smallest_nonexamples(self, n: int) -> "List[Example]":
         """Return the n smallest nonexamples"""
         return sorted(self._nonexamples)[:n]
 
-    def get_examples(self, limit: 'Optional[int]' = None) -> 'List[Example]':
+    def get_examples(self, limit: "Optional[int]" = None) -> "List[Example]":
         """Get examples, optionally limited to a certain number"""
         return list(self._examples)[:limit] if limit else list(self._examples)
 
-    def get_nonexamples(self, limit: 'Optional[int]' = None) -> 'List[Example]':
+    def get_nonexamples(self, limit: "Optional[int]" = None) -> "List[Example]":
         """Get nonexamples, optionally limited to a certain number"""
         return list(self._nonexamples)[:limit] if limit else list(self._nonexamples)
+
 
 # =============================================================================
 # Mathematical Concepts
 # =============================================================================
+
 
 class Entity:
     """
@@ -874,16 +1140,18 @@ class Entity:
     3. Translation rules for different target languages
     4. Example management system
     """
-    
-    def __init__(self, 
-                 name: str,
-                 description: str,
-                 symbolic_definition: callable,
-                 computational_implementation: callable,
-                 example_structure: 'Optional[ExampleStructure]' = None,
-                 lean4_translation: 'Optional[callable]' = None,
-                 prolog_translation: 'Optional[callable]' = None,
-                 z3_translation: 'Optional[callable]' = None):
+
+    def __init__(
+        self,
+        name: str,
+        description: str,
+        symbolic_definition: callable,
+        computational_implementation: callable,
+        example_structure: "Optional[ExampleStructure]" = None,
+        lean4_translation: "Optional[callable]" = None,
+        prolog_translation: "Optional[callable]" = None,
+        z3_translation: "Optional[callable]" = None,
+    ):
         """Initialize a mathematical entity with its definitions and translations"""
         self.name = name
         self.description = description
@@ -893,26 +1161,26 @@ class Entity:
         self._prolog = prolog_translation
         self._z3 = z3_translation
         self.examples = ExampleCollection(example_structure)
-    
+
     def add_example(self, value: Tuple[Any, ...]):
         """Add an example of the concept"""
         example = Example(value, self.examples.example_structure, True)
         self.examples.add(example, self._compute)
-    
+
     def add_nonexample(self, value: Tuple[Any, ...]):
         """Add a nonexample of the concept"""
         example = Example(value, self.examples.example_structure, False)
         self.examples.add(example, self._compute)
 
-    def get_smallest_examples(self, n: int) -> 'List[Example]':
+    def get_smallest_examples(self, n: int) -> "List[Example]":
         """Get the n smallest examples"""
         return self.examples.get_smallest_examples(n)
 
-    def get_smallest_nonexamples(self, n: int) -> 'List[Example]':
+    def get_smallest_nonexamples(self, n: int) -> "List[Example]":
         """Get the n smallest nonexamples"""
         return self.examples.get_smallest_nonexamples(n)
 
-    def verify_example(self, value: 'Union[Any, Tuple[Any, ...]]') -> bool:
+    def verify_example(self, value: "Union[Any, Tuple[Any, ...]]") -> bool:
         """
         Verify if a given value is actually an example of the concept
         by using the computational implementation
@@ -927,7 +1195,7 @@ class Entity:
     def symbolic(self, *args) -> Expression:
         """Returns the raw symbolic mathematical definition"""
         return self._symbolic(*args)
-    
+
     def compute(self, *args):
         """Returns the computational result"""
         return self._compute(*args)
@@ -950,7 +1218,7 @@ class Entity:
 
         # For Lean4
         # Match: ∀ x : Type or ∃ x : Type with optional spaces
-        lean_pattern = r'([∀∃])\s*(\w+)\s*:\s*[^,\s)]*'
+        lean_pattern = r"([∀∃])\s*(\w+)\s*:\s*[^,\s)]*"
         while True:
             match = re.search(lean_pattern, translation[pos:])
             if not match:
@@ -967,7 +1235,7 @@ class Entity:
         pos = 0
         # For Z3
         # Match: forall ((x Type)) or exists ((x Type)) with optional spaces
-        z3_pattern = r'(forall|exists)\s*\(\((\w+)\s+[^)]*\)\)'
+        z3_pattern = r"(forall|exists)\s*\(\((\w+)\s+[^)]*\)\)"
         while True:
             match = re.search(z3_pattern, translation[pos:])
             if not match:
@@ -984,7 +1252,7 @@ class Entity:
         pos = 0
         # For Prolog
         # Match: forall(X, or exists(X, with optional spaces
-        prolog_pattern = r'(forall|exists)\s*\((\w+)\s*,'
+        prolog_pattern = r"(forall|exists)\s*\((\w+)\s*,"
         while True:
             match = re.search(prolog_pattern, translation[pos:])
             if not match:
@@ -1000,15 +1268,20 @@ class Entity:
         # Replace all remaining references to bound variables
         for var, fresh_var in var_map.items():
             # Look for the variable with word boundaries to avoid partial matches
-            pattern = r'\b' + re.escape(var) + r'\b'
+            pattern = r"\b" + re.escape(var) + r"\b"
             translation = re.sub(pattern, fresh_var, translation)
 
         return translation
 
-    def to_lean4(self, *args, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(
+        self, *args, optimize: bool = True, ctx: Optional[Context] = None
+    ) -> str:
         """Returns Lean 4 translation. If optimize=True, uses optimized translation if available."""
         # First translate all arguments
-        translated_args = [arg.to_lean4(optimize, ctx) if isinstance(arg, Expression) else str(arg) for arg in args]
+        translated_args = [
+            arg.to_lean4(optimize, ctx) if isinstance(arg, Expression) else str(arg)
+            for arg in args
+        ]
         # Get the translation, either from manual override or symbolic definition
         if optimize and self._lean4:
             translation = self._lean4(*translated_args)
@@ -1017,10 +1290,15 @@ class Entity:
         # Always apply variable replacement
         return self._replace_bound_vars(translation, ctx)
 
-    def to_prolog(self, *args, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(
+        self, *args, optimize: bool = True, ctx: Optional[Context] = None
+    ) -> str:
         """Returns Prolog translation. If optimize=True, uses optimized translation if available."""
         # First translate all arguments
-        translated_args = [arg.to_prolog(optimize, ctx) if isinstance(arg, Expression) else str(arg) for arg in args]
+        translated_args = [
+            arg.to_prolog(optimize, ctx) if isinstance(arg, Expression) else str(arg)
+            for arg in args
+        ]
         # Get the translation, either from manual override or symbolic definition
         if optimize and self._prolog:
             translation = self._prolog(*translated_args)
@@ -1032,7 +1310,10 @@ class Entity:
     def to_z3(self, *args, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         """Returns Z3 translation. If optimize=True, uses optimized translation if available."""
         # First translate all arguments
-        translated_args = [arg.to_z3(optimize, ctx) if isinstance(arg, Expression) else str(arg) for arg in args]
+        translated_args = [
+            arg.to_z3(optimize, ctx) if isinstance(arg, Expression) else str(arg)
+            for arg in args
+        ]
         # Get the translation, either from manual override or symbolic definition
         if optimize and self._z3:
             translation = self._z3(*translated_args)
@@ -1046,10 +1327,13 @@ class Entity:
         # Check if any of the arguments is an Entity
         if any(isinstance(arg, Entity) for arg in args):
             # If we have nested concepts, evaluate them first
-            evaluated_args = [arg(*args) if isinstance(arg, Entity) else arg for arg in args]
+            evaluated_args = [
+                arg(*args) if isinstance(arg, Entity) else arg for arg in args
+            ]
             return self.symbolic(*evaluated_args)
         # Otherwise just return the symbolic definition
         return self.symbolic(*args)
+
 
 class Concept(Entity):
     """
@@ -1060,17 +1344,29 @@ class Concept(Entity):
     - Relations: less_than, divides
     - Constructions: specific groups, sets
     """
-    def __init__(self, 
-                 name: str,
-                 description: str,
-                 symbolic_definition: callable,
-                 computational_implementation: callable,
-                 example_structure: ExampleStructure,
-                 lean4_translation: 'Optional[callable]' = None,
-                 prolog_translation: 'Optional[callable]' = None,
-                 z3_translation: 'Optional[callable]' = None):
-        super().__init__(name, description, symbolic_definition, computational_implementation,
-                        example_structure, lean4_translation, prolog_translation, z3_translation)
+
+    def __init__(
+        self,
+        name: str,
+        description: str,
+        symbolic_definition: callable,
+        computational_implementation: callable,
+        example_structure: ExampleStructure,
+        lean4_translation: "Optional[callable]" = None,
+        prolog_translation: "Optional[callable]" = None,
+        z3_translation: "Optional[callable]" = None,
+    ):
+        super().__init__(
+            name,
+            description,
+            symbolic_definition,
+            computational_implementation,
+            example_structure,
+            lean4_translation,
+            prolog_translation,
+            z3_translation,
+        )
+
 
 class Conjecture(Entity):
     """
@@ -1081,45 +1377,57 @@ class Conjecture(Entity):
     3. Examples and nonexamples
     4. Translations to target languages
     """
-    
-    def __init__(self,
-                 name: str,
-                 description: str,
-                 symbolic_definition: callable,
-                 example_structure: 'Optional[ExampleStructure]' = None,
-                 lean4_translation: 'Optional[callable]' = None,
-                 prolog_translation: 'Optional[callable]' = None,
-                 z3_translation: 'Optional[callable]' = None,
-                 computational_implementation: callable = None):  # Optional for conjectures
+
+    def __init__(
+        self,
+        name: str,
+        description: str,
+        symbolic_definition: callable,
+        example_structure: "Optional[ExampleStructure]" = None,
+        lean4_translation: "Optional[callable]" = None,
+        prolog_translation: "Optional[callable]" = None,
+        z3_translation: "Optional[callable]" = None,
+        computational_implementation: callable = None,
+    ):  # Optional for conjectures
         # For conjectures, computational_implementation might be a partial check
         # or a function that returns None/raises NotImplementedError
         if computational_implementation is None:
             computational_implementation = lambda *args: None
-        super().__init__(name, description, symbolic_definition, computational_implementation,
-                        example_structure, lean4_translation, prolog_translation, z3_translation)
+        super().__init__(
+            name,
+            description,
+            symbolic_definition,
+            computational_implementation,
+            example_structure,
+            lean4_translation,
+            prolog_translation,
+            z3_translation,
+        )
 
-    def verify_example(self, value: 'Union[Any, Tuple[Any, ...]]') -> bool:
+    def verify_example(self, value: "Union[Any, Tuple[Any, ...]]") -> bool:
         """Conjectures don't have examples to verify"""
         raise NotImplementedError("Conjectures don't have examples to verify")
 
-    def add_example(self, value: 'Union[Any, Tuple[Any, ...]]'):
+    def add_example(self, value: "Union[Any, Tuple[Any, ...]]"):
         """Conjectures don't have examples"""
         raise NotImplementedError("Conjectures don't have examples")
 
-    def add_nonexample(self, value: 'Union[Any, Tuple[Any, ...]]'):
+    def add_nonexample(self, value: "Union[Any, Tuple[Any, ...]]"):
         """Conjectures don't have non-examples"""
         raise NotImplementedError("Conjectures don't have non-examples")
+
 
 @contextmanager
 def timeout(seconds: int):
     """Context manager for timing out function calls."""
+
     def handler(signum, frame):
         raise TimeoutError("Function call timed out")
-        
+
     # Set up the signal handler
     old_handler = signal.signal(signal.SIGALRM, handler)
     signal.alarm(seconds)
-    
+
     try:
         yield
     finally:
