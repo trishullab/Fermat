@@ -3,7 +3,7 @@ This module implements the Exists production rule for factoring out arguments vi
 """
 
 from typing import List, Optional, Set, Tuple, Any
-from ..base import ProductionRule
+from frame.productions.base import ProductionRule
 from knowledge_base.entities import (
     Expression,
     Exists,
@@ -19,7 +19,7 @@ from knowledge_base.entities import (
     ExampleStructure,
     ConceptType,
 )
-from knowledge_base.demonstrations import divides, is_even
+from frame.knowledge_base.demonstrations import divides, is_even
 
 
 # TODO(George; 2/14): Deliberate on whether the exists rule should allow ``existing out'' all of the arguments to form a conjecture.

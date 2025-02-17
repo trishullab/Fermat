@@ -1,6 +1,6 @@
 from typing import Optional, Any
-from .base_prover import BaseProver, ProofResult
-from ..tools.llm_caller import LLMCaller, ClaudeCaller
+from frame.provers.base_prover import BaseProver, ProofResult
+from frame.tools.llm_caller import LLMCaller, ClaudeCaller
 
 class LLMProver(BaseProver):
     """Theorem prover that uses LLMs to generate proofs."""

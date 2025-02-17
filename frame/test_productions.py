@@ -9,11 +9,11 @@ The tests for each production rule are in their respective files.
 This file serves as a central point to run all tests.
 """
 
-from productions.concepts.map_iterate import test_map_iteration
-from productions.concepts.compose import test_compose
-from productions.concepts.negate import test_negate
-from productions.concepts.exists import test_exists
-from productions.concepts.match import test_match
+from frame.productions.concepts.map_iterate import test_map_iteration
+from frame.productions.concepts.compose import test_compose
+from frame.productions.concepts.negate import test_negate
+from frame.productions.concepts.exists import test_exists
+from frame.productions.concepts.match import test_match
 
 def main():
     """Run all production rule tests"""

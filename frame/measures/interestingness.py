@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Union
 from dataclasses import dataclass
-from ..knowledge_base.knowledge_graph import KnowledgeGraph, ConceptNode, ConjectureNode
+from frame.knowledge_base.knowledge_graph import KnowledgeGraph, ConceptNode, ConjectureNode
 
 @dataclass
 class InterestingnessScore:

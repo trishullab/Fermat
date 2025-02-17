@@ -1,7 +1,7 @@
 from typing import Any, Optional
 from z3 import *
-from .base_prover import BaseProver, ProofResult
-from ..tools.translators import Z3Translator
+from frame.provers.base_prover import BaseProver, ProofResult
+from frame.tools.translators import Z3Translator
 
 class Z3Prover(BaseProver):
     """Theorem prover that uses Z3 SMT solver."""

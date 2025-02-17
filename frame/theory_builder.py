@@ -7,14 +7,14 @@ from datetime import datetime
 import hydra
 from omegaconf import DictConfig
 
-from src.knowledge_base.knowledge_graph import KnowledgeGraph
-from src.concept_synthesizer.concept_maker import BaseConceptMaker, PatternBasedConceptMaker
-from src.conjecturer.conjecturer import BaseConjecturer, PatternBasedConjecturer
-from src.provers.base_prover import BaseProver
-from src.provers.llm_prover import LLMProver
-from src.provers.z3_prover import Z3Prover
-from src.measures.interestingness import Interestingness, Utility, Novelty, Difficulty
-from src.utils.logging import TheoryLogger
+from frame.knowledge_base.knowledge_graph import KnowledgeGraph
+from frame.concept_synthesizer.concept_maker import BaseConceptMaker, PatternBasedConceptMaker
+from frame.conjecturer.conjecturer import BaseConjecturer, PatternBasedConjecturer
+from frame.provers.base_prover import BaseProver
+from frame.provers.llm_prover import LLMProver
+from frame.provers.z3_prover import Z3Prover
+from frame.measures.interestingness import Interestingness, Utility, Novelty, Difficulty
+from frame.utils.logging import TheoryLogger
 
 @hydra.main(version_base=None, config_path="configs", config_name="config")
 def main(cfg: DictConfig):

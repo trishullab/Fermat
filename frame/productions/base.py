@@ -11,7 +11,7 @@ Production rules are transformations that take existing mathematical entities
 
 from abc import ABC, abstractmethod
 from typing import List, Optional, Set, Tuple, Any, Literal
-from knowledge_base.entities import Entity, Concept, Conjecture, Example, ExampleType
+from frame.knowledge_base.entities import Entity, Concept, Conjecture, Example, ExampleType
 
 class ProductionRule(ABC):
     """

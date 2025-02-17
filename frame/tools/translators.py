@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Optional
-from ..knowledge_base.logical_formula import Formula
+from frame.knowledge_base.logical_formula import Formula
 
 class BaseTranslator(ABC):
     """Abstract base class for formula translators."""
