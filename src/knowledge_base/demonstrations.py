@@ -318,7 +318,7 @@ twin_prime_conjecture = Conjecture(
                              ConceptApplication(is_prime, addition(PropVar("p"), Nat(2)))
                          )
                      ))),
-    computational_implementation=lambda bound=1000:
+    computational_implementation=lambda bound=1000: 
         all(any(is_prime.compute(p) and is_prime.compute(p+2)
                 for p in range(n+1, min(2*n, bound)))
             for n in range(1, bound))
@@ -541,7 +541,11 @@ group_cardinality = Concept(
     symbolic_definition=lambda grp: SetCardinality(grp.carrier),
     # Computationally, we evaluate the carrier to a concrete Python set and take its length.
     computational_implementation=lambda grp: len(grp.carrier.evaluate()),
-    example_type=ExampleType.is_tuple_type(ExampleType.GROUP, ExampleType.NUMERIC),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.GROUP, ExampleType.NUMERIC),
+        input_arity=1
+    ),
     lean4_translation=lambda grp: f"|{grp.carrier.to_lean4()}|",
     prolog_translation=lambda grp: f"group_cardinality({grp.carrier.to_prolog()}, Result)",
     z3_translation=lambda grp: f"(cardinality {grp.carrier.to_z3()})",
@@ -568,6 +572,11 @@ is_abelian = Concept(
         for a in grp.carrier.evaluate()
         for b in grp.carrier.evaluate()
     ),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.PREDICATE,
+        component_types=(ExampleType.GROUP,),
+        input_arity=1
+    )
 )
 
 # Define conjugation by element
@@ -584,11 +593,15 @@ conjugation = Concept(
     ),
     # Computational implementation: perform the operation using the group's op and inverse functions.
     computational_implementation=lambda grp, g, x: grp.op(grp.op(g, x), grp.inverse(g)),
-    # The example type expects a tuple: (group, element g, element x)
-    example_type=ExampleType.is_tuple_type(
-        ExampleType.GROUP,  # group (an instance of Group)
-        ExampleType.GROUPELEMENT,  # element g
-        ExampleType.GROUPELEMENT,  # element x
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(
+            ExampleType.GROUP,  # group (an instance of Group)
+            ExampleType.GROUPELEMENT,  # element g
+            ExampleType.GROUPELEMENT,  # element x
+            ExampleType.GROUPELEMENT  # result
+        ),
+        input_arity=3
     ),
     lean4_translation=lambda grp, g, x: f"({g} * {x} * {grp.inverse(g)})",
     prolog_translation=lambda grp, g, x: f"conjugate({grp.to_prolog()}, {g}, {x}, Result)",
