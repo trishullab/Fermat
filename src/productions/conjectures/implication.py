@@ -1,0 +1,289 @@
+"""
+This module implements the Implication production rule for generating conjectures about concept implications.
+"""
+
+from typing import List, Optional, Set, Tuple, Any
+from ..base import ProductionRule
+from knowledge_base.entities import (
+    Expression, PropVar, ConceptApplication, Forall, NatDomain,
+    Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
+    Equals, Implies, And, Exists, Nat, Fold, Lambda
+)
+import logging
+
+class ImplicationRule(ProductionRule):
+    """
+    Production rule that takes two concepts and produces a conjecture stating that
+    the first concept implies the second.
+    
+    For predicates P, Q: A₁ × ... × Aₙ → Bool, produces:
+    ∀x₁...xₙ. P(x₁,...,xₙ) → Q(x₁,...,xₙ)
+    
+    For functions f, g: A₁ × ... × Aₙ → B, produces:
+    ∀x₁...xₙ₋₁. P(f(x₁,...,xₙ₋₁)) → Q(g(x₁,...,xₙ₋₁))
+    where P, Q are appropriate predicates on the output type
+    
+    Example:
+    - Given is_even_square(n) and is_divisible_by_4(n)
+    - Produces conjecture that every even square number is divisible by 4
+    """
+    
+    def __init__(self):
+        super().__init__(
+            name="implication",
+            description="Creates a conjecture stating that one concept implies another",
+            type="Conjecture"
+        )
+    
+    def can_apply(self, *inputs: Entity) -> bool:
+        """
+        Check if this rule can be applied to the inputs.
+        Also checks that the equivalence rule cannot be applied.
+        
+        Requirements:
+        1. Two input concepts
+        2. Both must be either functions or predicates
+        3. Must have same arity and matching types
+        4. First concept's examples must not contradict second concept
+        5. Must have non-trivial examples (P true → Q true)
+        6. Must have examples showing non-equivalence (Q true, P false)
+        """
+        print("Checking requirements:")
+        
+        if len(inputs) != 2 or not all(isinstance(x, Concept) for x in inputs):
+            print("❌ Failed: Must have exactly two inputs of type Concept")
+            return False
+            
+        concept1, concept2 = inputs  # P → Q
+        print(f"✓ Inputs are concepts: {concept1.name}, {concept2.name}")
+        
+        # Check that both are the same type (function or predicate)
+        if (concept1.examples.example_structure.concept_type != 
+            concept2.examples.example_structure.concept_type):
+            print("❌ Failed: Both concepts must be the same type (function or predicate)")
+            return False
+            
+        # Check arities match
+        if (concept1.examples.example_structure.input_arity != 
+            concept2.examples.example_structure.input_arity):
+            print("❌ Failed: Concepts must have the same arity")
+            return False
+            
+        # Check types match
+        if concept1.examples.example_structure.component_types != concept2.examples.example_structure.component_types:
+            print("❌ Failed: Concepts must have matching types")
+            return False
+        
+        # Get examples and nonexamples
+        examples1 = set(ex.value[:concept1.examples.example_structure.input_arity] 
+                       for ex in concept1.examples.get_examples())
+        examples2 = set(ex.value[:concept2.examples.example_structure.input_arity] 
+                       for ex in concept2.examples.get_examples())
+        nonexamples2 = set(ex.value[:concept2.examples.example_structure.input_arity] 
+                          for ex in concept2.examples.get_nonexamples())
+        
+        # Check that P → Q is satisfied (no contradictions)
+        if examples1.intersection(nonexamples2):
+            print("❌ Failed: First concept's examples contradict second concept")
+            return False
+        
+        # Check for non-trivial implication (must have P true → Q true cases)
+        if not examples1.intersection(examples2):
+            print("❌ Failed: No examples where both concepts are true")
+            logging.warning(f"Implication from {concept1.name} to {concept2.name} would be vacuously true")
+            return False
+        
+        # Check for non-equivalence (must have Q true, P false cases)
+        nonexamples1 = set(ex.value[:concept1.examples.example_structure.input_arity] 
+                          for ex in concept1.examples.get_nonexamples())
+        if not examples2.intersection(nonexamples1):
+            print("❌ Failed: No examples showing non-equivalence")
+            logging.warning(
+                f"No examples found where {concept2.name} is true but {concept1.name} is false. "
+                f"Consider using EquivalenceRule instead for {concept1.name} and {concept2.name}."
+            )
+            return False
+                
+        print("✓ Valid concepts for implication")
+        return True
+    
+    def apply(self, *inputs: Entity) -> Entity:
+        """
+        Apply the implication rule to create a new conjecture.
+        
+        For predicates P, Q: A₁ × ... × Aₙ → Bool:
+        ∀x₁...xₙ. P(x₁,...,xₙ) → Q(x₁,...,xₙ)
+        """
+        if not self.can_apply(*inputs):
+            raise ValueError("Cannot apply Implication to these inputs")
+            
+        concept1, concept2 = inputs  # P → Q
+        arity = concept1.examples.example_structure.input_arity
+        
+        # Create variables for quantification
+        vars = [PropVar(f"x{i}") for i in range(arity)]
+        
+        # Build the implication expression
+        impl_expr = Implies(
+            ConceptApplication(concept1, *vars),
+            ConceptApplication(concept2, *vars)
+        )
+        
+        # Wrap with universal quantifiers
+        expr = impl_expr
+        for i in reversed(range(arity)):
+            expr = Forall(f"x{i}", NatDomain(), expr)
+        
+        # Create the conjecture
+        conjecture = Conjecture(
+            name=f"{concept1.name}_implies_{concept2.name}",
+            description=f"Conjecture that {concept1.name} implies {concept2.name}",
+            symbolic_definition=lambda: expr
+        )
+        
+        return conjecture
+
+# ==============================
+# TEST CONCEPTS AND FUNCTIONS
+# ==============================
+
+def create_divisible_by_4_concept():
+    """Helper to create a concept for numbers divisible by 4"""
+    from knowledge_base.demonstrations import divides
+    
+    concept = Concept(
+        name="is_divisible_by_4",
+        description="Tests if a number is divisible by 4",
+        symbolic_definition=lambda n: ConceptApplication(divides, Nat(4), n),
+        computational_implementation=lambda n: n % 4 == 0,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1
+        )
+    )
+    
+    # Add examples
+    concept.add_example((4,))
+    concept.add_example((8,))
+    concept.add_example((12,))
+    concept.add_example((16,))
+    concept.add_example((20,))
+    
+    # Add nonexamples
+    concept.add_nonexample((1,))
+    concept.add_nonexample((2,))
+    concept.add_nonexample((3,))
+    concept.add_nonexample((6,))
+    concept.add_nonexample((10,))
+    
+    return concept
+
+def create_even_square_concept():
+    """Helper to create a concept for even square numbers"""
+    from knowledge_base.demonstrations import is_even, multiplication
+    
+    # First create a square concept
+    square = Concept(
+        name="is_square",
+        description="Tests if a number is a perfect square",
+        symbolic_definition=lambda n: 
+            Exists("k", NatDomain(),
+                Equals(n, ConceptApplication(multiplication, PropVar("k"), PropVar("k")))
+            ),
+        computational_implementation=lambda n: 
+            int(n ** 0.5) ** 2 == n,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1
+        )
+    )
+    
+    # Add examples for square
+    square.add_example((0,))
+    square.add_example((1,))
+    square.add_example((4,))
+    square.add_example((9,))
+    square.add_example((16,))
+    square.add_example((25,))
+    
+    # Add nonexamples for square
+    square.add_nonexample((2,))
+    square.add_nonexample((3,))
+    square.add_nonexample((5,))
+    square.add_nonexample((6,))
+    square.add_nonexample((7,))
+    square.add_nonexample((8,))
+    
+    # Now create even square concept
+    concept = Concept(
+        name="is_even_square",
+        description="Tests if a number is both even and a perfect square",
+        symbolic_definition=lambda n: And(
+            ConceptApplication(is_even, n),
+            ConceptApplication(square, n)
+        ),
+        computational_implementation=lambda n:
+            n % 2 == 0 and int(n ** 0.5) ** 2 == n,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1
+        )
+    )
+    
+    # Add examples
+    concept.add_example((0,))
+    concept.add_example((4,))
+    concept.add_example((16,))
+    concept.add_example((36,))
+    concept.add_example((64,))
+    
+    # Add nonexamples
+    concept.add_nonexample((1,))
+    concept.add_nonexample((2,))
+    concept.add_nonexample((3,))
+    concept.add_nonexample((6,))
+    concept.add_nonexample((8,))
+    concept.add_nonexample((9,))
+    concept.add_nonexample((10,))
+    concept.add_nonexample((12,))
+    concept.add_nonexample((15,))
+    
+    return concept
+
+def test_implication():
+    """Test the Implication production rule"""
+    print("\n=== Testing Implication Production Rule ===")
+    
+    # Create concepts
+    even_square = create_even_square_concept()
+    div_by_4 = create_divisible_by_4_concept()
+    
+    # Create and apply Implication
+    implication = ImplicationRule()
+    print("\nChecking if rule can be applied to even_square → div_by_4...")
+    can_apply = implication.can_apply(even_square, div_by_4)
+    print(f"Can apply: {can_apply}")
+    
+    if can_apply:
+        print("\nApplying rule to create conjecture...")
+        conjecture = implication.apply(even_square, div_by_4)
+        
+        # Show symbolic form
+        print("\nSymbolic form of conjecture:")
+        symbolic_expr = conjecture.symbolic()
+        
+        print("\nLean4 translation:")
+        print(symbolic_expr.to_lean4())
+        print("\nProlog translation:")
+        print(symbolic_expr.to_prolog())
+        print("\nZ3 translation:")
+        print(symbolic_expr.to_z3())
+        
+        return conjecture
+    return None
+
+if __name__ == "__main__":
+    test_implication() 

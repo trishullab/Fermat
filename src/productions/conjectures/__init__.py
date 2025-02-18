@@ -3,7 +3,20 @@ This package contains production rules for generating new mathematical conjectur
 
 Each production rule takes existing concepts/conjectures and produces new conjectures
 through various transformations like:
-    TODO(George; 2/14): Add conjecturing rules.
+    - Equivalence (e.g., even perfect numbers ↔ numbers of Mersenne form)
+    - Implication (e.g., every even square number → divisible by 4)
+    - Generalization (e.g., lifting a property from examples)
+    - Composition (e.g., combining multiple conjectures)
+    - Strengthening/weakening (e.g., adding/removing conditions)
+    - Analogy (e.g., transferring patterns between domains)
 """
 
-__all__ = []  # Empty for now, will be populated as conjecture rules are added 
+from .equivalence import EquivalenceRule, test_equivalence
+from .implication import ImplicationRule, test_implication
+
+__all__ = [
+    'EquivalenceRule',
+    'ImplicationRule',
+    'test_equivalence',
+    'test_implication'
+] 
