@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import List, Optional, Any, Dict, Tuple
 from dataclasses import dataclass
-from ..knowledge_base.logical_formula import (
+from frame.knowledge_base.logical_formula import (
     Formula, Variable, VariableTerm, AtomicFormula, QuantifiedFormula,
     QuantifierType, ConnectiveFormula, ConnectiveType
 )

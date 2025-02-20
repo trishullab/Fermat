@@ -11,7 +11,7 @@ It is organized into two main categories:
    - Examples: equivalence, implication, generalize, compose, strengthen/weaken, analogy
 """
 
-from .concepts import (
+from frame.productions.concepts import (
     ComposeRule,
     ExistsRule,
     MapIterateRule,
@@ -24,7 +24,7 @@ from .concepts import (
     test_negate
 )
 
-from .conjectures import (
+from frame.productions.conjectures import (
     EquivalenceRule,
     ImplicationRule,
     test_equivalence,

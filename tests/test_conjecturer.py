@@ -1,10 +1,10 @@
 import unittest
-from src.conjecturer.conjecturer import (
+from frame.conjecturer.conjecturer import (
     PatternBasedConjecturer, ExampleBasedConjecturer, MLBasedConjecturer,
     ConjectureResult
 )
-from src.knowledge_base.knowledge_graph import KnowledgeGraph, ConceptNode
-from src.knowledge_base.logical_formula import (
+from frame.knowledge_base.knowledge_graph import KnowledgeGraph, ConceptNode
+from frame.knowledge_base.logical_formula import (
     Variable, VariableTerm, AtomicFormula, QuantifiedFormula, QuantifierType
 )
 

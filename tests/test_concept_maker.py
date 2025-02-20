@@ -1,11 +1,11 @@
 import unittest
-from src.concept_synthesizer.concept_maker import (
+from frame.concept_synthesizer.concept_maker import (
     PatternBasedConceptMaker, ExampleBasedConceptMaker, MLBasedConceptMaker,
     ConceptResult
 )
-from src.concept_synthesizer.rules import Rule
-from src.knowledge_base.knowledge_graph import KnowledgeGraph, ConceptNode
-from src.knowledge_base.logical_formula import (
+from frame.concept_synthesizer.rules import Rule
+from frame.knowledge_base.knowledge_graph import KnowledgeGraph, ConceptNode
+from frame.knowledge_base.logical_formula import (
     Variable, VariableTerm, AtomicFormula, QuantifiedFormula, QuantifierType
 )
 

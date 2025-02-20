@@ -3,12 +3,12 @@ from unittest.mock import MagicMock, patch
 from pathlib import Path
 import tempfile
 import shutil
-from src.theory_builder import TheoryBuilder
-from src.knowledge_base.knowledge_graph import KnowledgeGraph
-from src.concept_synthesizer.concept_maker import PatternBasedConceptMaker
-from src.conjecturer.conjecturer import PatternBasedConjecturer
-from src.provers.llm_prover import LLMProver
-from src.provers.z3_prover import Z3Prover
+from frame.theory_builder import TheoryBuilder
+from frame.knowledge_base.knowledge_graph import KnowledgeGraph
+from frame.concept_synthesizer.concept_maker import PatternBasedConceptMaker
+from frame.conjecturer.conjecturer import PatternBasedConjecturer
+from frame.provers.llm_prover import LLMProver
+from frame.provers.z3_prover import Z3Prover
 
 class TestTheoryBuilder(unittest.TestCase):
     def setUp(self):

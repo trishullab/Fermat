@@ -11,12 +11,12 @@ various transformations like:
 - Specialization (e.g., proper_divisors_count(n,k) -> has_one_proper_divisor(n))
 """
 
-from .compose import ComposeRule, test_compose
-from .exists import ExistsRule, test_exists
-from .map_iterate import MapIterateRule, test_map_iteration
-from .match import MatchRule, test_match
-from .negate import NegateRule, test_negate
-from .specialize import SpecializeRule, test_specialize
+from frame.productions.concepts.compose import ComposeRule, test_compose
+from frame.productions.concepts.exists import ExistsRule, test_exists
+from frame.productions.concepts.map_iterate import MapIterateRule, test_map_iteration
+from frame.productions.concepts.match import MatchRule, test_match
+from frame.productions.concepts.negate import NegateRule, test_negate
+from frame.productions.concepts.specialize import SpecializeRule, test_specialize
 
 __all__ = [
     'ComposeRule',

@@ -1,6 +1,6 @@
 import unittest
-from src.provers.z3_prover import Z3Prover
-from src.knowledge_base.logical_formula import (
+from frame.provers.z3_prover import Z3Prover
+from frame.knowledge_base.logical_formula import (
     Variable, VariableTerm, AtomicFormula, ConnectiveFormula,
     QuantifiedFormula, FunctionTerm, Constant, ConstantTerm,
     ConnectiveType, QuantifierType

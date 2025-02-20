@@ -1,9 +1,9 @@
 from abc import ABC, abstractmethod
 from typing import List, Optional, Any, Dict
 from dataclasses import dataclass
-from ..knowledge_base.knowledge_graph import KnowledgeGraph, ConceptNode
-from ..knowledge_base.logical_formula import Formula
-from .rules import Rule
+from frame.knowledge_base.knowledge_graph import KnowledgeGraph, ConceptNode
+from frame.knowledge_base.logical_formula import Formula
+from frame.concept_synthesizer.rules import Rule
 
 @dataclass
 class ConceptResult:

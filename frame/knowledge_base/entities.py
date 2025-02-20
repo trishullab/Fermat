@@ -43,7 +43,7 @@ import signal
 from typing import List, Union, Optional, Any, Tuple, Callable
 from contextlib import contextmanager
 
-from utils.logging import logger
+from frame.utils.logging import logger
 
 
 # =============================================================================
@@ -563,6 +563,21 @@ class NatDomain(Expression):
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Int"  # Z3 doesn't have built-in naturals, we use integers
+    
+
+class GroupElementDomain(Expression):
+    """Represents the domain/type of group elements"""
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "G"  # In Lean, groups are typically defined over a type 'G'
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "group_element"  # A clear Prolog atom for group elements
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        # In Z3, group elements can be modeled as an uninterpreted sort 'G'
+        return "G"
+
 
 
 # =============================================================================

@@ -3,8 +3,8 @@ This module implements the Compose production rule for composing functions.
 """
 
 from typing import List, Optional, Set, Tuple, Any
-from ..base import ProductionRule
-from knowledge_base.entities import (
+from frame.productions.base import ProductionRule
+from frame.knowledge_base.entities import (
     Expression,
     Lambda,
     PropVar,
@@ -17,7 +17,7 @@ from knowledge_base.entities import (
     ExampleStructure,
     ConceptType,
 )
-from .map_iterate import test_map_iteration
+from frame.productions.concepts.map_iterate import test_map_iteration
 
 
 class ComposeRule(ProductionRule):

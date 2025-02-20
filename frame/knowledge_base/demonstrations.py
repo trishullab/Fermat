@@ -19,7 +19,7 @@ The module also includes comprehensive tests and demonstrations that can be run 
 """
 
 from typing import List, Union, Optional, Any, Tuple, Set
-from .entities import (
+from frame.knowledge_base.entities import (
     Expression, PropVar, Not, And, Or, Implies,
     Forall, Exists, Set, SetDomain, In,
     Zero, Succ, Nat, NatDomain, Lambda, Apply, Equals,

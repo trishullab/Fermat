@@ -3,8 +3,8 @@ This module implements the Implication production rule for generating conjecture
 """
 
 from typing import List, Optional, Set, Tuple, Any
-from ..base import ProductionRule
-from knowledge_base.entities import (
+from frame.productions.base import ProductionRule
+from frame.knowledge_base.entities import (
     Expression, PropVar, ConceptApplication, Forall, NatDomain,
     Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
     Equals, Implies, And, Exists, Nat, Fold, Lambda

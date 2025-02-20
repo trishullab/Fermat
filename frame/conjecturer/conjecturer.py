@@ -1,8 +1,8 @@
 from abc import ABC, abstractmethod
 from typing import List, Optional, Any, Dict
 from dataclasses import dataclass
-from ..knowledge_base.knowledge_graph import KnowledgeGraph, ConjectureNode
-from ..knowledge_base.logical_formula import Formula
+from frame.knowledge_base.knowledge_graph import KnowledgeGraph, ConjectureNode
+from frame.knowledge_base.logical_formula import Formula
 
 @dataclass
 class ConjectureResult:

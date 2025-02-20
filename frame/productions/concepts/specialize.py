@@ -3,8 +3,8 @@ This module implements the Specialize production rule for specializing predicate
 """
 
 from typing import List, Optional, Set, Tuple, Any
-from ..base import ProductionRule
-from knowledge_base.entities import (
+from frame.productions.base import ProductionRule
+from frame.knowledge_base.entities import (
     Expression, PropVar, ConceptApplication,
     Entity, Concept, Example, ExampleType, ExampleStructure, ConceptType, Equals, SetCardinality
 )

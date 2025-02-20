@@ -3,8 +3,8 @@ This module implements the Negate production rule for creating logical negations
 """
 
 from typing import List, Optional, Set, Tuple, Any
-from ..base import ProductionRule
-from knowledge_base.entities import (
+from frame.productions.base import ProductionRule
+from frame.knowledge_base.entities import (
     Expression, Not, PropVar, ConceptApplication,
     Entity, Concept, Example, ExampleType, ExampleStructure, ConceptType
 )

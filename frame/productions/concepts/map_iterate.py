@@ -3,8 +3,8 @@ This module implements the MapIterate production rule for iterating functions.
 """
 
 from typing import List, Optional, Set, Tuple, Any, Union
-from ..base import ProductionRule
-from knowledge_base.entities import (
+from frame.productions.base import ProductionRule
+from frame.knowledge_base.entities import (
     Expression, Lambda, PropVar, ConceptApplication, Fold, Nat, Succ, Zero,
     Entity, Concept, Example, ExampleType, ExampleStructure, ConceptType
 )

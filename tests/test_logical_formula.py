@@ -1,5 +1,5 @@
 import unittest
-from src.knowledge_base.logical_formula import (
+from frame.knowledge_base.logical_formula import (
     Variable, Term, VariableTerm, ConstantTerm, 
     FunctionTerm, AtomicFormula, ConnectiveFormula,
     QuantifiedFormula, Constant, ConnectiveType, QuantifierType

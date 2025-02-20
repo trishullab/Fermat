@@ -1,6 +1,6 @@
 import unittest
-from src.tools.translators import Z3Translator, LeanTranslator, ILPTranslator
-from src.knowledge_base.logical_formula import (
+from frame.tools.translators import Z3Translator, LeanTranslator, ILPTranslator
+from frame.knowledge_base.logical_formula import (
     Variable, VariableTerm, AtomicFormula, ConnectiveFormula,
     QuantifiedFormula, FunctionTerm, Constant, ConstantTerm,
     ConnectiveType, QuantifierType

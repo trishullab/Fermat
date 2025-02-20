@@ -1,7 +1,7 @@
 import unittest
-from src.measures.interestingness import Utility, Novelty, Difficulty, InterestingnessScore
-from src.knowledge_base.knowledge_graph import KnowledgeGraph, ConceptNode, ConjectureNode
-from src.knowledge_base.logical_formula import (
+from frame.measures.interestingness import Utility, Novelty, Difficulty, InterestingnessScore
+from frame.knowledge_base.knowledge_graph import KnowledgeGraph, ConceptNode, ConjectureNode
+from frame.knowledge_base.logical_formula import (
     Variable, VariableTerm, AtomicFormula, QuantifiedFormula, QuantifierType
 )
 
