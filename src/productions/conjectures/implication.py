@@ -134,11 +134,12 @@ class ImplicationRule(ProductionRule):
         for i in reversed(range(arity)):
             expr = Forall(f"x{i}", NatDomain(), expr)
         
-        # Create the conjecture
+        # Create the conjecture with the same example structure as the input concepts
         conjecture = Conjecture(
             name=f"{concept1.name}_implies_{concept2.name}",
             description=f"Conjecture that {concept1.name} implies {concept2.name}",
-            symbolic_definition=lambda: expr
+            symbolic_definition=lambda: expr,
+            example_structure=concept1.examples.example_structure
         )
         
         return conjecture
