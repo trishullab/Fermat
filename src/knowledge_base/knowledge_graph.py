@@ -12,6 +12,10 @@ from typing import List, Optional, Set, Dict, Any, Tuple, Union
 import networkx as nx
 from dataclasses import dataclass
 from graphviz import Digraph
+import os
+import json
+import pickle
+import dill
 
 from knowledge_base.entities import (
     Entity, Concept, Conjecture, Theorem, Example
@@ -125,18 +129,10 @@ class KnowledgeGraph(nx.DiGraph):
             raise ValueError("Both source and target must exist in the graph")
             
         super().add_edge(source, target, relation=relation)
-        
-        # Add reverse relationship if it exists
-        reverse_relations = {
-            RelationType.USED_IN_CONSTRUCTION: RelationType.CONSTRUCTED_FROM,
-            RelationType.CONSTRUCTED_FROM: RelationType.USED_IN_CONSTRUCTION
-        }
-        
-        if relation in reverse_relations:
-            super().add_edge(target, source, relation=reverse_relations[relation])
     
     def add_construction_edge(self, source: str, target: str):
-        """Add a construction edge indicating one entity was used to construct another."""
+        """Add a construction edge indicating one entity was used to construct another.
+        The edge goes from the input (source) to the output (target)."""
         self.add_relationship(source, target, RelationType.USED_IN_CONSTRUCTION)
     
     # Query methods
@@ -312,70 +308,174 @@ class KnowledgeGraph(nx.DiGraph):
                         pass
                         
         return affected_entities
+
+    def get_all_concepts(self) -> List[str]:
+        """Get all concept nodes in the graph."""
+        return [node_id for node_id, data in self.nodes(data=True) 
+                if data['node_type'] == NodeType.CONCEPT]
+
+    def get_all_conjectures(self) -> List[str]:
+        """Get all conjecture nodes in the graph."""
+        return [node_id for node_id, data in self.nodes(data=True) 
+                if data['node_type'] == NodeType.CONJECTURE]
+
+    def get_all_theorems(self) -> List[str]:
+        """Get all theorem nodes in the graph."""
+        return [node_id for node_id, data in self.nodes(data=True) 
+                if data['node_type'] == NodeType.THEOREM]
     
     # Visualization methods
+    def _get_rule_name(self, rule) -> str:
+        """Get a clean rule name without the 'Rule' suffix."""
+        name = rule.__class__.__name__
+        return name[:-4] if name.endswith('Rule') else name
+
     def visualize_construction_tree(self, output_file: str = None):
         """Visualize the construction tree using NetworkX's layout algorithms."""
-        dot = Digraph(comment='Construction Tree')
+        if output_file:
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            output_file = f"data/visualizations/{output_file}_{timestamp}"
+            print(f"\nGenerating construction tree visualization: {output_file}")
+        
+        dot = Digraph(comment='Construction Tree', format='png')
+        dot.attr(rankdir='TB')
+        
+        # Create legend subgraph with vertical layout
+        with dot.subgraph(name='cluster_legend') as legend:
+            legend.attr(label='Legend', rankdir='TB')
+            colors = {
+                NodeType.CONCEPT: 'lightblue',
+                NodeType.CONJECTURE: 'lightgreen',
+                NodeType.THEOREM: 'lightpink'
+            }
+            # Create a vertical chain of legend nodes
+            prev_node = None
+            for node_type, color in colors.items():
+                curr_node = f'legend_{node_type.name}'
+                legend.node(curr_node, node_type.name, 
+                          style='filled', fillcolor=color,
+                          width='0.75', height='0.5', fontsize='10')
+                if prev_node:
+                    legend.edge(prev_node, curr_node, style='invis')
+                prev_node = curr_node
+            # Add root node legend entry at the bottom
+            root_node = 'legend_root'
+            legend.node(root_node, 'Root Node\n(No inputs)', 
+                       style='filled,dashed', fillcolor='white',
+                       width='0.75', height='0.5', fontsize='10')
+            if prev_node:
+                legend.edge(prev_node, root_node, style='invis')
+            legend.attr(rank='same')
         
         # Use NetworkX's layout algorithm
         pos = nx.spring_layout(self)
         
         # Add nodes with positions and colors
-        colors = {
-            NodeType.CONCEPT: 'lightblue',
-            NodeType.CONJECTURE: 'lightgreen',
-            NodeType.THEOREM: 'lightpink'
-        }
-        
         for node_id, (x, y) in pos.items():
             node_data = self.nodes[node_id]
+            # Check if it's a root node (no incoming edges)
+            is_root = self.in_degree(node_id) == 0
+            style = 'filled,dashed' if is_root else 'filled'
             dot.node(node_id, 
                     node_data['entity'].name,
-                    style='filled',
+                    style=style,
                     fillcolor=colors[node_data['node_type']],
                     pos=f"{x*100},{y*100}!")
                     
-        # Add edges
+        # Add edges with construction rule labels
         for u, v, data in self.edges(data=True):
             if data['relation'] == RelationType.USED_IN_CONSTRUCTION:
-                dot.edge(u, v)
+                # Get the construction step that created the target node
+                target_data = self.nodes[v]
+                if 'construction_step' in target_data:
+                    rule_name = self._get_rule_name(target_data['construction_step'].rule)
+                    dot.edge(u, v, label=rule_name, fontsize='8')
+                else:
+                    dot.edge(u, v)
                 
         if output_file:
-            dot.render(output_file, view=True)
+            print(f"Rendering construction tree to: {output_file}")
+            dot.render(output_file, view=False)
+            print("Construction tree visualization complete")
     
     def visualize_dependency_graph(self, output_file: str = None):
         """Visualize all relationships between entities."""
-        dot = Digraph(comment='Dependency Graph')
+        if output_file:
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            output_file = f"data/visualizations/{output_file}_{timestamp}"
+            print(f"\nGenerating dependency graph visualization: {output_file}")
+        
+        dot = Digraph(comment='Dependency Graph', format='png')
+        dot.attr(rankdir='TB')
+        
+        # Create legend subgraph with vertical layout
+        with dot.subgraph(name='cluster_legend') as legend:
+            legend.attr(label='Legend', rankdir='TB')
+            colors = {
+                NodeType.CONCEPT: 'lightblue',
+                NodeType.CONJECTURE: 'lightgreen',
+                NodeType.THEOREM: 'lightpink'
+            }
+            # Create a vertical chain of legend nodes
+            prev_node = None
+            for node_type, color in colors.items():
+                curr_node = f'legend_{node_type.name}'
+                legend.node(curr_node, node_type.name, 
+                          style='filled', fillcolor=color,
+                          width='0.75', height='0.5', fontsize='10')
+                if prev_node:
+                    legend.edge(prev_node, curr_node, style='invis')
+                prev_node = curr_node
+            # Add root node legend entry at the bottom
+            root_node = 'legend_root'
+            legend.node(root_node, 'Root Node\n(No inputs)', 
+                       style='filled,dashed', fillcolor='white',
+                       width='0.75', height='0.5', fontsize='10')
+            if prev_node:
+                legend.edge(prev_node, root_node, style='invis')
+            legend.attr(rank='same')
         
         # Use NetworkX's layout algorithm
         pos = nx.spring_layout(self)
         
         # Add nodes with positions and colors
-        colors = {
-            NodeType.CONCEPT: 'lightblue',
-            NodeType.CONJECTURE: 'lightgreen',
-            NodeType.THEOREM: 'lightpink'
-        }
-        
         for node_id, (x, y) in pos.items():
             node_data = self.nodes[node_id]
+            # Check if it's a root node (no incoming edges)
+            is_root = self.in_degree(node_id) == 0
+            style = 'filled,dashed' if is_root else 'filled'
             dot.node(node_id, 
                     node_data['entity'].name,
-                    style='filled',
+                    style=style,
                     fillcolor=colors[node_data['node_type']],
                     pos=f"{x*100},{y*100}!")
                     
-        # Add edges with relationship types
+        # Add edges with only rule names
         for u, v, data in self.edges(data=True):
-            dot.edge(u, v, label=data['relation'].name)
+            # Get the construction step that created the target node
+            target_data = self.nodes[v]
+            label = ""
+            
+            # Only add rule name if construction step and rule exist
+            if 'construction_step' in target_data and target_data['construction_step'] is not None:
+                construction_step = target_data['construction_step']
+                if hasattr(construction_step, 'rule') and construction_step.rule is not None:
+                    label = self._get_rule_name(construction_step.rule)
+            
+            dot.edge(u, v, label=label, fontsize='8')
                 
         if output_file:
-            dot.render(output_file, view=True)
+            print(f"Rendering dependency graph to: {output_file}")
+            dot.render(output_file, view=False)
+            print("Dependency graph visualization complete")
     
     def visualize_concept_map(self, root_id: str, depth: int = 2, output_file: str = None):
         """Create a concept map visualization starting from a given root node."""
-        dot = Digraph(comment='Concept Map')
+        if output_file:
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            output_file = f"data/visualizations/{output_file}_{timestamp}"
+        
+        dot = Digraph(comment='Concept Map', format='png')
         visited = set()
         
         def add_related_nodes(node_id: str, current_depth: int):
@@ -406,27 +506,84 @@ class KnowledgeGraph(nx.DiGraph):
         add_related_nodes(root_id, 0)
         
         if output_file:
-            dot.render(output_file, view=True)
+            dot.render(output_file, view=False)
     
     # Persistence methods
+    def _serialize_node_data(self, data):
+        """Convert node data to a JSON-serializable format."""
+        serialized = {}
+        for key, value in data.items():
+            if key == 'entity':
+                # Store only the entity type and name for now
+                serialized[key] = {
+                    'type': value.__class__.__name__,
+                    'name': value.name
+                }
+            elif key == 'node_type':
+                serialized[key] = value.value
+            elif key == 'construction_step':
+                if value is not None:
+                    serialized[key] = {
+                        'rule': value.rule.__class__.__name__,
+                        'input_node_ids': value.input_node_ids,
+                        'parameters': value.parameters,
+                        'timestamp': value.timestamp.isoformat()
+                    }
+                else:
+                    serialized[key] = None
+            else:
+                serialized[key] = value
+        return serialized
+
+    def _serialize_edge_data(self, data):
+        """Convert edge data to a JSON-serializable format."""
+        serialized = {}
+        for key, value in data.items():
+            if key == 'relation':
+                serialized[key] = value.name
+            else:
+                serialized[key] = value
+        return serialized
+
     def save(self, filepath: str):
-        """Save the graph using NetworkX's built-in serialization."""
-        nx.write_gpickle(self, filepath)
+        """Save the entire graph using dill.
+        
+        This saves the complete graph structure including all concepts and their implementations.
+        Dill is used instead of pickle because it can handle local lambda functions.
+        """
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        if not filepath.startswith("data/graphs/"):
+            filepath = f"data/graphs/{filepath}_{timestamp}"
+            
+        # Create the directory if it doesn't exist
+        os.makedirs(os.path.dirname(filepath), exist_ok=True)
+        
+        # Save using dill
+        with open(filepath + '.dill', 'wb') as f:
+            dill.dump(self, f)
     
     @classmethod
     def load(cls, filepath: str) -> 'KnowledgeGraph':
-        """Load the graph using NetworkX's built-in deserialization."""
-        graph = cls()
-        loaded = nx.read_gpickle(filepath)
-        graph.update(loaded)
-        
-        # Restore counters
-        for node_id in graph.nodes():
-            prefix = node_id.split('_')[0]
-            counter = int(node_id.split('_')[1])
-            setattr(graph, f"_{prefix}_counter", max(
-                getattr(graph, f"_{prefix}_counter"), counter + 1
-            ))
-        
-        return graph
+        """Load the complete graph from a dill file."""
+        if not filepath.endswith('.dill'):
+            filepath += '.dill'
+            
+        # Load using dill
+        with open(filepath, 'rb') as f:
+            return dill.load(f)
+
+    def get_all_concepts(self) -> List[str]:
+        """Get all concept nodes in the graph."""
+        return [node_id for node_id, data in self.nodes(data=True) 
+                if data['node_type'] == NodeType.CONCEPT]
+
+    def get_all_conjectures(self) -> List[str]:
+        """Get all conjecture nodes in the graph."""
+        return [node_id for node_id, data in self.nodes(data=True) 
+                if data['node_type'] == NodeType.CONJECTURE]
+
+    def get_all_theorems(self) -> List[str]:
+        """Get all theorem nodes in the graph."""
+        return [node_id for node_id, data in self.nodes(data=True) 
+                if data['node_type'] == NodeType.THEOREM]
 

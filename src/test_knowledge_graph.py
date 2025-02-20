@@ -282,11 +282,6 @@ def test_knowledge_graph_construction():
     even_square_div4_id = graph.add_conjecture(even_square_div4,
         ConstructionStep(equivalence, [even_square_id, divisible_by_4_id], {}, datetime.now()))
     
-    # Visualize the final graph
-    print("\nVisualizing the knowledge graph...")
-    graph.visualize_construction_tree("knowledge_graph_construction")
-    graph.visualize_dependency_graph("knowledge_graph_dependencies")
-    
     # Print graph statistics
     print("\nKnowledge Graph Statistics:")
     print(f"Number of concepts: {len(graph.get_all_concepts())}")
@@ -297,23 +292,39 @@ def test_knowledge_graph_construction():
     # Test related concepts methods
     print("\nTesting Related Concepts:")
     print("\nConcepts constructed from successor:")
-    for concept in graph.get_related_concepts(successor_id):
+    for concept_id in graph.get_related_concepts(successor_id):
+        concept = graph.nodes[concept_id]["entity"]
         print(f"- {concept.name}")
     
     print("\nConcepts used in constructing multiplication:")
-    for concept in graph.get_related_concepts(multiplication_id):
+    for concept_id in graph.get_related_concepts(multiplication_id):
+        concept = graph.nodes[concept_id]["entity"]
         print(f"- {concept.name}")
     
     print("\nConcepts related to is_even:")
-    for concept in graph.get_related_concepts(is_even_id):
+    for concept_id in graph.get_related_concepts(is_even_id):
+        concept = graph.nodes[concept_id]["entity"]
         print(f"- {concept.name}")
     
     # Test dependency depth
     print("\nConstruction Depths:")
     for concept_id in [addition_id, multiplication_id, power_id, square_id, is_even_id]:
         concept = graph.nodes[concept_id]["entity"]
-        depth = graph.get_construction_depth(concept_id)
+        depth = graph.construction_depth(concept_id)
         print(f"{concept.name}: depth {depth}")
+    
+    # Test saving and loading
+    print("\nTesting graph persistence...")
+    graph.save("test_graph")
+    loaded_graph = KnowledgeGraph.load("data/graphs/test_graph_" + datetime.now().strftime("%Y%m%d_%H%M%S"))
+    
+    # Verify the loaded graph has the same structure
+    assert loaded_graph.number_of_nodes() == graph.number_of_nodes()
+    assert loaded_graph.number_of_edges() == graph.number_of_edges()
+    
+    # Visualize the loaded graph to verify it looks the same
+    print("\nVisualizing loaded graph...")
+    loaded_graph.visualize_construction_tree("loaded_graph_construction")
     
     return graph
 
