@@ -2,8 +2,8 @@
 This module implements the Size production rule for sets and predicates.
 """
 
-from typing import Any, Tuple, List, Set
-
+from typing import Optional, Any, Tuple, List, Set
+import itertools
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
@@ -11,7 +11,10 @@ from frame.knowledge_base.entities import (
     PropVar,
     ConceptApplication,
     Nat,
+    GroupDomain,
     NatDomain,
+    SetDomain,
+    GroupElementDomain,
     And,
     Entity,
     Concept,
@@ -22,23 +25,6 @@ from frame.knowledge_base.entities import (
     Set,
     SetCardinality,
     Lambda,
-)
-
-from typing import Optional, Tuple, Any
-from frame.productions.base import ProductionRule
-from frame.knowledge_base.entities import (
-    Entity,
-    Concept,
-    SetCardinality,
-    Set,
-    Lambda,
-    PropVar,
-    NatDomain,
-    SetDomain,
-    GroupElementDomain,
-    ExampleType,
-    ExampleStructure,
-    ConceptType,
 )
 
 # --- Helper Classes for Multiple Quantified Variables ---
@@ -233,6 +219,8 @@ class SizeRule(ProductionRule):
             elif comp_types[i] == ExampleType.SET:
                 domains.append(SetDomain())
             elif comp_types[i] == ExampleType.GROUP:
+                domains.append(GroupDomain())
+            elif comp_types[i] == ExampleType.GROUPELEMENT:
                 domains.append(GroupElementDomain())
             else:
                 domains.append(NatDomain())
@@ -389,3 +377,38 @@ class SizeRule(ProductionRule):
                 new_concept.add_nonexample(new_val)
             except Exception:
                 continue
+
+
+def test_tau():
+    """
+    Test the tau function (number of divisors) using the SizeRule.
+
+    The divides concept is a predicate taking two arguments:
+      divides(d, n) is true if d divides n.
+
+    We apply SizeRule with indices_to_quantify=[0] to obtain a new concept tau(n)
+    which counts the number of d such that divides(d, n) holds.
+    """
+    from frame.knowledge_base.demonstrations import (
+        divides,
+    )  # Assuming divides is defined there
+
+    # Apply the SizeRule to the divides concept over the first argument (divisor).
+    size_rule = SizeRule()
+    tau = size_rule.apply(divides, indices_to_quantify=[0])
+    tau.name = "tau"
+
+    print("\n=== Testing tau (number-of-divisors) Function ===")
+    # Some test cases: For example, 6 has divisors 1, 2, 3, 6 (so tau(6)=4)
+    test_numbers = [1, 2, 3, 4, 6, 10, 12, 16, 18, 28]
+    expected_outputs = [1, 2, 2, 3, 4, 4, 6, 5, 6, 6]
+    for n, o in zip(test_numbers, expected_outputs):
+        result = tau.compute(n)
+        print(f"tau({n}) = {result}")
+        assert result == o, f"Expected {o} but got {result}"  
+    print("=== Test cases passed ===")
+      
+
+
+if __name__ == "__main__":
+    test_tau()

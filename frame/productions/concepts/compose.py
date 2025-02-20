@@ -47,7 +47,7 @@ from frame.knowledge_base.entities import (
     Exists,
     NatDomain,
 )
-from knowledge_base.demonstrations import multiplication, addition, proper_divisors, divides, is_even
+from frame.knowledge_base.demonstrations import multiplication, addition, proper_divisors, divides, is_even
 
 def validate_mapping(
     output_to_input_map: Dict[int, int],
@@ -737,7 +737,7 @@ def create_proper_divisors_count():
 
 def create_triple_product():
     """Helper to create a triple product concept through composition"""
-    from knowledge_base.demonstrations import multiplication
+    from frame.knowledge_base.demonstrations import multiplication
     
     # Create triple product by composing multiplication with itself
     compose = ComposeRule()
@@ -798,7 +798,7 @@ def create_quad_sum():
 
 def create_sum_product_pair():
     """Helper to create a concept that maps (x,y) to (x+y, x*y)"""
-    from knowledge_base.demonstrations import addition, multiplication
+    from frame.knowledge_base.demonstrations import addition, multiplication
     
     concept = Concept(
         name="sum_product_pair",
@@ -828,7 +828,7 @@ def test_predicate_composition():
     print("\n--- Testing Predicate Composition ---")
     
     # Create is_even and is_square predicates for testing
-    from knowledge_base.demonstrations import is_even
+    from frame.knowledge_base.demonstrations import is_even
     
     # Create is_square predicate
     is_square = Concept(
