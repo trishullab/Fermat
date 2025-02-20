@@ -15,6 +15,7 @@ dependencies:
   - black
   - flake8
   - mypy
+  - graphviz>=0.20
   - pip:
     - openai
     - google-generativeai 

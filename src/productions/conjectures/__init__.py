@@ -5,6 +5,7 @@ Each production rule takes existing concepts/conjectures and produces new conjec
 through various transformations like:
     - Equivalence (e.g., even perfect numbers ↔ numbers of Mersenne form)
     - Implication (e.g., every even square number → divisible by 4)
+    - Nonexistence (e.g., there are no odd perfect numbers)
     - Generalization (e.g., lifting a property from examples)
     - Composition (e.g., combining multiple conjectures)
     - Strengthening/weakening (e.g., adding/removing conditions)
@@ -13,10 +14,13 @@ through various transformations like:
 
 from .equivalence import EquivalenceRule, test_equivalence
 from .implication import ImplicationRule, test_implication
+from .nonexistence import NonexistenceRule, test_nonexistence
 
 __all__ = [
     'EquivalenceRule',
     'ImplicationRule',
+    'NonexistenceRule',
     'test_equivalence',
-    'test_implication'
+    'test_implication',
+    'test_nonexistence'
 ] 

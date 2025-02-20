@@ -20,6 +20,11 @@ wheels/
 .installed.cfg
 *.egg
 
+# Data and visualization outputs
+data/
+data/graphs/
+data/visualizations/
+
 # Virtual environments
 .env
 .venv
