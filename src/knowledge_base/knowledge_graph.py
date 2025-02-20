@@ -1,318 +1,432 @@
-from dataclasses import dataclass
-from enum import Enum
-from typing import Dict, List, Optional, Any, Set, Tuple
-import networkx as nx
-from .logical_formula import Formula
-import json
-import pickle
-from pathlib import Path
+"""
+This module implements the KnowledgeGraph class for representing mathematical knowledge.
 
+The knowledge graph is a directed graph where:
+- Nodes represent mathematical entities (concepts, conjectures, theorems)
+- Edges represent relationships between entities (e.g., construction, implication)
+"""
+
+from datetime import datetime
+from enum import Enum, auto
+from typing import List, Optional, Set, Dict, Any, Tuple, Union
+import networkx as nx
+from dataclasses import dataclass
+from graphviz import Digraph
+
+from knowledge_base.entities import (
+    Entity, Concept, Conjecture, Theorem, Example
+)
+from productions.base import ProductionRule
+from provers.base_prover import ProofResult
+from provers.proof import Proof
 
 class NodeType(Enum):
     CONCEPT = "concept"
     CONJECTURE = "conjecture"
     THEOREM = "theorem"
-    EXAMPLE = "example"
 
+class RelationType(Enum):
+    """Types of relationships between entities in the knowledge graph.
+    
+    Note(George; 2/18): Currently only implementing the core relationships needed.
+    Future expansion should include more relationship types for:
+    - Logical relationships (e.g., IMPLIES, IMPLIED_BY, CONTRADICTS)
+    - Structural relationships (e.g., SPECIALIZATION_OF, GENERALIZATION_OF, ANALOGOUS_TO, DUAL_OF)
+    """
+    # Construction relationships
+    USED_IN_CONSTRUCTION = auto()    # Entity was used to construct another entity
+    CONSTRUCTED_FROM = auto()        # Entity was constructed using another entity
 
 @dataclass
-class ConceptNode:
-    """Represents a mathematical concept in the knowledge graph."""
+class ConstructionStep:
+    """Records how an entity was constructed within the graph."""
+    rule: ProductionRule
+    input_node_ids: List[str]  # References to other nodes in the graph
+    parameters: Dict[str, Any]
+    timestamp: datetime
 
-    name: str
-    definition: Formula
-    examples: List[Any] = None  # List of concrete examples
-    related_theorems: List[str] = None  # List of theorem IDs
-    metadata: Dict[str, Any] = None  # Additional information
-
-
-@dataclass
-class ConjectureNode:
-    """Represents a mathematical conjecture in the knowledge graph."""
-
-    statement: Formula
-    status: str  # "unproven", "proven", "disproven"
-    proof: Optional[Any] = None  # Proof object if proven
-    counterexample: Optional[Any] = None  # Counterexample if disproven
-    metadata: Dict[str, Any] = None  # Additional information
-
-
-class KnowledgeGraph:
+class KnowledgeGraph(nx.DiGraph):
+    """A directed graph representing mathematical knowledge.
+    
+    Inherits from NetworkX's DiGraph to leverage its graph algorithms
+    while adding domain-specific functionality for mathematical concepts.
     """
-    A graph-based knowledge base for mathematical concepts and conjectures.
-    Uses networkx for the underlying graph structure.
-    """
-
+    
     def __init__(self):
-        self.graph = nx.DiGraph()
-        self.concept_counter = 0
-        self.conjecture_counter = 0
-
-    def add_concept(
-        self,
-        concept: ConceptNode,
-        related_nodes: Optional[List[Tuple[str, str]]] = None,
-    ) -> str:
-        """
-        Add a concept to the knowledge graph.
-
-        Args:
-            concept: The concept to add
-            related_nodes: List of (node_id, relation_type) tuples describing relationships
-                         to existing nodes (concepts, conjectures, or theorems)
-
-        Returns:
-            str: The ID of the added concept
-        """
-        concept_id = f"concept_{self.concept_counter}"
-        self.concept_counter += 1
-
-        self.graph.add_node(concept_id, type=NodeType.CONCEPT, data=concept)
-
-        if related_nodes:
-            for node_id, relation in related_nodes:
-                if not self.graph.has_node(node_id):
-                    raise ValueError(f"Node {node_id} not found")
-                self.graph.add_edge(concept_id, node_id, relation=relation)
-
-        return concept_id
-
-    def add_conjecture(
-        self, conjecture: ConjectureNode, related_nodes: List[Tuple[str, str]]
-    ) -> str:
-        """
-        Add a conjecture to the knowledge graph.
-
-        Args:
-            conjecture: The conjecture to add
-            related_nodes: List of (node_id, relation_type) tuples describing relationships.
-                         Relations could be "uses_concept", "generalizes", "specializes",
-                         "extends", etc.
-
-        Returns:
-            str: The ID of the added conjecture
-        """
-        conjecture_id = f"conjecture_{self.conjecture_counter}"
-        self.conjecture_counter += 1
-
-        self.graph.add_node(conjecture_id, type=NodeType.CONJECTURE, data=conjecture)
-
-        # Add edges to related nodes
-        for node_id, relation in related_nodes:
-            if not self.graph.has_node(node_id):
-                raise ValueError(f"Node {node_id} not found")
-            self.graph.add_edge(conjecture_id, node_id, relation=relation)
-
-        return conjecture_id
-
-    def update_conjecture_status(
-        self,
-        conjecture_id: str,
-        new_status: str,
-        proof: Optional[Any] = None,
-        counterexample: Optional[Any] = None,
-    ) -> None:
-        """
-        Update the status of a conjecture (e.g., when it's proven or disproven).
-
-        Args:
-            conjecture_id: ID of the conjecture to update
-            new_status: New status ("proven", "disproven", "unproven")
-            proof: Optional proof object if proven
-            counterexample: Optional counterexample if disproven
-        """
-        if not self.graph.has_node(conjecture_id):
-            raise ValueError(f"Conjecture {conjecture_id} not found")
-
-        conjecture = self.graph.nodes[conjecture_id]["data"]
-        conjecture.status = new_status
-        conjecture.proof = proof
-        conjecture.counterexample = counterexample
-
-        # If proven, create a theorem node
-        if new_status == "proven":
-            theorem_id = conjecture_id.replace("conjecture", "theorem")
-            self.graph.add_node(theorem_id, type=NodeType.THEOREM, data=conjecture)
-
-            # Add edges to related concepts
-            for _, neighbor, _ in self.graph.edges(conjecture_id, data=True):
-                self.graph.add_edge(theorem_id, neighbor, relation="proves")
-
-    def get_related_nodes(
-        self, node_id: str, relation_type: Optional[str] = None
-    ) -> List[Tuple[str, str]]:
-        """
-        Get nodes related to the given node.
-
-        Args:
-            node_id: ID of the node to find relations for
-            relation_type: Optional filter for specific relation types
-
-        Returns:
-            List of (node_id, relation_type) tuples
-        """
-        if not self.graph.has_node(node_id):
-            raise ValueError(f"Node {node_id} not found")
-
+        """Initialize an empty knowledge graph."""
+        super().__init__()
+        self._concept_counter = 0
+        self._conjecture_counter = 0
+        self._theorem_counter = 0
+    
+    # Node management methods
+    def _generate_node_id(self, prefix: str) -> str:
+        """Generate a unique node ID with the given prefix."""
+        counter = getattr(self, f"_{prefix}_counter")
+        setattr(self, f"_{prefix}_counter", counter + 1)
+        return f"{prefix}_{counter}"
+    
+    def add_concept(self, concept: Concept, construction_step: Optional[ConstructionStep] = None) -> str:
+        """Add a concept to the knowledge graph."""
+        node_id = self._generate_node_id("concept")
+        super().add_node(node_id, 
+                        entity=concept,
+                        node_type=NodeType.CONCEPT,
+                        construction_step=construction_step)
+        
+        if construction_step:
+            for input_id in construction_step.input_node_ids:
+                self.add_construction_edge(input_id, node_id)
+                
+        return node_id
+    
+    def add_conjecture(self, conjecture: Conjecture, construction_step: Optional[ConstructionStep] = None) -> str:
+        """Add a conjecture to the knowledge graph."""
+        node_id = self._generate_node_id("conjecture")
+        super().add_node(node_id,
+                        entity=conjecture,
+                        node_type=NodeType.CONJECTURE, 
+                        construction_step=construction_step)
+        
+        if construction_step:
+            for input_id in construction_step.input_node_ids:
+                self.add_construction_edge(input_id, node_id)
+                
+        return node_id
+    
+    def add_theorem(self, theorem: Theorem, construction_step: Optional[ConstructionStep] = None) -> str:
+        """Add a theorem to the knowledge graph."""
+        node_id = self._generate_node_id("theorem")
+        super().add_node(node_id,
+                        entity=theorem,
+                        node_type=NodeType.THEOREM,
+                        construction_step=construction_step)
+        
+        if construction_step:
+            for input_id in construction_step.input_node_ids:
+                self.add_construction_edge(input_id, node_id)
+                
+        return node_id
+    
+    def get_node(self, node_id: str) -> Tuple[Entity, NodeType, Optional[ConstructionStep]]:
+        """Get a node's data from the graph."""
+        if node_id not in self:
+            raise ValueError(f"Node {node_id} not found in graph")
+            
+        node_data = self.nodes[node_id]
+        return (node_data['entity'], 
+                node_data['node_type'],
+                node_data.get('construction_step'))
+    
+    # Edge and relationship methods
+    def add_relationship(self, source: str, target: str, relation: RelationType):
+        """Add a relationship edge between two entities."""
+        if source not in self or target not in self:
+            raise ValueError("Both source and target must exist in the graph")
+            
+        super().add_edge(source, target, relation=relation)
+        
+        # Add reverse relationship if it exists
+        reverse_relations = {
+            RelationType.USED_IN_CONSTRUCTION: RelationType.CONSTRUCTED_FROM,
+            RelationType.CONSTRUCTED_FROM: RelationType.USED_IN_CONSTRUCTION
+        }
+        
+        if relation in reverse_relations:
+            super().add_edge(target, source, relation=reverse_relations[relation])
+    
+    def add_construction_edge(self, source: str, target: str):
+        """Add a construction edge indicating one entity was used to construct another."""
+        self.add_relationship(source, target, RelationType.USED_IN_CONSTRUCTION)
+    
+    # Query methods
+    def get_related_entities(self, entity_id: str, relation_type: Optional[RelationType] = None) -> List[str]:
+        """Get entities related to the given entity by the specified relationship type."""
+        if entity_id not in self:
+            raise ValueError(f"Entity {entity_id} not found")
+            
+        if relation_type is None:
+            return list(self.neighbors(entity_id))
+            
         related = []
-        for _, neighbor, data in self.graph.edges(node_id, data=True):
-            if relation_type is None or data["relation"] == relation_type:
-                related.append((neighbor, data["relation"]))
+        for neighbor in self.neighbors(entity_id):
+            edge_data = self.get_edge_data(entity_id, neighbor)
+            if edge_data['relation'] == relation_type:
+                related.append(neighbor)
+                
         return related
+    
+    def get_related_concepts(self, entity_id: str, relation_type: Optional[RelationType] = None) -> List[str]:
+        """Get concepts related to the given entity."""
+        related = self.get_related_entities(entity_id, relation_type)
+        return [r for r in related if self.nodes[r]['node_type'] == NodeType.CONCEPT]
+    
+    def get_related_conjectures(self, entity_id: str, relation_type: Optional[RelationType] = None) -> List[str]:
+        """Get conjectures related to the given entity."""
+        related = self.get_related_entities(entity_id, relation_type)
+        return [r for r in related if self.nodes[r]['node_type'] == NodeType.CONJECTURE]
+    
+    def get_related_theorems(self, entity_id: str, relation_type: Optional[RelationType] = None) -> List[str]:
+        """Get theorems related to the given entity."""
+        related = self.get_related_entities(entity_id, relation_type)
+        return [r for r in related if self.nodes[r]['node_type'] == NodeType.THEOREM]
+    
+    def get_dependencies(self, node_id: str) -> Set[str]:
+        """Get all nodes that this node depends on (directly or indirectly)."""
+        return set(nx.ancestors(self, node_id))
+    
+    def get_dependents(self, node_id: str) -> Set[str]:
+        """Get all nodes that depend on this node (directly or indirectly)."""
+        return set(nx.descendants(self, node_id))
+    
+    def construction_depth(self, node_id: str) -> int:
+        """Calculate the construction depth using NetworkX's algorithms."""
+        if node_id not in self:
+            raise ValueError(f"Node {node_id} not found in graph")
+        
+        # Find all paths from root nodes to this node
+        roots = [n for n in self.nodes() if self.in_degree(n) == 0]
+        depths = []
+        for root in roots:
+            try:
+                path_length = nx.shortest_path_length(self, root, node_id)
+                depths.append(path_length)
+            except nx.NetworkXNoPath:
+                continue
+                
+        return max(depths) if depths else 0
+    
+    # Removal methods
+    def remove_concept(self, concept_id: str):
+        """Remove a concept and its dependents from the graph."""
+        if concept_id not in self:
+            raise ValueError(f"Concept {concept_id} not found")
+            
+        node = self.nodes[concept_id]
+        if node['node_type'] != NodeType.CONCEPT:
+            raise ValueError(f"Node {concept_id} is not a concept")
+            
+        # First find all entities that depend on this concept
+        dependent_ids = set()
+        for node_id, node in self.nodes(data=True):
+            if node['construction_step'] and concept_id in node['construction_step'].input_node_ids:
+                dependent_ids.add(node_id)
+                
+        # Remove dependent entities first
+        for dep_id in dependent_ids:
+            if self.nodes[dep_id]['node_type'] == NodeType.CONCEPT:
+                self.remove_concept(dep_id)
+            elif self.nodes[dep_id]['node_type'] == NodeType.CONJECTURE:
+                self.remove_conjecture(dep_id)
+            elif self.nodes[dep_id]['node_type'] == NodeType.THEOREM:
+                self.remove_theorem(dep_id)
+                
+        # Remove all edges involving this concept
+        self.remove_edges_from([(s, t, d) for s, t, d in self.edges(data=True) if s == concept_id or t == concept_id])
+                     
+        # Finally remove the concept itself
+        self.remove_node(concept_id)
 
-    def find_similar_conjectures(
-        self, conjecture_id: str, similarity_threshold: float = 0.7
-    ) -> List[Tuple[str, float]]:
-        """
-        Find conjectures similar to the given one.
-
-        Args:
-            conjecture_id: ID of the conjecture to compare against
-            similarity_threshold: Minimum similarity score (0 to 1)
-
-        Returns:
-            List of (conjecture_id, similarity_score) tuples
-        """
-        if not self.graph.has_node(conjecture_id):
+    def remove_conjecture(self, conjecture_id: str):
+        """Remove a conjecture and its dependents from the graph."""
+        if conjecture_id not in self:
             raise ValueError(f"Conjecture {conjecture_id} not found")
+            
+        node = self.nodes[conjecture_id]
+        if node['node_type'] != NodeType.CONJECTURE:
+            raise ValueError(f"Node {conjecture_id} is not a conjecture")
+            
+        # Find and remove any theorems that prove this conjecture
+        for source, target, rel in list(self.edges(data=True)):
+            if target == conjecture_id and rel['relation'] == RelationType.CONSTRUCTED_FROM:
+                self.remove_theorem(source)
+                
+        # Remove all edges involving this conjecture
+        self.remove_edges_from([(s, t, d) for s, t, d in self.edges(data=True) if s == conjecture_id or t == conjecture_id])
+                     
+        # Remove the conjecture itself
+        self.remove_node(conjecture_id)
 
-        target = self.graph.nodes[conjecture_id]["data"]
-        similar = []
+    def remove_theorem(self, theorem_id: str):
+        """Remove a theorem and its dependents from the graph."""
+        if theorem_id not in self:
+            raise ValueError(f"Theorem {theorem_id} not found")
+            
+        node = self.nodes[theorem_id]
+        if node['node_type'] != NodeType.THEOREM:
+            raise ValueError(f"Node {theorem_id} is not a theorem")
+            
+        # Find all entities that depend on this theorem
+        dependent_ids = set()
+        for node_id, node in self.nodes(data=True):
+            if node['construction_step'] and theorem_id in node['construction_step'].input_node_ids:
+                dependent_ids.add(node_id)
+                
+        # Remove dependent entities first
+        for dep_id in dependent_ids:
+            if self.nodes[dep_id]['node_type'] == NodeType.CONCEPT:
+                self.remove_concept(dep_id)
+            elif self.nodes[dep_id]['node_type'] == NodeType.CONJECTURE:
+                self.remove_conjecture(dep_id)
+            elif self.nodes[dep_id]['node_type'] == NodeType.THEOREM:
+                self.remove_theorem(dep_id)
+                
+        # Remove all edges involving this theorem
+        self.remove_edges_from([(s, t, d) for s, t, d in self.edges(data=True) if s == theorem_id or t == theorem_id])
+                     
+        # Remove the theorem itself
+        self.remove_node(theorem_id)
 
-        for node_id, node_data in self.graph.nodes(data=True):
-            if node_id != conjecture_id and node_data["type"] in [
-                NodeType.CONJECTURE,
-                NodeType.THEOREM,
-            ]:
+    def propagate_counterexample(self, counterexample: Example):
+        """Propagate a counterexample through the knowledge graph."""
+        affected_entities = []
+        
+        for node_id, node in list(self.nodes(data=True)):  # Use list to allow modification during iteration
+            entity = node['entity']
+            
+            # Check if the entity has the same example structure
+            if (hasattr(entity, 'examples') and 
+                entity.examples.example_structure == counterexample.example_structure):
+                
+                # For conjectures, check if this disproves them
+                if node['node_type'] == NodeType.CONJECTURE:
+                    try:
+                        if not entity.verify_example(counterexample.value):
+                            # This conjecture is disproven
+                            self.remove_conjecture(node_id)
+                            affected_entities.append((node_id, "removed"))
+                            continue
+                    except NotImplementedError:
+                        pass
+                
+                # For concepts, add to examples/nonexamples
+                if node['node_type'] == NodeType.CONCEPT:
+                    try:
+                        is_example = entity.verify_example(counterexample.value)
+                        if is_example:
+                            entity.add_example(counterexample.value)
+                        else:
+                            entity.add_nonexample(counterexample.value)
+                        affected_entities.append((node_id, "updated"))
+                    except NotImplementedError:
+                        pass
+                        
+        return affected_entities
+    
+    # Visualization methods
+    def visualize_construction_tree(self, output_file: str = None):
+        """Visualize the construction tree using NetworkX's layout algorithms."""
+        dot = Digraph(comment='Construction Tree')
+        
+        # Use NetworkX's layout algorithm
+        pos = nx.spring_layout(self)
+        
+        # Add nodes with positions and colors
+        colors = {
+            NodeType.CONCEPT: 'lightblue',
+            NodeType.CONJECTURE: 'lightgreen',
+            NodeType.THEOREM: 'lightpink'
+        }
+        
+        for node_id, (x, y) in pos.items():
+            node_data = self.nodes[node_id]
+            dot.node(node_id, 
+                    node_data['entity'].name,
+                    style='filled',
+                    fillcolor=colors[node_data['node_type']],
+                    pos=f"{x*100},{y*100}!")
+                    
+        # Add edges
+        for u, v, data in self.edges(data=True):
+            if data['relation'] == RelationType.USED_IN_CONSTRUCTION:
+                dot.edge(u, v)
+                
+        if output_file:
+            dot.render(output_file, view=True)
+    
+    def visualize_dependency_graph(self, output_file: str = None):
+        """Visualize all relationships between entities."""
+        dot = Digraph(comment='Dependency Graph')
+        
+        # Use NetworkX's layout algorithm
+        pos = nx.spring_layout(self)
+        
+        # Add nodes with positions and colors
+        colors = {
+            NodeType.CONCEPT: 'lightblue',
+            NodeType.CONJECTURE: 'lightgreen',
+            NodeType.THEOREM: 'lightpink'
+        }
+        
+        for node_id, (x, y) in pos.items():
+            node_data = self.nodes[node_id]
+            dot.node(node_id, 
+                    node_data['entity'].name,
+                    style='filled',
+                    fillcolor=colors[node_data['node_type']],
+                    pos=f"{x*100},{y*100}!")
+                    
+        # Add edges with relationship types
+        for u, v, data in self.edges(data=True):
+            dot.edge(u, v, label=data['relation'].name)
+                
+        if output_file:
+            dot.render(output_file, view=True)
+    
+    def visualize_concept_map(self, root_id: str, depth: int = 2, output_file: str = None):
+        """Create a concept map visualization starting from a given root node."""
+        dot = Digraph(comment='Concept Map')
+        visited = set()
+        
+        def add_related_nodes(node_id: str, current_depth: int):
+            if current_depth > depth or node_id in visited:
+                return
+                
+            visited.add(node_id)
+            node_data = self.nodes[node_id]
+            
+            # Add this node
+            colors = {
+                NodeType.CONCEPT: 'lightblue',
+                NodeType.CONJECTURE: 'lightgreen',
+                NodeType.THEOREM: 'lightpink'
+            }
+            dot.node(node_id, 
+                    node_data['entity'].name,
+                    style='filled',
+                    fillcolor=colors[node_data['node_type']])
+            
+            # Add edges to related nodes
+            for neighbor in self.neighbors(node_id):
+                if neighbor not in visited:
+                    edge_data = self.get_edge_data(node_id, neighbor)
+                    dot.edge(node_id, neighbor, label=edge_data['relation'].name)
+                    add_related_nodes(neighbor, current_depth + 1)
+        
+        add_related_nodes(root_id, 0)
+        
+        if output_file:
+            dot.render(output_file, view=True)
+    
+    # Persistence methods
+    def save(self, filepath: str):
+        """Save the graph using NetworkX's built-in serialization."""
+        nx.write_gpickle(self, filepath)
+    
+    @classmethod
+    def load(cls, filepath: str) -> 'KnowledgeGraph':
+        """Load the graph using NetworkX's built-in deserialization."""
+        graph = cls()
+        loaded = nx.read_gpickle(filepath)
+        graph.update(loaded)
+        
+        # Restore counters
+        for node_id in graph.nodes():
+            prefix = node_id.split('_')[0]
+            counter = int(node_id.split('_')[1])
+            setattr(graph, f"_{prefix}_counter", max(
+                getattr(graph, f"_{prefix}_counter"), counter + 1
+            ))
+        
+        return graph
 
-                # Compare based on:
-                # 1. Structural similarity of formulas
-                # 2. Overlap in related concepts
-                # 3. Similarity in metadata
-
-                conjecture = node_data["data"]
-                score = self._compute_conjecture_similarity(target, conjecture)
-
-                if score >= similarity_threshold:
-                    similar.append((node_id, score))
-
-        return sorted(similar, key=lambda x: x[1], reverse=True)
-
-    def list_concepts(self) -> List[str]:
-        """Get IDs of all concepts in the graph."""
-        return [
-            node_id
-            for node_id, node_data in self.graph.nodes(data=True)
-            if node_data["type"] == NodeType.CONCEPT
-        ]
-
-    def list_conjectures(self, status: Optional[str] = None) -> List[str]:
-        """
-        Get IDs of conjectures in the graph.
-
-        Args:
-            status: Optional filter ("unproven", "proven", "disproven")
-
-        Returns:
-            List of conjecture IDs
-        """
-        conjectures = [
-            node_id
-            for node_id, node_data in self.graph.nodes(data=True)
-            if node_data["type"] == NodeType.CONJECTURE
-        ]
-
-        if status is not None:
-            conjectures = [
-                node_id
-                for node_id in conjectures
-                if self.graph.nodes[node_id]["data"].status == status
-            ]
-
-        return conjectures
-
-    def _compute_conjecture_similarity(
-        self, c1: ConjectureNode, c2: ConjectureNode
-    ) -> float:
-        """
-        Compute similarity score between two conjectures.
-
-        Args:
-            c1: First conjecture
-            c2: Second conjecture
-
-        Returns:
-            Similarity score between 0 and 1
-        """
-        # TODO: Implement more sophisticated similarity metrics
-        # For now, use a simple structural comparison
-
-        def get_formula_structure(formula: Formula) -> str:
-            """Get a string representation of formula structure."""
-            if isinstance(formula, AtomicFormula):
-                return f"Atomic({formula.predicate_name})"
-            elif isinstance(formula, ConnectiveFormula):
-                return f"{formula.connective.value}({','.join(get_formula_structure(f) for f in formula.subformulas)})"
-            elif isinstance(formula, QuantifiedFormula):
-                return f"{formula.quantifier.value}({formula.variable.type_},{get_formula_structure(formula.subformula)})"
-            return str(formula)
-
-        # Compare formula structures
-        struct_sim = float(
-            get_formula_structure(c1.statement) == get_formula_structure(c2.statement)
-        )
-
-        # Could add more similarity metrics here:
-        # - Compare related concepts
-        # - Compare metadata
-        # - Use embeddings
-
-        return struct_sim
-
-    def save(self, path: str) -> None:
-        """
-        Save the knowledge graph to disk.
-
-        Args:
-            path: Path to save the graph to
-        """
-        save_path = Path(path)
-        save_path.parent.mkdir(parents=True, exist_ok=True)
-
-        with open(save_path, "wb") as f:
-            pickle.dump(self.graph, f)
-
-    def load(self, path: str) -> None:
-        """
-        Load the knowledge graph from disk.
-
-        Args:
-            path: Path to load the graph from
-        """
-        with open(path, "rb") as f:
-            self.graph = pickle.load(f)
-
-        # Update counters
-        self.concept_counter = (
-            max(
-                (
-                    int(n.split("_")[1])
-                    for n in self.graph.nodes()
-                    if n.startswith("concept_")
-                ),
-                default=-1,
-            )
-            + 1
-        )
-
-        self.conjecture_counter = (
-            max(
-                (
-                    int(n.split("_")[1])
-                    for n in self.graph.nodes()
-                    if n.startswith("conjecture_")
-                ),
-                default=-1,
-            )
-            + 1
-        )
