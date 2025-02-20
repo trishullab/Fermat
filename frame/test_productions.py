@@ -14,30 +14,54 @@ from frame.productions.concepts.compose import test_compose
 from frame.productions.concepts.negate import test_negate
 from frame.productions.concepts.exists import test_exists
 from frame.productions.concepts.match import test_match
+from frame.productions.concepts.specialize import test_specialize
+from frame.productions.conjectures.equivalence import test_equivalence
+from frame.productions.conjectures.implication import test_implication
+from frame.productions.conjectures.nonexistence import test_nonexistence
 
 def main():
     """Run all production rule tests"""
     print("\n=== Running All Production Rule Tests ===")
     
+    print("\n=== Testing Concept Production Rules ===")
+    
     # Test MapIteration
     print("\nRunning MapIteration tests...")
-    add_by_succ, add2 = test_map_iteration()
+    test_map_iteration()
     
     # Test Compose
     print("\nRunning Compose tests...")
-    add5 = test_compose()
+    test_compose()
     
     # Test Negate
     print("\nRunning Negate tests...")
-    is_odd = test_negate()
+    test_negate()
     
     # Test Exists
     print("\nRunning Exists tests...")
-    has_even_divisor = test_exists()
+    test_exists()
     
     # Test Match
     print("\nRunning Match tests...")
-    square = test_match()
+    test_match()
+    
+    # Test Specialize
+    print("\nRunning Specialize tests...")
+    test_specialize()
+    
+    print("\n=== Testing Conjecture Production Rules ===")
+    
+    # Test Equivalence
+    print("\nRunning Equivalence tests...")
+    test_equivalence()
+    
+    # Test Implication
+    print("\nRunning Implication tests...")
+    test_implication()
+    
+    # Test Nonexistence
+    print("\nRunning Nonexistence tests...")
+    test_nonexistence()
     
     print("\n=== All Tests Complete ===")
 

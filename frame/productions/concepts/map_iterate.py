@@ -95,7 +95,7 @@ class MapIterateRule(ProductionRule):
         - Creates g: domain × nat -> domain where g(a,n) applies f to a, n times
         
         For binary function f: domain × domain -> domain and accumulator acc:
-        - Creates g: domain × nat -> domain where g(a,n) applies f(_, a) n times starting from acc
+        - Creates g: domain × nat -> domain where g(a,n) applies f(a, _) n times starting from acc
         """
         if not self.can_apply(*inputs):
             raise ValueError("Cannot apply MapIteration to these inputs")
@@ -105,12 +105,17 @@ class MapIterateRule(ProductionRule):
         
         def iterate_compute(a, n):
             """Helper function to compute iteration"""
+            if n < 0:
+                raise ValueError("Number of iterations must be non-negative")
+                
             if is_binary:
                 acc_concept = inputs[1]
                 result = acc_concept.compute()
                 for _ in range(n):
-                    result = base_concept.compute(result, a)
+                    result = base_concept.compute(a, result)
             else:
+                # For addition: a + n = applying successor to a, n times
+                # When n = 0, we should return a (no iterations)
                 result = a
                 for _ in range(n):
                     result = base_concept.compute(result)
@@ -124,7 +129,7 @@ class MapIterateRule(ProductionRule):
                 n,  # Number of iterations
                 inputs[1].symbolic() if is_binary else a,  # Starting value
                 Lambda("x", 
-                    ConceptApplication(base_concept, PropVar("x"), a) if is_binary 
+                    ConceptApplication(base_concept, a, PropVar("x")) if is_binary 
                     else ConceptApplication(base_concept, PropVar("x")))
             ),
             computational_implementation=iterate_compute,
@@ -183,6 +188,8 @@ def create_successor_concept():
     )
     
     # Add examples - each example is (input, output)
+    succ.add_example((0, 1))  # 0 -> 1
+    succ.add_example((1, 2))  # 1 -> 2
     succ.add_example((2, 3))  # 2 -> 3
     succ.add_example((3, 4))  # 3 -> 4
     succ.add_example((4, 5))  # 4 -> 5

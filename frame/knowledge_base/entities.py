@@ -40,8 +40,10 @@ from enum import Enum
 from functools import total_ordering
 import re
 import signal
-from typing import List, Union, Optional, Any, Tuple, Callable
+from typing import List, Union, Optional, Any, Tuple, Callable, Set, Literal
 from contextlib import contextmanager
+from provers.base_prover import ProofResult
+from provers.proof import Proof
 
 from frame.utils.logging import logger
 
@@ -887,10 +889,10 @@ class ExampleStructure:
             raise ValueError(f"{concept_type.value} must specify input_arity")
 
         if concept_type == ConceptType.FUNCTION:
-            # For functions, component_types should include input types and output type
-            if len(component_types) != input_arity + 1:
+            # For functions, component_types should include input types and at least one output type
+            if len(component_types) <= input_arity:
                 raise ValueError(
-                    f"Functions with arity {input_arity} must have {input_arity + 1} component types "
+                    f"Functions with arity {input_arity} must have at least {input_arity + 1} component types "
                     f"(got {len(component_types)})"
                 )
         elif concept_type == ConceptType.PREDICATE:
@@ -910,13 +912,9 @@ class ExampleStructure:
             else:
                 return False
 
-        expected_len = (
-            self.input_arity + 1
-            if self.concept_type == ConceptType.FUNCTION
-            else self.input_arity
-        )
+        expected_len = len(self.component_types)
         if len(value) != expected_len:
-            return False
+                return False
 
         return all(
             self._validate_single_type(val, typ)
@@ -934,6 +932,28 @@ class ExampleStructure:
         elif example_type == ExampleType.FUNCTION:
             return callable(value)
         return False
+
+    def __str__(self) -> str:
+        """Returns a human-readable string representation of the example structure."""
+        concept_type_str = self.concept_type.value if self.concept_type else "None"
+        
+        if isinstance(self.component_types, tuple):
+            types_str = ", ".join(t.value for t in self.component_types)
+        else:
+            types_str = self.component_types.value if self.component_types else "None"
+            
+        arity_str = str(self.input_arity) if self.input_arity is not None else "None"
+        
+        return (
+            f"ExampleStructure("
+            f"concept_type={concept_type_str}, "
+            f"component_types=({types_str}), "
+            f"input_arity={arity_str})"
+        )
+
+    def __repr__(self) -> str:
+        """Returns the same string as __str__ for consistency in error messages."""
+        return self.__str__()
 
 
 @total_ordering
@@ -1003,21 +1023,21 @@ class Example:
                 self.example_structure.component_types.value
                 < other.example_structure.component_types.value
             )
-
+        
         # Compare based on size first
         self_size = self.size()
         other_size = other.size()
-
+        
         if isinstance(self_size, tuple) and isinstance(other_size, tuple):
             # For tuples, compare element-wise
             if len(self_size) != len(other_size):
                 return len(self_size) < len(other_size)
             return self_size < other_size
-
+        
         if isinstance(self_size, (int, float)) and isinstance(other_size, (int, float)):
             if self_size != other_size:
                 return self_size < other_size
-
+        
         # If sizes are equal, compare values
         if isinstance(self.value, tuple) and isinstance(other.value, tuple):
             return self.value < other.value
@@ -1053,7 +1073,7 @@ class ExampleCollection:
         self._nonexamples = set()  # Set of valid nonexamples
         self._warned_duplicates = set()  # Track duplicates we've warned about
 
-    def add(self, example: Example, verify_fn: "Optional[callable]" = None):
+    def add(self, example: Example, verify_fn: Optional[Callable] = None):
         """
         Add an example or nonexample to the collection.
         Optionally verify it using the provided verification function.
@@ -1071,9 +1091,6 @@ class ExampleCollection:
         target_set = self._examples if example.is_example else self._nonexamples
         if example in target_set:
             if example not in self._warned_duplicates:
-                print(
-                    f"Warning: Duplicate {'example' if example.is_example else 'nonexample'} {example.value}"
-                )
                 self._warned_duplicates.add(example)
             return
 
@@ -1084,43 +1101,38 @@ class ExampleCollection:
                     # Split input and output based on input_arity
                     input_arity = self.example_structure.input_arity
                     inputs = example.value[:input_arity]
-                    expected_output = (
-                        example.value[input_arity]
-                        if len(example.value) > input_arity
-                        else None
-                    )
+                    expected_outputs = example.value[input_arity:]
 
-                    # For functions, verify that f(inputs) = expected_output
+                    # For functions, verify that f(inputs) = expected_outputs
                     if self.example_structure.concept_type == ConceptType.FUNCTION:
-                        actual_output = verify_fn(*inputs)
-                        if example.is_example and actual_output != expected_output:
+                        actual_outputs = verify_fn(*inputs)
+                        # Convert single outputs to tuples for consistent handling
+                        if not isinstance(actual_outputs, tuple):
+                            actual_outputs = (actual_outputs,)
+                        if not isinstance(expected_outputs, tuple):
+                            expected_outputs = (expected_outputs,)
+                        if example.is_example and actual_outputs != expected_outputs:
                             raise ValueError(
-                                f"Example verification failed: {inputs} -> {actual_output} != {expected_output}"
+                                f"Example verification failed: {inputs} -> {actual_outputs} != {expected_outputs}"
                             )
                         elif (
-                            not example.is_example and actual_output == expected_output
+                            not example.is_example and actual_outputs == expected_outputs
                         ):
                             raise ValueError(
-                                f"Nonexample verification failed: {inputs} -> {actual_output} == {expected_output}"
+                                f"Nonexample verification failed: {inputs} -> {actual_outputs} == {expected_outputs}"
                             )
                     # For predicates, verify boolean output
-                    else:
-                        result = verify_fn(*inputs)
-                        if example.is_example and not result:
-                            raise ValueError(
-                                f"Example verification failed for {example.value}"
-                            )
-                        elif not example.is_example and result:
-                            raise ValueError(
-                                f"Nonexample verification failed for {example.value}"
-                            )
-            except TimeoutError:
-                print(
-                    f"Warning: Verification timed out for {'example' if example.is_example else 'nonexample'} {example.value}"
-                )
-            except Exception as e:
+                    elif example.is_example and not verify_fn(*inputs):
+                        raise ValueError(
+                            f"Example verification failed: {example.value}"
+                        )
+                    elif not example.is_example and verify_fn(*inputs):
+                        raise ValueError(
+                            f"Nonexample verification failed: {example.value}"
+                        )
+            except ValueError as e:
                 raise ValueError(f"Example verification failed: {str(e)}")
-
+                
         # Add to appropriate set
         target_set.add(example)
 
@@ -1132,13 +1144,13 @@ class ExampleCollection:
         """Return the n smallest nonexamples"""
         return sorted(self._nonexamples)[:n]
 
-    def get_examples(self, limit: "Optional[int]" = None) -> "List[Example]":
-        """Get examples, optionally limited to a certain number"""
-        return list(self._examples)[:limit] if limit else list(self._examples)
+    def get_examples(self) -> "Set[Example]":
+        """Get all examples"""
+        return self._examples
 
-    def get_nonexamples(self, limit: "Optional[int]" = None) -> "List[Example]":
-        """Get nonexamples, optionally limited to a certain number"""
-        return list(self._nonexamples)[:limit] if limit else list(self._nonexamples)
+    def get_nonexamples(self) -> "Set[Example]":
+        """Get all nonexamples"""
+        return self._nonexamples
 
 
 # =============================================================================
@@ -1148,7 +1160,7 @@ class ExampleCollection:
 
 class Entity:
     """
-    Base class for mathematical entities (concepts and conjectures).
+    Base class for mathematical entities (concepts, conjectures, theorems).
     Each entity has:
     1. Symbolic definition using the expression framework
     2. Computational implementation for concrete evaluation
@@ -1158,10 +1170,10 @@ class Entity:
 
     def __init__(
         self,
-        name: str,
-        description: str,
-        symbolic_definition: callable,
-        computational_implementation: callable,
+                 name: str,
+                 description: str,
+                 symbolic_definition: callable,
+                 computational_implementation: callable,
         example_structure: "Optional[ExampleStructure]" = None,
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
@@ -1176,7 +1188,7 @@ class Entity:
         self._prolog = prolog_translation
         self._z3 = z3_translation
         self.examples = ExampleCollection(example_structure)
-
+    
     def add_example(self, value: Tuple[Any, ...]):
         """Add an example of the concept"""
         example = Example(value, self.examples.example_structure, True)
@@ -1201,16 +1213,26 @@ class Entity:
         by using the computational implementation
         """
         try:
-            if isinstance(value, tuple):
-                return bool(self._compute(*value))
-            return bool(self._compute(value))
-        except Exception:
+            if not isinstance(value, tuple):
+                value = (value,)
+            
+            # For functions, verify output matches computation
+            if self.examples.example_structure.concept_type == ConceptType.FUNCTION:
+                inputs = value[:-1]  # All but last value
+                expected_outputs = value[-1]  # Last value
+                actual_outputs = self.compute(*inputs)
+                return actual_outputs == expected_outputs
+            
+            # For predicates, just run computation
+            return self.compute(*value)
+            
+        except Exception as e:
             return False
 
     def symbolic(self, *args) -> Expression:
         """Returns the raw symbolic mathematical definition"""
         return self._symbolic(*args)
-
+    
     def compute(self, *args):
         """Returns the computational result"""
         return self._compute(*args)
@@ -1349,6 +1371,15 @@ class Entity:
         # Otherwise just return the symbolic definition
         return self.symbolic(*args)
 
+    def set_computational_implementation(self, implementation: callable):
+        """Set or update the computational implementation after entity creation.
+        
+        Args:
+            implementation: A callable that implements the computation for this entity
+        """
+        self._compute = implementation
+        return self
+
 
 class Concept(Entity):
     """
@@ -1362,10 +1393,10 @@ class Concept(Entity):
 
     def __init__(
         self,
-        name: str,
-        description: str,
-        symbolic_definition: callable,
-        computational_implementation: callable,
+                 name: str,
+                 description: str,
+                 symbolic_definition: callable,
+                 computational_implementation: callable,
         example_structure: ExampleStructure,
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
@@ -1395,9 +1426,9 @@ class Conjecture(Entity):
 
     def __init__(
         self,
-        name: str,
-        description: str,
-        symbolic_definition: callable,
+                 name: str,
+                 description: str,
+                 symbolic_definition: callable,
         example_structure: "Optional[ExampleStructure]" = None,
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
@@ -1430,6 +1461,37 @@ class Conjecture(Entity):
     def add_nonexample(self, value: "Union[Any, Tuple[Any, ...]]"):
         """Conjectures don't have non-examples"""
         raise NotImplementedError("Conjectures don't have non-examples")
+
+
+class Theorem(Entity):
+    """
+    Represents a proven mathematical statement with an associated proof.
+    Unlike conjectures, theorems have been formally verified.
+    """
+    
+    def __init__(
+        self,
+        name: str,
+        description: str,
+        symbolic_definition: callable,
+        proof: Proof,
+        example_structure: "Optional[ExampleStructure]" = None,
+        lean4_translation: "Optional[callable]" = None,
+        prolog_translation: "Optional[callable]" = None,
+        z3_translation: "Optional[callable]" = None,
+        computational_implementation: callable = None,
+    ):
+        super().__init__(
+            name=name,
+            description=description,
+            symbolic_definition=symbolic_definition,
+            example_structure=example_structure,
+            lean4_translation=lean4_translation,
+            prolog_translation=prolog_translation,
+            z3_translation=z3_translation,
+            computational_implementation=computational_implementation,
+        )
+        self.proof = proof
 
 
 @contextmanager
