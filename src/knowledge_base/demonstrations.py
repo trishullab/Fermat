@@ -72,7 +72,9 @@ divides = Concept(
         Exists("n", NatDomain(), 
             Equals(b, multiplication(a, PropVar("n")))
         ),
-    computational_implementation=lambda a, b: b % a == 0,
+    computational_implementation=lambda a, b: 
+        a == 0 and b == 0 or  # Special case: 0 divides 0
+        a != 0 and b % a == 0,  # Normal case
     example_structure=ExampleStructure(
         concept_type=ConceptType.PREDICATE,
         component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
@@ -148,7 +150,10 @@ is_prime = Concept(
         concept_type=ConceptType.PREDICATE,
         component_types=(ExampleType.NUMERIC,),
         input_arity=1
-    )
+    ),
+    lean4_translation=lambda n: f"(Nat.Prime {n})",
+    prolog_translation=lambda n: f"is_prime({n})",
+    z3_translation=lambda n: f"(is_prime {n})"
 )
 
 is_perfect = Concept(
@@ -171,6 +176,18 @@ is_even = Concept(
     symbolic_definition=lambda n: 
         ConceptApplication(divides, Nat(2), n),
     computational_implementation=lambda n: n % 2 == 0,
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.PREDICATE,
+        component_types=(ExampleType.NUMERIC,),
+        input_arity=1
+    )
+)
+
+is_odd = Concept(
+    name="is_odd",
+    description="Tests if a number is not divisible by 2",
+    symbolic_definition=lambda n: Not(ConceptApplication(is_even, n)),
+    computational_implementation=lambda n: n % 2 == 1,
     example_structure=ExampleStructure(
         concept_type=ConceptType.PREDICATE,
         component_types=(ExampleType.NUMERIC,),
