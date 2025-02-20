@@ -16,6 +16,7 @@ import os
 import json
 import pickle
 import dill
+import logging
 
 from knowledge_base.entities import (
     Entity, Concept, Conjecture, Theorem, Example
@@ -23,6 +24,8 @@ from knowledge_base.entities import (
 from productions.base import ProductionRule
 from provers.base_prover import ProofResult
 from provers.proof import Proof
+
+logger = logging.getLogger(__name__)
 
 class NodeType(Enum):
     CONCEPT = "concept"
@@ -70,8 +73,42 @@ class KnowledgeGraph(nx.DiGraph):
         setattr(self, f"_{prefix}_counter", counter + 1)
         return f"{prefix}_{counter}"
     
+    def _find_duplicate_entity(self, entity: Entity) -> Optional[str]:
+        """
+        Check if an entity already exists in the graph.
+        Returns the node ID of the duplicate if found, None otherwise.
+        """
+        # Get all nodes of the same type
+        node_type = NodeType.CONCEPT if isinstance(entity, Concept) else \
+                   NodeType.CONJECTURE if isinstance(entity, Conjecture) else \
+                   NodeType.THEOREM if isinstance(entity, Theorem) else None
+                   
+        if node_type is None:
+            return None
+            
+        # Check each node of the same type
+        for node_id, node_data in self.nodes(data=True):
+            if node_data['node_type'] == node_type:
+                if node_data['entity'] == entity:
+                    return node_id
+        return None
+
+    def _has_edge_type(self, source: str, target: str, relation: RelationType) -> bool:
+        """Check if an edge of the given type already exists between the nodes."""
+        if not self.has_edge(source, target):
+            return False
+        return any(d.get('relation') == relation 
+                  for d in self.get_edge_data(source, target).values())
+
     def add_concept(self, concept: Concept, construction_step: Optional[ConstructionStep] = None) -> str:
-        """Add a concept to the knowledge graph."""
+        """Add a concept to the knowledge graph if it doesn't already exist."""
+        # Check if concept already exists
+        existing_id = self._find_duplicate_entity(concept)
+        if existing_id is not None:
+            logger.warning(f"Concept {concept.name} already exists with ID {existing_id}")
+            return existing_id
+
+        # If concept doesn't exist, add it normally
         node_id = self._generate_node_id("concept")
         super().add_node(node_id, 
                         entity=concept,
@@ -85,7 +122,14 @@ class KnowledgeGraph(nx.DiGraph):
         return node_id
     
     def add_conjecture(self, conjecture: Conjecture, construction_step: Optional[ConstructionStep] = None) -> str:
-        """Add a conjecture to the knowledge graph."""
+        """Add a conjecture to the knowledge graph if it doesn't already exist."""
+        # Check if conjecture already exists
+        existing_id = self._find_duplicate_entity(conjecture)
+        if existing_id is not None:
+            logger.warning(f"Conjecture {conjecture.name} already exists with ID {existing_id}")
+            return existing_id
+
+        # If conjecture doesn't exist, add it normally
         node_id = self._generate_node_id("conjecture")
         super().add_node(node_id,
                         entity=conjecture,
@@ -99,7 +143,14 @@ class KnowledgeGraph(nx.DiGraph):
         return node_id
     
     def add_theorem(self, theorem: Theorem, construction_step: Optional[ConstructionStep] = None) -> str:
-        """Add a theorem to the knowledge graph."""
+        """Add a theorem to the knowledge graph if it doesn't already exist."""
+        # Check if theorem already exists
+        existing_id = self._find_duplicate_entity(theorem)
+        if existing_id is not None:
+            logger.warning(f"Theorem {theorem.name} already exists with ID {existing_id}")
+            return existing_id
+
+        # If theorem doesn't exist, add it normally
         node_id = self._generate_node_id("theorem")
         super().add_node(node_id,
                         entity=theorem,
@@ -111,7 +162,7 @@ class KnowledgeGraph(nx.DiGraph):
                 self.add_construction_edge(input_id, node_id)
                 
         return node_id
-    
+
     def get_node(self, node_id: str) -> Tuple[Entity, NodeType, Optional[ConstructionStep]]:
         """Get a node's data from the graph."""
         if node_id not in self:
@@ -124,11 +175,13 @@ class KnowledgeGraph(nx.DiGraph):
     
     # Edge and relationship methods
     def add_relationship(self, source: str, target: str, relation: RelationType):
-        """Add a relationship edge between two entities."""
+        """Add a relationship edge between two entities if it doesn't already exist."""
         if source not in self or target not in self:
             raise ValueError("Both source and target must exist in the graph")
             
-        super().add_edge(source, target, relation=relation)
+        # Check if edge of this type already exists
+        if not self._has_edge_type(source, target, relation):
+            super().add_edge(source, target, relation=relation)
     
     def add_construction_edge(self, source: str, target: str):
         """Add a construction edge indicating one entity was used to construct another.
