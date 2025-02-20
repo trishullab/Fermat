@@ -150,7 +150,7 @@ class ImplicationRule(ProductionRule):
 
 def create_divisible_by_4_concept():
     """Helper to create a concept for numbers divisible by 4"""
-    from knowledge_base.demonstrations import divides
+    from frame.knowledge_base.demonstrations import divides
     
     concept = Concept(
         name="is_divisible_by_4",
@@ -182,7 +182,7 @@ def create_divisible_by_4_concept():
 
 def create_even_square_concept():
     """Helper to create a concept for even square numbers"""
-    from knowledge_base.demonstrations import is_even, multiplication
+    from frame.knowledge_base.demonstrations import is_even, multiplication
     
     # First create a square concept
     square = Concept(

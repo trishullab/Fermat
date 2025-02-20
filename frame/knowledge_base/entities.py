@@ -42,8 +42,8 @@ import re
 import signal
 from typing import List, Union, Optional, Any, Tuple, Callable, Set, Literal
 from contextlib import contextmanager
-from provers.base_prover import ProofResult
-from provers.proof import Proof
+from frame.provers.base_prover import ProofResult
+from frame.provers.proof import Proof
 
 from frame.utils.logging import logger
 
@@ -566,6 +566,18 @@ class NatDomain(Expression):
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Int"  # Z3 doesn't have built-in naturals, we use integers
     
+
+class GroupDomain(Expression):
+    """Represents the domain/type of groups"""
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "Group" 
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "Unimplemented"
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "Unimplemented"
 
 class GroupElementDomain(Expression):
     """Represents the domain/type of group elements"""

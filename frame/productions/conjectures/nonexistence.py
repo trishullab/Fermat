@@ -8,13 +8,13 @@ For example:
 """
 
 from typing import List, Optional, Set, Tuple, Any
-from ..base import ProductionRule
-from knowledge_base.entities import (
+from frame.productions.base import ProductionRule
+from frame.knowledge_base.entities import (
     Expression, PropVar, ConceptApplication, Forall, NatDomain,
     Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
     Equals, Not, And, Exists, Nat
 )
-from knowledge_base.demonstrations import (
+from frame.knowledge_base.demonstrations import (
     is_perfect, is_odd, is_prime, multiplication
 )
 

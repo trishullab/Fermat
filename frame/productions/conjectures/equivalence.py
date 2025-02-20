@@ -188,8 +188,8 @@ def create_subtraction_concept():
 
 def create_power_concept():
     """Helper to create a power concept"""
-    from knowledge_base.demonstrations import multiplication
-    from ..concepts.map_iterate import one_concept
+    from frame.knowledge_base.demonstrations import multiplication
+    from frame.productions.concepts.map_iterate import one_concept
     
     concept = Concept(
         name="power",
@@ -279,7 +279,7 @@ def test_equivalence():
     print("\n=== Testing Equivalence Production Rule ===")
     
     # Create concepts for even perfect numbers
-    from knowledge_base.demonstrations import is_perfect, is_even
+    from frame.knowledge_base.demonstrations import is_perfect, is_even
     
     # Create a concept for even perfect numbers
     even_perfect = Concept(
