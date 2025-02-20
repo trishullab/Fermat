@@ -1,8 +1,9 @@
 """
-Logging utilities for the FRAME project.
+This module provides logging utilities for the FRAME project.
 """
 
 import logging
+import os
 import sys
 from pathlib import Path
 from typing import Optional
