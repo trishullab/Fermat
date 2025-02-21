@@ -316,11 +316,6 @@ def test_tau_example_transformation():
     """
     from frame.knowledge_base.demonstrations import divides
 
-    # (Optionally) clear any pre-existing examples on divides.
-    # This depends on your framework—here we assume there's a way to clear examples.
-    divides.examples.examples = set()
-    divides.examples.nonexamples = set()
-
     # Add examples for number 4:
     divides.add_example((1, 4))
     divides.add_example((2, 4))
