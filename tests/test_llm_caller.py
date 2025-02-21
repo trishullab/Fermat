@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch, MagicMock
-from src.tools.llm_caller import ClaudeCaller, LLMResponse
+from frame.tools.llm_caller import ClaudeCaller, LLMResponse
 
 class TestClaudeCaller(unittest.TestCase):
     def setUp(self):

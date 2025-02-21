@@ -1,8 +1,8 @@
 import unittest
-from src.knowledge_base.knowledge_graph import (
+from frame.knowledge_base.knowledge_graph import (
     KnowledgeGraph, ConceptNode, ConjectureNode, NodeType
 )
-from src.knowledge_base.logical_formula import (
+from frame.knowledge_base.logical_formula import (
     Variable, VariableTerm, AtomicFormula, ConnectiveFormula,
     QuantifiedFormula, FunctionTerm, Constant, ConstantTerm,
     ConnectiveType, QuantifierType

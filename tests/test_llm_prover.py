@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch, MagicMock
-from src.provers.llm_prover import LLMProver
-from src.knowledge_base.logical_formula import (
+from frame.provers.llm_prover import LLMProver
+from frame.knowledge_base.logical_formula import (
     Variable, VariableTerm, AtomicFormula, ConnectiveFormula,
     QuantifiedFormula, FunctionTerm, Constant, ConstantTerm,
     ConnectiveType, QuantifierType
