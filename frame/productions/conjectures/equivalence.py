@@ -1,0 +1,340 @@
+"""
+This module implements the Equivalence production rule for generating conjectures about concept equivalence.
+"""
+
+from typing import List, Optional, Set, Tuple, Any
+from frame.productions.base import ProductionRule
+from frame.knowledge_base.entities import (
+    Expression, PropVar, ConceptApplication, Forall, NatDomain,
+    Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
+    Equals, Implies, And, Exists, Nat, Fold, Lambda
+)
+
+class EquivalenceRule(ProductionRule):
+    """
+    Production rule that takes two concepts with matching arities and produces a conjecture
+    stating their equivalence.
+    
+    For functions f, g: A₁ × ... × Aₙ → B, produces:
+    ∀x₁...xₙ. f(x₁,...,xₙ) = g(x₁,...,xₙ)
+    
+    For predicates P, Q: A₁ × ... × Aₙ → Bool, produces:
+    ∀x₁...xₙ. P(x₁,...,xₙ) ↔ Q(x₁,...,xₙ)
+    
+    Example:
+    - Given is_even_perfect(n) and is_mersenne_form(n)
+    - Produces conjecture that n is an even perfect number iff 
+      it is of the form 2^k * (2^(k+1) - 1) where 2^(k+1) - 1 is prime
+    """
+    
+    def __init__(self):
+        super().__init__(
+            name="equivalence",
+            description="Creates a conjecture stating that two concepts are equivalent",
+            type="Conjecture"
+        )
+    
+    def can_apply(self, *inputs: Entity) -> bool:
+        """
+        Check if this rule can be applied to the inputs.
+        
+        Requirements:
+        1. Two input concepts
+        2. Both must be either functions or predicates
+        3. Must have same arity and matching types
+        4. Examples and nonexamples must be consistent between concepts
+        """
+        print("Checking requirements:")
+        
+        if len(inputs) != 2 or not all(isinstance(x, Concept) for x in inputs):
+            print("❌ Failed: Must have exactly two inputs of type Concept")
+            return False
+            
+        concept1, concept2 = inputs
+        print(f"✓ Inputs are concepts: {concept1.name}, {concept2.name}")
+        
+        # Check that both are the same type (function or predicate)
+        if (concept1.examples.example_structure.concept_type != 
+            concept2.examples.example_structure.concept_type):
+            print("❌ Failed: Both concepts must be the same type (function or predicate)")
+            return False
+            
+        # Check arities match
+        if (concept1.examples.example_structure.input_arity != 
+            concept2.examples.example_structure.input_arity):
+            print("❌ Failed: Concepts must have the same arity")
+            return False
+            
+        # Check types match
+        if concept1.examples.example_structure.component_types != concept2.examples.example_structure.component_types:
+            print("❌ Failed: Concepts must have matching types")
+            return False
+
+        # Note(George; 2/15): This is written assuming the tables are not populated with precisely the same inputs
+        # For example, whenever generating a new counterexample, all entities with the same example structure will add this
+        # example to their table, as a global consistency check and to ensure that there is a distinction between
+        # an implication conjecture and an equivalence conjecture. 
+        
+        # Check example consistency
+        examples1 = set(ex.value[:concept1.examples.example_structure.input_arity] 
+                       for ex in concept1.examples.get_examples())
+        examples2 = set(ex.value[:concept2.examples.example_structure.input_arity] 
+                       for ex in concept2.examples.get_examples())
+        common_examples = examples1.intersection(examples2)
+        
+        nonexamples1 = set(ex.value[:concept1.examples.example_structure.input_arity] 
+                          for ex in concept1.examples.get_nonexamples())
+        nonexamples2 = set(ex.value[:concept2.examples.example_structure.input_arity] 
+                          for ex in concept2.examples.get_nonexamples())
+        common_nonexamples = nonexamples1.intersection(nonexamples2)
+        
+        # Check for contradictions
+        if examples1.intersection(nonexamples2) or examples2.intersection(nonexamples1):
+            print("❌ Failed: Concepts have contradicting examples/nonexamples")
+            return False
+            
+        # Ensure there are some shared examples or nonexamples
+        if not (common_examples or common_nonexamples):
+            print("❌ Failed: Concepts have no common examples or nonexamples")
+            return False
+                
+        print("✓ Valid concepts for equivalence")
+        return True
+    
+    def apply(self, *inputs: Entity) -> Entity:
+        """
+        Apply the equivalence rule to create a new conjecture.
+        
+        For functions f, g: A₁ × ... × Aₙ → B:
+        ∀x₁...xₙ₋₁. f(x₁,...,xₙ₋₁) = g(x₁,...,xₙ₋₁)
+        
+        For predicates P, Q: A₁ × ... × Aₙ → Bool:
+        ∀x₁...xₙ. P(x₁,...,xₙ) ↔ Q(x₁,...,xₙ)
+        """
+        if not self.can_apply(*inputs):
+            raise ValueError("Cannot apply Equivalence to these inputs")
+            
+        concept1, concept2 = inputs
+        arity = concept1.examples.example_structure.input_arity
+        is_predicate = concept1.examples.example_structure.concept_type == ConceptType.PREDICATE
+        
+        # Create variables for quantification
+        vars = [PropVar(f"x{i}") for i in range(arity)]
+        
+        # Build the equivalence expression
+        if is_predicate:
+            # For predicates: P ↔ Q is equivalent to (P → Q) ∧ (Q → P)
+            equiv_expr = And(
+                Implies(
+                    ConceptApplication(concept1, *vars),
+                    ConceptApplication(concept2, *vars)
+                ),
+                Implies(
+                    ConceptApplication(concept2, *vars),
+                    ConceptApplication(concept1, *vars)
+                )
+            )
+        else:
+            # For functions: direct equality
+            equiv_expr = Equals(
+                ConceptApplication(concept1, *vars[:-1]),  # Only use input variables
+                ConceptApplication(concept2, *vars[:-1])   # Only use input variables
+            )
+        
+        # Wrap with universal quantifiers
+        expr = equiv_expr
+        for i in reversed(range(arity)):
+            expr = Forall(f"x{i}", NatDomain(), expr)
+        
+        # Create the conjecture with the same example structure as the input concepts
+        conjecture = Conjecture(
+            name=f"{concept1.name}_equiv_{concept2.name}",
+            description=f"Conjecture that {concept1.name} and {concept2.name} are equivalent",
+            symbolic_definition=lambda: expr,
+            example_structure=concept1.examples.example_structure
+        )
+        
+        return conjecture
+
+def create_subtraction_concept():
+    """Helper to create a subtraction concept"""
+    from frame.knowledge_base.demonstrations import addition
+    
+    concept = Concept(
+        name="subtraction",
+        description="Subtraction of natural numbers (returns 0 if result would be negative)",
+        symbolic_definition=lambda a, b: 
+            Exists("k", NatDomain(),
+                And(
+                    ConceptApplication(addition, b, PropVar("k")),
+                    Equals(PropVar("k"), a)
+                )
+            ),
+        computational_implementation=lambda a, b: max(0, a - b),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=2
+        )
+    )
+    
+    # Add examples
+    concept.add_example((5, 3, 2))  # 5 - 3 = 2
+    concept.add_example((7, 4, 3))  # 7 - 4 = 3
+    concept.add_example((3, 5, 0))  # 3 - 5 = 0 (no negative numbers)
+    concept.add_example((10, 7, 3))  # 10 - 7 = 3
+    
+    return concept
+
+def create_power_concept():
+    """Helper to create a power concept"""
+    from frame.knowledge_base.demonstrations import multiplication
+    from frame.productions.concepts.map_iterate import one_concept
+    
+    concept = Concept(
+        name="power",
+        description="Power function a^n defined by repeated multiplication",
+        symbolic_definition=lambda a, n:
+            Fold(n, one_concept.symbolic(), Lambda("x", multiplication(PropVar("x"), a))),
+        computational_implementation=lambda a, n: a ** n,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=2
+        )
+    )
+    
+    # Add examples
+    concept.add_example((2, 3, 8))   # 2^3 = 8
+    concept.add_example((3, 2, 9))   # 3^2 = 9
+    concept.add_example((2, 4, 16))  # 2^4 = 16
+    concept.add_example((5, 2, 25))  # 5^2 = 25
+    
+    return concept
+
+def create_mersenne_form_concept():
+    """Helper to create a concept for numbers of the form 2^k * (2^(k+1) - 1) where 2^(k+1) - 1 is prime"""
+    from frame.knowledge_base.demonstrations import is_prime, multiplication, addition
+    
+    power = create_power_concept()
+    subtraction = create_subtraction_concept()
+    
+    concept = Concept(
+        name="is_mersenne_form",
+        description="Tests if n is of the form 2^k * (2^(k+1) - 1) where 2^(k+1) - 1 is prime",
+        symbolic_definition=lambda n:
+            Exists("k", NatDomain(),
+                And(
+                    ConceptApplication(is_prime,
+                        ConceptApplication(subtraction,
+                            ConceptApplication(power, Nat(2), 
+                                ConceptApplication(addition, PropVar("k"), Nat(1))
+                            ),
+                            Nat(1)
+                        )
+                    ),
+                    Equals(n,
+                        ConceptApplication(multiplication,
+                            ConceptApplication(power, Nat(2), PropVar("k")),
+                            ConceptApplication(subtraction,
+                                ConceptApplication(power, Nat(2), 
+                                    ConceptApplication(addition, PropVar("k"), Nat(1))
+                                ),
+                                Nat(1)
+                            )
+                        )
+                    )
+                )
+            ),
+        computational_implementation=lambda n:
+            any(
+                is_prime.compute(2**(k+1) - 1) and
+                n == 2**k * (2**(k+1) - 1)
+                for k in range(1, int(n ** 0.5) + 1)
+            ),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1
+        ),
+        lean4_translation=lambda n: f"(∃ k : ℕ, is_prime(2^(k+1) - 1) ∧ {n} = 2^k * (2^(k+1) - 1))",
+        prolog_translation=lambda n: f"exists(k, nat, (is_prime(minus(power(2, plus(k, 1)), 1)), equals({n}, times(power(2, k), minus(power(2, plus(k, 1)), 1)))))",
+        z3_translation=lambda n: f"(exists ((k Int)) (and (is_prime (- (^ 2 (+ k 1)) 1)) (= {n} (* (^ 2 k) (- (^ 2 (+ k 1)) 1)))))"
+    )
+    
+    # Add examples (first few even perfect numbers)
+    concept.add_example((6,))    # 6 = 2^1 * (2^2 - 1), and 3 is prime
+    concept.add_example((28,))   # 28 = 2^2 * (2^3 - 1), and 7 is prime
+    concept.add_example((496,))  # 496 = 2^4 * (2^5 - 1), and 31 is prime
+    
+    # Add nonexamples
+    concept.add_nonexample((4,))   # Not of the required form
+    concept.add_nonexample((10,))  # Not of the required form
+    concept.add_nonexample((15,))  # Not of the required form
+    
+    return concept
+
+def test_equivalence():
+    """Test the Equivalence production rule"""
+    print("\n=== Testing Equivalence Production Rule ===")
+    
+    # Create concepts for even perfect numbers
+    from frame.knowledge_base.demonstrations import is_perfect, is_even
+    
+    # Create a concept for even perfect numbers
+    even_perfect = Concept(
+        name="is_even_perfect",
+        description="Tests if n is an even perfect number",
+        symbolic_definition=lambda n:
+            And(
+                ConceptApplication(is_even, n),
+                ConceptApplication(is_perfect, n)
+            ),
+        computational_implementation=lambda n:
+            is_even.compute(n) and is_perfect.compute(n),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1
+        )
+    )
+    
+    # Add examples (first few even perfect numbers)
+    even_perfect.add_example((6,))
+    even_perfect.add_example((28,))
+    even_perfect.add_example((496,))
+    
+    # Add nonexamples
+    even_perfect.add_nonexample((4,))   # Even but not perfect
+    even_perfect.add_nonexample((10,))  # Even but not perfect
+    even_perfect.add_nonexample((15,))  # Not even
+    
+    # Create concept for Mersenne form numbers
+    mersenne_form = create_mersenne_form_concept()
+    
+    # Create and apply Equivalence
+    equivalence = EquivalenceRule()
+    print("\nChecking if rule can be applied to even_perfect and mersenne_form...")
+    can_apply = equivalence.can_apply(even_perfect, mersenne_form)
+    print(f"Can apply: {can_apply}")
+    
+    if can_apply:
+        print("\nApplying rule to create conjecture...")
+        conjecture = equivalence.apply(even_perfect, mersenne_form)
+        
+        # Show symbolic form
+        print("\nSymbolic form of conjecture:")
+        symbolic_expr = conjecture.symbolic()
+        
+        print("\nLean4 translation:")
+        print(symbolic_expr.to_lean4())
+        print("\nProlog translation:")
+        print(symbolic_expr.to_prolog())
+        print("\nZ3 translation:")
+        print(symbolic_expr.to_z3())
+        
+        return conjecture
+    return None
+
+if __name__ == "__main__":
+    test_equivalence() 
