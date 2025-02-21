@@ -106,7 +106,7 @@ def test_negate():
     """Test the negate production rule using is_even concept"""
     print("\n=== Testing Negate Production Rule ===")
     
-    from knowledge_base.demonstrations import is_even
+    from frame.knowledge_base.demonstrations import is_even
     
     # First populate is_even with some examples
     is_even.add_example((2,))  # Single-element tuple for unary predicate

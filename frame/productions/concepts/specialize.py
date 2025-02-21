@@ -172,7 +172,7 @@ class SpecializeRule(ProductionRule):
 
 def create_proper_divisors_count_concept():
     """Helper to create a concept for checking number of proper divisors"""
-    from knowledge_base.demonstrations import proper_divisors
+    from frame.knowledge_base.demonstrations import proper_divisors
     
     concept = Concept(
         name="proper_divisors_count",
@@ -214,7 +214,7 @@ def test_specialize():
     print(f"Nonexamples: {[ex.value for ex in proper_divisors_count.examples.get_nonexamples()]}")
     
     # Create one concept for specialization
-    from .map_iterate import one_concept
+    from frame.productions.concepts.map_iterate import one_concept
     
     # Create and apply Specialize
     specialize = SpecializeRule()

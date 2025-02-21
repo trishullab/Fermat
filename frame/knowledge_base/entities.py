@@ -593,6 +593,24 @@ class GroupElementDomain(Expression):
         return "G"
 
 
+class TupleDomain(SetDomain):
+    """
+    Represents a product domain for a tuple of quantified variables.
+    For example, in Lean: D1 × D2 × ...
+    """
+
+    def __init__(self, domains: Tuple["Entity", ...]):
+        self.domains = domains
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
+        return " × ".join(d.to_lean4(optimize, ctx) for d in self.domains)
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
+        return f"tuple_domain({', '.join(d.to_prolog(optimize, ctx) for d in self.domains)})"
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
+        return f"(tuple {' '.join(d.to_z3(optimize, ctx) for d in self.domains)})"
+
 
 # =============================================================================
 # Function Classes

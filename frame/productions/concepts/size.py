@@ -2,102 +2,24 @@
 This module implements the Size production rule for sets and predicates.
 """
 
-from typing import Optional, Any, Tuple, List, Set
-import itertools
+from typing import Optional, Tuple, List, Set
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression,
-    Exists,
-    PropVar,
     ConceptApplication,
-    Nat,
     GroupDomain,
     NatDomain,
     SetDomain,
     GroupElementDomain,
-    And,
     Entity,
     Concept,
-    Example,
     ExampleType,
     ExampleStructure,
     ConceptType,
     Set,
     SetCardinality,
     Lambda,
+    TupleDomain
 )
-
-# --- Helper Classes for Multiple Quantified Variables ---
-
-
-class TupleLambda(PropVar):
-    """
-    Represents a lambda abstraction binding a tuple of variables.
-    For example, in Lean: (λ (x, y) => body)
-    """
-
-    def __init__(self, var_names: Tuple[str, ...], body: "Entity"):
-        self.var_names = var_names
-        self.body = body
-
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        vars_str = ", ".join(self.var_names)
-        return f"(λ ({vars_str}) => {self.body.to_lean4(optimize, ctx)})"
-
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return f"tuple_lambda({self.var_names}, {self.body.to_prolog(optimize, ctx)})"
-
-    def to_z3(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        # Simplistic translation; adjust as needed
-        return f"(lambda (tuple {self.body.to_z3(optimize, ctx)}) )"
-
-
-class TupleDomain(SetDomain):
-    """
-    Represents a product domain for a tuple of quantified variables.
-    For example, in Lean: D1 × D2 × ...
-    """
-
-    def __init__(self, domains: Tuple["Entity", ...]):
-        self.domains = domains
-
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return " × ".join(d.to_lean4(optimize, ctx) for d in self.domains)
-
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return f"tuple_domain({', '.join(d.to_prolog(optimize, ctx) for d in self.domains)})"
-
-    def to_z3(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return f"(tuple {' '.join(d.to_z3(optimize, ctx) for d in self.domains)})"
-
-
-def insert_quantified_placeholders(
-    args: Tuple[str, ...],
-    indices_to_quantify: List[int],
-    input_arity: int,
-    bound_vars: List[str],
-) -> Tuple[str, ...]:
-    """
-    Given:
-      - args: translations for the free arguments (length = input_arity - len(indices_to_quantify))
-      - indices_to_quantify: list of indices where a bound variable should be inserted
-      - bound_vars: the list of bound variable names (one for each index in indices_to_quantify)
-    Returns a tuple of length input_arity with free arguments and bound variable placeholders inserted.
-    """
-    full = []
-    free_index = 0
-    bound_index = 0
-    for i in range(input_arity):
-        if i in indices_to_quantify:
-            full.append(bound_vars[bound_index])
-            bound_index += 1
-        else:
-            full.append(args[free_index])
-            free_index += 1
-    return tuple(full)
-
-
-# --- SizeRule Implementation ---
 
 
 class SizeRule(ProductionRule):
@@ -113,8 +35,7 @@ class SizeRule(ProductionRule):
 
          SetCardinality({ (xᵢ₁, …, xᵢₖ) : D | P(..., xᵢ₁, …, xᵢₖ, ...) })
 
-       where the quantified variables (bound by a Lambda or TupleLambda)
-       replace the arguments at the specified indices.
+       where the quantified variables replace the arguments at the specified indices.
     """
 
     def __init__(self):
@@ -231,32 +152,8 @@ class SizeRule(ProductionRule):
         else:
             default_domain = TupleDomain(tuple(domains))
 
-        def size_compute_predicate(*args):
-            # args corresponds to free arguments.
-            count = 0
-            bound = 101  # default bound for each quantified variable
-            import itertools
 
-            ranges = [range(1, bound) for _ in bound_vars]
-            for quant_vals in itertools.product(*ranges):
-                full_args = []
-                free_index = 0
-                bound_index = 0
-                for i in range(input_arity):
-                    if i in indices_to_quantify:
-                        full_args.append(quant_vals[bound_index])
-                        bound_index += 1
-                    else:
-                        full_args.append(args[free_index])
-                        free_index += 1
-                try:
-                    if concept.compute(*full_args):
-                        count += 1
-                except Exception:
-                    pass
-            return count
-
-        def symbolic_def(*args):
+        def symbolic_definition(*args):
             # args corresponds to free argument translations.
             free_args = list(args)
             full_args = []
@@ -269,11 +166,10 @@ class SizeRule(ProductionRule):
                     full_args.append(free_args[free_index])
                     free_index += 1
             pred_expr = ConceptApplication(concept, *full_args)
-            # Build lambda over the quantified variables.
-            if len(bound_vars) == 1:
-                lam = Lambda(bound_vars[0], pred_expr)
-            else:
-                lam = TupleLambda(tuple(bound_vars), pred_expr)
+            # Build nested lambda abstraction recursively over the bound variables.
+            lam = pred_expr
+            for var in reversed(bound_vars):
+                lam = Lambda(var, lam)
             set_expr = Set(domain=default_domain, predicate=lam)
             return ConceptApplication(SetCardinality, set_expr)
 
@@ -285,8 +181,8 @@ class SizeRule(ProductionRule):
             description=(
                 f"Cardinality of the set of values for arguments {indices_to_quantify} satisfying {concept.name}"
             ),
-            symbolic_definition=symbolic_def,
-            computational_implementation=size_compute_predicate,
+            symbolic_definition=symbolic_definition,
+            computational_implementation=None,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,
                 component_types=tuple(new_comp_types),
@@ -296,19 +192,46 @@ class SizeRule(ProductionRule):
                 f"(Finset.card {{"
                 f"{', '.join(bound_vars) if len(bound_vars) > 1 else bound_vars[0]}"
                 f" : {default_domain.to_lean4()} | "
-                f"{concept.to_lean4(*insert_quantified_placeholders(args, indices_to_quantify, input_arity, bound_vars))} }})"
+                f"{concept.to_lean4(*self._insert_quantified_placeholders(args, indices_to_quantify, input_arity, bound_vars))} }})"
             ),
             prolog_translation=lambda *args: (
-                f"length({concept.to_prolog(*insert_quantified_placeholders(args, indices_to_quantify, input_arity, bound_vars))}, Result)"
+                f"length({concept.to_prolog(*self._insert_quantified_placeholders(args, indices_to_quantify, input_arity, bound_vars))}, Result)"
             ),
             z3_translation=lambda *args: (
-                f"(card {concept.to_z3(*insert_quantified_placeholders(args, indices_to_quantify, input_arity, bound_vars))})"
+                f"(card {concept.to_z3(*self._insert_quantified_placeholders(args, indices_to_quantify, input_arity, bound_vars))})"
             ),
         )
 
         self._transform_examples_predicate(new_concept, concept, indices_to_quantify)
         return new_concept
-
+    
+    def _insert_quantified_placeholders(self,
+        args: Tuple[str, ...],
+        indices_to_quantify: List[int],
+        input_arity: int,
+        bound_vars: List[str],
+    ) -> Tuple[str, ...]:
+        """
+        Given:
+        - args: translations for the free arguments (length = input_arity - len(indices_to_quantify))
+        - indices_to_quantify: list of indices where a bound variable should be inserted
+        - bound_vars: the list of bound variable names (one for each index in indices_to_quantify)
+        Returns a tuple of length input_arity with free arguments and bound variable placeholders inserted.
+        """
+        full = []
+        free_index = 0
+        bound_index = 0
+        for i in range(input_arity):
+            if i in indices_to_quantify:
+                full.append(bound_vars[bound_index])
+                bound_index += 1
+            else:
+                full.append(args[free_index])
+                free_index += 1
+        return tuple(full)
+    
+    
+    
     def _transform_examples_set(self, new_concept: Entity, concept: Entity):
         for ex in concept.examples.get_examples():
             if not isinstance(ex.value, tuple):
@@ -379,36 +302,68 @@ class SizeRule(ProductionRule):
                 continue
 
 
-def test_tau():
+def test_tau_example_transformation():
     """
-    Test the tau function (number of divisors) using the SizeRule.
-
-    The divides concept is a predicate taking two arguments:
-      divides(d, n) is true if d divides n.
-
-    We apply SizeRule with indices_to_quantify=[0] to obtain a new concept tau(n)
-    which counts the number of d such that divides(d, n) holds.
+    Test that the example transformation for tau works as expected.
+    
+    We add several examples to the divides concept:
+      - For n=4, we add examples (1,4), (2,4), (4,4) → expected tau(4)=3.
+      - For n=6, we add examples (1,6), (2,6), (3,6), (6,6) → expected tau(6)=4.
+      - For n=12, we add examples (1,12), (2,12), (3,12), (4,12), (6,12), (12,12) → expected tau(12)=6.
+    
+    After applying the SizeRule (with indices_to_quantify=[0]), the tau concept's
+    examples should group by the free argument (n) and count the distinct divisors.
     """
-    from frame.knowledge_base.demonstrations import (
-        divides,
-    )  # Assuming divides is defined there
+    from frame.knowledge_base.demonstrations import divides
 
-    # Apply the SizeRule to the divides concept over the first argument (divisor).
+    # (Optionally) clear any pre-existing examples on divides.
+    # This depends on your framework—here we assume there's a way to clear examples.
+    divides.examples.examples = set()
+    divides.examples.nonexamples = set()
+
+    # Add examples for number 4:
+    divides.add_example((1, 4))
+    divides.add_example((2, 4))
+    divides.add_example((4, 4))
+    # Add examples for number 6:
+    divides.add_example((1, 6))
+    divides.add_example((2, 6))
+    divides.add_example((3, 6))
+    divides.add_example((6, 6))
+    # Add examples for number 12:
+    divides.add_example((1, 12))
+    divides.add_example((2, 12))
+    divides.add_example((3, 12))
+    divides.add_example((4, 12))
+    divides.add_example((6, 12))
+    divides.add_example((12, 12))
+
     size_rule = SizeRule()
     tau = size_rule.apply(divides, indices_to_quantify=[0])
     tau.name = "tau"
 
-    print("\n=== Testing tau (number-of-divisors) Function ===")
-    # Some test cases: For example, 6 has divisors 1, 2, 3, 6 (so tau(6)=4)
-    test_numbers = [1, 2, 3, 4, 6, 10, 12, 16, 18, 28]
-    expected_outputs = [1, 2, 2, 3, 4, 4, 6, 5, 6, 6]
-    for n, o in zip(test_numbers, expected_outputs):
-        result = tau.compute(n)
-        print(f"tau({n}) = {result}")
-        assert result == o, f"Expected {o} but got {result}"  
-    print("=== Test cases passed ===")
-      
+    # After transformation, tau's examples should be tuples of (n, count)
+    examples = tau.examples.get_examples()
+    print("Transformed examples for tau:")
+    for ex in examples:
+        print(ex.value)
+    # We expect:
+    #   For n=4, count should be 3.
+    #   For n=6, count should be 4.
+    found_4 = any(ex.value[0] == 4 and ex.value[1] == 3 for ex in examples)
+    found_6 = any(ex.value[0] == 6 and ex.value[1] == 4 for ex in examples)
+    found_12 = any(ex.value[0] == 12 and ex.value[1] == 6 for ex in examples)
+    assert found_4, "Expected tau(4)=3 in transformed examples"
+    assert found_6, "Expected tau(6)=4 in transformed examples"
+    assert found_12, "Expected tau(12)=6 in transformed examples"
+
+
+
+def test_size():
+    print("Running tau example transformation test...")
+    test_tau_example_transformation()
+    print("All tau tests passed.")
 
 
 if __name__ == "__main__":
-    test_tau()
+    test_size()

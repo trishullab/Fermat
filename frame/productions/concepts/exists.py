@@ -20,7 +20,7 @@ from frame.knowledge_base.entities import (
     ConceptType,
     Equals,
 )
-from frame.knowledge_base.demonstrations import divides, is_even
+from frame.knowledge_base.demonstrations import divides, is_even, addition, multiplication
 
 
 # TODO(George; 2/14): Deliberate on whether the exists rule should allow ``existing out'' all of the arguments to form a conjecture.
@@ -368,8 +368,8 @@ def create_multi_output_function():
         name="add_subtract",
         description="Function that returns both sum and difference of inputs",
         symbolic_definition=lambda x, y: (
-            ConceptApplication(add, x, y),
-            ConceptApplication(multiply, x, y)
+            ConceptApplication(addition, x, y),
+            ConceptApplication(multiplication, x, y)
         ),
         computational_implementation=lambda x, y: (x + y, x * y),
         example_structure=ExampleStructure(
@@ -384,6 +384,8 @@ def create_multi_output_function():
         )
     )
     
+    print('\n I AM HERE HAHAHAHA')
+    print(concept)
     # Add examples
     concept.add_example((3, 2, 5, 6))    # 3+2=5, 3*2=6
     concept.add_example((5, 3, 8, 15))   # 5+3=8, 5*3=15
@@ -399,10 +401,10 @@ def test_exists():
     
     # Test 1: Basic function case (square)
     print("\n--- Testing Basic Function Case (square) ---")
-    from knowledge_base.demonstrations import multiplication
+    from frame.knowledge_base.demonstrations import multiplication
     
     # Create square concept through matching
-    from .match import MatchRule
+    from frame.productions.concepts.match import MatchRule
     match = MatchRule()
     square = match.apply(multiplication, indices_to_match=[0, 1])
     square.name = "square"

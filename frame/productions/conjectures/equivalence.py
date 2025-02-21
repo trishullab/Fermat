@@ -158,7 +158,7 @@ class EquivalenceRule(ProductionRule):
 
 def create_subtraction_concept():
     """Helper to create a subtraction concept"""
-    from knowledge_base.demonstrations import addition
+    from frame.knowledge_base.demonstrations import addition
     
     concept = Concept(
         name="subtraction",
@@ -214,7 +214,7 @@ def create_power_concept():
 
 def create_mersenne_form_concept():
     """Helper to create a concept for numbers of the form 2^k * (2^(k+1) - 1) where 2^(k+1) - 1 is prime"""
-    from knowledge_base.demonstrations import is_prime, multiplication, addition
+    from frame.knowledge_base.demonstrations import is_prime, multiplication, addition
     
     power = create_power_concept()
     subtraction = create_subtraction_concept()

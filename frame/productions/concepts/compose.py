@@ -957,7 +957,7 @@ def test_proper_divisors_composition():
     proper_divs_count = create_proper_divisors_count()
     
     # Create square function from multiplication using match
-    from .match import MatchRule
+    from frame.productions.concepts.match import MatchRule
     match = MatchRule()
     square = match.apply(multiplication, indices_to_match=[0, 1])
     square.name = "square"
