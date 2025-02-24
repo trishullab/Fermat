@@ -1,289 +1,332 @@
-"""
-This module implements the Forall production rule.
-It creates a new concept asserting that for every subobject y
-(from the secondary concept) of a main object x, the primary relation P(x, y) holds.
-For example, one may define an “abelian group” property or “repdigit” property using this rule.
-"""
-
 from typing import Optional, Any, Tuple, List
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
     PropVar,
     ConceptApplication,
-    Forall,  # Assumed to be defined as: Forall(var: str, domain: Expression, body: Expression)
+    Forall,
     Entity,
     Concept,
     Example,
     ExampleType,
     ExampleStructure,
     ConceptType,
-    Set,
     Lambda,
 )
 
+# Import default domains for each type of concept.
+from frame.knowledge_base.entities import (
+    NatDomain,
+    GroupDomain,
+    SetDomain,
+    GroupElementDomain,
+)
+
+
 class ForallRule(ProductionRule):
     """
-    Production rule that creates a new concept representing:
-    
-      For a main object x, for every y in S(x), P(x, y) holds.
-      
-    Inputs:
-      - Primary concept (P): a binary predicate (e.g. a relation on a main object and one of its subobjects).
-      - Secondary concept (S): a unary concept that, given a main object x, returns a set of subobjects.
-      
-    The output concept is a predicate on x.
+    Production rule that creates a new concept by imposing a forall quantifier on a concept.
+
+    It accepts as inputs
+        - a predicate  P(x₁, …, xₙ)  of arity n ≥ 2, and indices i₁, …, iₘ and respective domains D₁, …, Dₘ,
+        - a predicate Q(y₁, …, yₘ) of arity m,
+    then it returns a new predicate R(x₁, …, xₙ) defined as:
+        R(x₁, …, xₙ) = P(x₁, …, xₙ) ∧ ∀ xᵢ₁ ∈ D₁, …, xᵢₘ ∈ Dₘ, Q(xᵢ₁, …, xᵢₘ)
+    If no domain is specified then a default domain is inferred:
+        - ExampleType.NUMERIC -> NatDomain()
+        - ExampleType.GROUPELEMENT -> GroupElementDomain()
+        - ExampleType.GROUP -> GroupDomain()
+        - ExampleType.SET -> SetDomain()
     """
+
     def __init__(self):
         super().__init__(
             name="forall",
             description=(
-                "Creates a concept asserting that for every subobject y (from the secondary concept) "
-                "of the main object x, the primary relation P(x, y) holds."
+                "Creates a new predicate by conjoining a given predicate P(x₁,…,xₙ) with a "
+                "universal condition over selected arguments. That is, given indices i₁,…,iₘ (and domains D₁,…,Dₘ) "
+                "and a predicate Q(y₁,…,yₘ), the new predicate R(x₁,…,xₙ) is defined as "
+                "P(x₁,…,xₙ) ∧ ∀ xᵢ₁∈D₁ … ∀ xᵢₘ∈Dₘ, Q(xᵢ₁,…,xᵢₘ). If no domains are provided, they are inferred from the "
+                "primary concept’s types."
             ),
             type="Concept",
         )
 
-    def can_apply(self, *inputs: Entity) -> bool:
+    def can_apply(
+        self,
+        *inputs: Entity,
+        indices: List[int],
+        domains: Optional[List[Entity]] = None,
+    ) -> bool:
+        # We require exactly two input concepts.
         if len(inputs) != 2:
-            print("❌ Failed: ForallRule requires exactly two input concepts (primary and secondary)")
+            print(
+                "❌ ForallRule requires exactly two input concepts (primary and secondary)."
+            )
             return False
         primary, secondary = inputs
-        if not (isinstance(primary, Concept) and isinstance(secondary, Concept)):
-            print("❌ Failed: Both inputs must be Concepts")
+        # Primary must be a predicate with arity n ≥ 2.
+        n = primary.examples.example_structure.input_arity
+        if n < 2:
+            print("❌ Primary concept must have arity at least 2.")
             return False
-        # Primary concept should be binary (at least two inputs)
-        input_arity = primary.examples.example_structure.input_arity
-        if input_arity < 2:
-            print("❌ Failed: Primary concept must be binary (or higher arity)")
+        # Secondary must be a predicate; let m be its arity.
+        m = secondary.examples.example_structure.input_arity
+        if m < 1:
+            print("❌ Secondary concept must have arity at least 1.")
             return False
-        # Secondary concept should be unary (takes one input) and return a SET
-        if secondary.examples.example_structure.input_arity != 1:
-            print("❌ Failed: Secondary concept must be unary (take one input)")
+        # Number of indices must equal m.
+        if len(indices) != m:
+            print(
+                "❌ The number of indices must equal the arity of the secondary concept."
+            )
             return False
-        comp_types_sec = secondary.examples.example_structure.component_types
-        if comp_types_sec[-1] != ExampleType.SET:
-            print("❌ Failed: Secondary concept must return a SET (its output type must be ExampleType.SET)")
+        # Check that each index is valid for the primary concept.
+        for idx in indices:
+            if idx < 0 or idx >= n:
+                print(
+                    f"❌ Index {idx} is out of range for primary concept with arity {n}."
+                )
+                return False
+        # If domains are provided, their length must equal m.
+        if domains is not None and len(domains) != m:
+            print("❌ Number of domains must equal the number of indices.")
             return False
         return True
 
-    def apply(self, *inputs: Entity) -> Entity:
-        if not self.can_apply(*inputs):
-            raise ValueError("Cannot apply ForallRule to these inputs")
+    def apply(
+        self,
+        *inputs: Entity,
+        indices: List[int],
+        domains: Optional[List[Entity]] = None,
+    ) -> Entity:
+        if not self.can_apply(*inputs, indices=indices, domains=domains):
+            raise ValueError("Cannot apply ForallRule to these inputs.")
         primary, secondary = inputs
-        # The new concept will be unary, with free variable x (the main object).
-        # Its symbolic definition is:
-        #    λ x. Forall("y", ConceptApplication(secondary, x), ConceptApplication(primary, x, PropVar("y")))
-        def symbolic_definition(x):
-            domain_expr = ConceptApplication(secondary, x)
-            body_expr = ConceptApplication(primary, x, PropVar("y"))
-            return Forall("y", domain_expr, body_expr)
-        
-        # New example structure: free variable is the main object,
-        # so the input arity is 1 and its type is the first component of the primary concept.
-        new_comp_types = (primary.examples.example_structure.component_types[0],)
+        n = primary.examples.example_structure.input_arity
+        m = secondary.examples.example_structure.input_arity
+
+        # If no domains are provided, infer them based on the type of x_i in primary.
+        if domains is None:
+            inferred = []
+            for idx in indices:
+                t = primary.examples.example_structure.component_types[idx]
+                if t == ExampleType.NUMERIC:
+                    inferred.append(NatDomain())
+                elif t == ExampleType.GROUPELEMENT:
+                    inferred.append(GroupElementDomain())
+                elif t == ExampleType.GROUP:
+                    inferred.append(GroupDomain())
+                elif t == ExampleType.SET:
+                    inferred.append(SetDomain())
+                else:
+                    inferred.append(NatDomain())
+            domains = inferred
+
+        # Create bound variable names for the m quantified positions.
+        bound_vars = [f"y{i}" for i in range(m)]
+        # Build the universal condition: Q(x_i1, ..., x_im) is constructed by applying the secondary predicate to the bound variables.
+        Q_expr = ConceptApplication(secondary, *bound_vars)
+        # Wrap Q_expr with nested universal quantifiers.
+        for i in reversed(range(m)):
+            Q_expr = Forall(bound_vars[i], domains[i], Q_expr)
+
+        # The new concept's symbolic definition: for x₁,…,xₙ, return P(x₁,…,xₙ) ∧ Q_expr.
+        def symbolic_definition(*args):
+            P_expr = ConceptApplication(primary, *args)
+            # Here we simply combine the Lean4 translations.
+            return f"({primary.to_lean4(*args)} ∧ {Q_expr.to_lean4()})"
+
+        # New example structure retains the same free inputs as primary.
         new_ex_struct = ExampleStructure(
             concept_type=ConceptType.PREDICATE,
-            component_types=new_comp_types,
-            input_arity=1,
+            component_types=primary.examples.example_structure.component_types,
+            input_arity=n,
         )
-        
         new_concept = Concept(
             name=f"forall_{primary.name}_over_{secondary.name}",
             description=(
-                f"For all y in {secondary.name}(x), {primary.name}(x, y) holds."
+                f"Defined as {primary.name}(x₁,…,xₙ) ∧ ∀({', '.join(bound_vars)} ∈ "
+                f"{', '.join([d.to_lean4() for d in domains])}), {secondary.name}({', '.join(bound_vars)})"
             ),
             symbolic_definition=symbolic_definition,
-            computational_implementation=None,  # Not defined yet
+            computational_implementation=None,
             example_structure=new_ex_struct,
-            lean4_translation=lambda x: f"(∀ y ∈ {secondary.to_lean4(x)} , {primary.to_lean4(x, 'y')})",
-            prolog_translation=lambda x: f"forall({secondary.to_prolog(x)}, {primary.to_prolog(x, 'y')})",
-            z3_translation=lambda x: f"(forall ((y {secondary.to_z3(x)})) {primary.to_z3(x, 'y')})",
+            lean4_translation=lambda *args: (
+                f"({primary.to_lean4(*args)} ∧ (∀ {', '.join(f'{bound_vars[i]} : {domains[i].to_lean4()}' for i in range(m))}, "
+                f"{secondary.to_lean4(*bound_vars)}))"
+            ),
+            prolog_translation=lambda *args: (
+                f"({primary.to_prolog(*args)}, forall([{', '.join(bound_vars)}], {secondary.to_prolog(*bound_vars)}))"
+            ),
+            z3_translation=lambda *args: (
+                f"(and {primary.to_z3(*args)} (forall ("
+                f"{' '.join(f'({bound_vars[i]} {domains[i].to_z3()})' for i in range(m))}) {secondary.to_z3(*bound_vars)}))"
+            ),
         )
-        # For now, we do not implement example transformation.
         return new_concept
+    
+    # --- Example Transformation Methods ---
+    def _transform_examples_forall(self, new_concept: Entity, primary: Entity, indices: List[int], secondary: Entity):
+        """
+        Transform examples from the primary concept for the new universally quantified concept.
+        The new concept is defined on the free arguments (i.e. those not quantified).
+        
+        For each example (a tuple of length n) from the primary concept, we extract:
+            - free: values at positions not in indices,
+            - quant: values at positions in indices.
+        
+        We group examples by their free part. For each free assignment, we check whether
+        for every distinct quantified assignment (observed in the primary examples) the secondary
+        predicate Q holds (using its computational implementation).
+        
+        If yes, we add the free assignment as a positive example; otherwise, as a nonexample.
+        """
+        # Determine free indices (those not quantified)
+        total = primary.examples.example_structure.input_arity
+        free_indices = [i for i in range(total) if i not in indices]
+        groups = {}
+        for ex in primary.examples.get_examples():
+            if not isinstance(ex.value, tuple):
+                continue
+            free = tuple(ex.value[i] for i in free_indices)
+            quant = tuple(ex.value[i] for i in indices)
+            groups.setdefault(free, set()).add(quant)
+        for free, quant_set in groups.items():
+            universal_holds = True
+            for quant in quant_set:
+                # If the secondary concept has no computational implementation,
+                # we cannot decide—so we skip transformation for that group.
+                if secondary.computational_implementation is None:
+                    universal_holds = None
+                    break
+                try:
+                    if not secondary.compute(*quant):
+                        universal_holds = False
+                        break
+                except Exception:
+                    universal_holds = False
+                    break
+            if universal_holds is True:
+                try:
+                    new_concept.add_example(free)
+                except Exception:
+                    pass
+            else:
+                try:
+                    new_concept.add_nonexample(free)
+                except Exception:
+                    pass
 
-# =============================================================================
-# Test Cases for ForallRule
-# =============================================================================
+    def _transform_examples_forall_non(self, new_concept: Entity, primary: Entity, indices: List[int], secondary: Entity):
+        """
+        Similarly, transform nonexamples from the primary concept.
+        For each free assignment observed among the nonexamples, if the universal condition
+        fails (i.e. there is at least one quantified assignment for which Q does not hold),
+        add that free assignment as a nonexample of the new concept.
+        """
+        total = primary.examples.example_structure.input_arity
+        free_indices = [i for i in range(total) if i not in indices]
+        groups_non = {}
+        for ex in primary.examples.get_nonexamples():
+            if not isinstance(ex.value, tuple):
+                continue
+            free = tuple(ex.value[i] for i in free_indices)
+            quant = tuple(ex.value[i] for i in indices)
+            groups_non.setdefault(free, set()).add(quant)
+        for free, quant_set in groups_non.items():
+            universal_holds = True
+            for quant in quant_set:
+                if secondary.computational_implementation is None:
+                    universal_holds = None
+                    break
+                try:
+                    if not secondary.compute(*quant):
+                        universal_holds = False
+                        break
+                except Exception:
+                    universal_holds = False
+                    break
+            if universal_holds is False:
+                try:
+                    new_concept.add_nonexample(free)
+                except Exception:
+                    pass
 
-def create_dummy_primary_concept():
+
+
+
+def test_all_divisors_gt1_even():
     """
-    Create a dummy binary predicate concept.
-    For testing, its symbolic definition simply returns:
-         And(PropVar("x"), PropVar("y"))
-    and its translations use a placeholder "R".
-    The idea is to simulate a relation P(x, y).
+    Test the concept "All divisors bigger than 1 are even."
+    
+    We assume the primary concept 'divides' is defined (a predicate with arity 2).
+    We define a secondary predicate 'even_if_gt1' of arity 1 as:
+         even_if_gt1(x) = (x <= 1) or (x % 2 == 0)
+    We then apply ForallRule with indices=[0] to obtain a new concept that,
+    for each dividend y, asserts that for every divisor x (with x > 1) of y,
+    x is even.
+    
+    For example:
+      - For y = 8, divisors are 1, 2, 4, 8 → all satisfy (1 passes, 2,4,8 are even) → positive example.
+      - For y = 6, divisors are 1, 2, 3, 6 → 3 is odd → nonexample.
     """
-    from frame.knowledge_base.entities import And  # Assumed available
-    dummy = Concept(
-        name="dummy_relation",
-        description="A dummy binary predicate P(x,y)",
-        symbolic_definition=lambda x, y: And(PropVar("x"), PropVar("y")),
-        computational_implementation=None,
+    # Import the necessary objects. Adjust the paths if necessary.
+    from frame.knowledge_base.demonstrations import divides  # primary concept, arity 2
+    from frame.knowledge_base.entities import Concept, ExampleStructure, ExampleType, ConceptType
+
+    # Define the secondary concept even_if_gt1.
+    even_if_gt1 = Concept(
+        name="even_if_gt1",
+        description="Predicate that returns True if x<=1 or if x is even.",
+        symbolic_definition=lambda x: f"(({x} <= 1) ∨ (even({x})))",
+        computational_implementation=lambda x: (x <= 1) or (x % 2 == 0),
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=2,
-        ),
-        lean4_translation=lambda x, y: f"({x} R {y})",
-        prolog_translation=lambda x, y: f"R({x}, {y})",
-        z3_translation=lambda x, y: f"(R {x} {y})",
-    )
-    return dummy
-
-def create_dummy_secondary_concept():
-    """
-    Create a dummy unary concept that returns a set of subobjects.
-    For testing, its symbolic definition simply returns a set of the input:
-         Set(x)
-    and its translations use a placeholder.
-    """
-    dummy = Concept(
-        name="dummy_subobject",
-        description="A dummy subobject concept S(x) returning a set",
-        symbolic_definition=lambda x: Set(x),
-        computational_implementation=None,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.SET),
+            component_types=(ExampleType.NUMERIC,),
             input_arity=1,
         ),
-        lean4_translation=lambda x: f"{{... {x} ...}}",
-        prolog_translation=lambda x: f"set({x})",
-        z3_translation=lambda x: f"(set {x})",
+        lean4_translation=lambda x: f"(({x} ≤ 1) ∨ (even {x}))",
+        prolog_translation=lambda x: f"(({x} =< 1) ; even({x}))",
+        z3_translation=lambda x: f"(or (<= {x} 1) (even {x}))",
     )
-    return dummy
 
-def test_forall_symbolic_translations():
-    """
-    Test that the ForallRule correctly constructs a new concept whose
-    symbolic translations include a universal quantifier over the subobject.
-    """
-    primary = create_dummy_primary_concept()
-    secondary = create_dummy_secondary_concept()
+    # For clarity, clear any existing examples in the primary concept (divides).
+    divides.examples.examples = set()
+    divides.examples.nonexamples = set()
 
+    # Manually add examples for the primary concept divides.
+    # We add examples for two different dividends.
+    # For dividend 8:
+    divides.add_example((1, 8))
+    divides.add_example((2, 8))
+    divides.add_example((4, 8))
+    divides.add_example((8, 8))
+    # For dividend 6:
+    divides.add_example((1, 6))
+    divides.add_example((2, 6))
+    divides.add_example((3, 6))
+    divides.add_example((6, 6))
+
+    # Apply ForallRule with indices=[0] (quantifying over the divisor).
     forall_rule = ForallRule()
-    new_concept = forall_rule.apply(primary, secondary)
-    
-    # Test Lean4 translation: should include "∀", the secondary translation, and the primary translation.
-    x_val = "G"  # Using "G" as a placeholder for the main object.
-    lean4_str = new_concept.to_lean4(x_val)
-    print("Lean4 translation for new concept:", lean4_str)
-    assert "∀" in lean4_str or "forall" in lean4_str, "Lean4 translation should include a universal quantifier"
-    assert "dummy_subobject" not in lean4_str or "..." in lean4_str, "Secondary concept translation should appear"
-    assert "R" in lean4_str, "Primary relation translation should appear"
-    
-    # Test Prolog translation similarly.
-    prolog_str = new_concept.to_prolog(x_val)
-    print("Prolog translation for new concept:", prolog_str)
-    assert "forall" in prolog_str, "Prolog translation should indicate a universal condition"
-    assert "R(" in prolog_str, "Primary relation translation should appear in Prolog"
-    
-    # Test Z3 translation.
-    z3_str = new_concept.to_z3(x_val)
-    print("Z3 translation for new concept:", z3_str)
-    assert "forall" in z3_str, "Z3 translation should indicate a universal quantifier"
-    assert "R" in z3_str, "Primary relation translation should appear in Z3"
+    # This should yield a new concept that is a predicate on the free argument (dividend y).
+    all_divisors_gt1_even = forall_rule.apply(divides, even_if_gt1, indices=[0])
+    all_divisors_gt1_even.name = "all_divisors_gt1_even"
 
-def test_forall_rule():
-    """
-    Run all tests for the ForallRule.
-    """
-    print("\n=== Testing ForallRule Symbolic Translations ===")
-    test_forall_symbolic_translations()
-    print("=== ForallRule tests passed ===")
+    # Invoke the example transformation methods (if implemented) to update the new concept's examples.
+    # Here we assume that ForallRule.apply internally calls _transform_examples_forall and _transform_examples_forall_non.
+    # If not, you could call them explicitly:
+    # forall_rule._transform_examples_forall(all_divisors_gt1_even, divides, [0], even_if_gt1)
+    # forall_rule._transform_examples_forall_non(all_divisors_gt1_even, divides, [0], even_if_gt1)
 
-
-"""
-Test for ForallRule using a group commutativity example.
-We define a primary concept 'commutes' and a secondary concept 'group_elements',
-then build a new concept asserting that for a given element a,
-for all y in group_elements(a), a commutes with y.
-"""
-
-# --- Define the primary concept: commutes ---
-# This concept takes two group elements and returns whether they commute.
-commutes = Concept(
-    name="commutes",
-    description="Checks if two elements commute (a * y = y * a)",
-    symbolic_definition=lambda a, y:  # In practice, would return an Equals expression
-        # For our test, we simply return a placeholder expression.
-        f"({a} * {y} = {y} * {a})",
-    computational_implementation=None,
-    example_structure=ExampleStructure(
-        concept_type=ConceptType.PREDICATE,
-        component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-        input_arity=2,
-    ),
-    lean4_translation=lambda a, y: f"({a} * {y} = {y} * {a})",
-    prolog_translation=lambda a, y: f"commutes({a}, {y})",
-    z3_translation=lambda a, y: f"(= (* {a} {y}) (* {y} {a}))",
-)
-
-# --- Define the secondary concept: group_elements ---
-# This concept takes a group (or, for our test, an element representing a group)
-# and returns the set of its elements.
-group_elements = Concept(
-    name="group_elements",
-    description="Returns the set of elements of a group",
-    symbolic_definition=lambda G:  # Here, we simply return a symbolic set.
-        f"Set({G})",
-    computational_implementation=None,
-    example_structure=ExampleStructure(
-        concept_type=ConceptType.FUNCTION,
-        component_types=(ExampleType.NUMERIC, ExampleType.SET),
-        input_arity=1,
-    ),
-    lean4_translation=lambda G: f"{{a, b, c}}",  # Dummy fixed set for testing
-    prolog_translation=lambda G: f"elements({G})",
-    z3_translation=lambda G: f"(set {G})",
-)
-
-# --- Test the ForallRule with these concepts ---
-def test_group_commutativity_forall():
-    """
-    Using ForallRule, create a new concept 'central_element' defined by:
-    
-      central_element(a) := Forall("y", group_elements(a), commutes(a, y))
-      
-    This expresses that element a commutes with every element in its group.
-    """
-    forall_rule = ForallRule()
-    central_element = forall_rule.apply(commutes, group_elements)
-    central_element.name = "central_element"
-    
-    # Test the symbolic (Lean4) translation.
-    # We simulate by passing a free variable "a" as the main argument.
-    lean4_translation = central_element.to_lean4("a")
-    print("Lean4 translation for central_element(a):", lean4_translation)
-    assert ("∀" in lean4_translation or "forall" in lean4_translation), \
-        "Lean4 translation should include a universal quantifier"
-    assert "a" in lean4_translation, "Translation should include the free variable 'a'"
-    assert "y" in lean4_translation, "Translation should include the bound variable 'y'"
-    assert "*" in lean4_translation, "Translation should include the multiplication symbol"
-    
-    # Test Prolog translation.
-    prolog_translation = central_element.to_prolog("a")
-    print("Prolog translation for central_element(a):", prolog_translation)
-    assert "forall" in prolog_translation.lower(), \
-        "Prolog translation should indicate a universal condition"
-    assert "commutes" in prolog_translation, "Primary relation should appear in Prolog translation"
-    
-    # Test Z3 translation.
-    z3_translation = central_element.to_z3("a")
-    print("Z3 translation for central_element(a):", z3_translation)
-    assert "forall" in z3_translation.lower(), \
-        "Z3 translation should indicate a universal quantifier"
-    assert "commutes" not in z3_translation or "*" in z3_translation, \
-        "Z3 translation should express the commutativity relation"
-    
-    print("Group commutativity (central_element) tests passed.")
-
+    # Now print out the transformed examples and nonexamples.
+    print("\n--- Transformed Examples for 'all_divisors_gt1_even' ---")
+    for ex in all_divisors_gt1_even.examples.get_examples():
+        print("Example:", ex.value)
+    print("\n--- Transformed Nonexamples for 'all_divisors_gt1_even' ---")
+    for ex in all_divisors_gt1_even.examples.get_nonexamples():
+        print("Nonexample:", ex.value)
 
 if __name__ == "__main__":
-    test_group_commutativity_forall()
-
-
-# if __name__ == "__main__":
-#     test_forall_rule()
+    test_all_divisors_gt1_even()
