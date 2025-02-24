@@ -12,6 +12,8 @@ from frame.knowledge_base.entities import (
     ExampleStructure,
     ConceptType,
     Lambda,
+    Context,
+    Implies
 )
 
 # Import default domains for each type of concept.
@@ -30,8 +32,9 @@ class ForallRule(ProductionRule):
     It accepts as inputs
         - a predicate  P(x₁, …, xₙ)  of arity n ≥ 2, and indices i₁, …, iₘ and respective domains D₁, …, Dₘ,
         - a predicate Q(y₁, …, yₘ) of arity m,
-    then it returns a new predicate R(x₁, …, xₙ) defined as:
-        R(x₁, …, xₙ) = P(x₁, …, xₙ) ∧ ∀ xᵢ₁ ∈ D₁, …, xᵢₘ ∈ Dₘ, Q(xᵢ₁, …, xᵢₘ)
+    let the remaining indices be j₁, …, jₖ where k = n - m.
+    then it returns a predicate R(xⱼ₁, …, xⱼₖ) given by
+        R(xⱼ₁, …, xⱼₖ) :=  ∀ xᵢ₁ ∈ D₁, …, xᵢₘ ∈ Dₘ, P(x₁, …, xₙ) => Q(xᵢ₁, …, xᵢₘ)
     If no domain is specified then a default domain is inferred:
         - ExampleType.NUMERIC -> NatDomain()
         - ExampleType.GROUPELEMENT -> GroupElementDomain()
@@ -100,233 +103,309 @@ class ForallRule(ProductionRule):
         indices: List[int],
         domains: Optional[List[Entity]] = None,
     ) -> Entity:
+        """
+        Apply the forall rule to create a new concept.
+        
+        For predicates P(x₁,...,xₙ) and Q(y₁,...,yₘ), creates a new predicate
+        R(xⱼ₁,...,xⱼₖ) = ∀ xᵢ₁ ∈ D₁, ..., ∀ xᵢₘ ∈ Dₘ, P(x₁,...,xₙ) ⇒ Q(xᵢ₁,...,xᵢₘ)
+        where j₁,...,jₖ are the indices not in i₁,...,iₘ (the quantified indices).
+        """
         if not self.can_apply(*inputs, indices=indices, domains=domains):
-            raise ValueError("Cannot apply ForallRule to these inputs.")
+            raise ValueError("Cannot apply ForallRule to these inputs")
+        
         primary, secondary = inputs
-        n = primary.examples.example_structure.input_arity
-        m = secondary.examples.example_structure.input_arity
-
-        # If no domains are provided, infer them based on the type of x_i in primary.
+        primary_arity = primary.examples.example_structure.input_arity
+        
+        # Determine which indices to keep (not quantified)
+        kept_indices = [i for i in range(primary_arity) if i not in indices]
+        
+        # Infer domains if not provided
         if domains is None:
-            inferred = []
-            for idx in indices:
-                t = primary.examples.example_structure.component_types[idx]
-                if t == ExampleType.NUMERIC:
-                    inferred.append(NatDomain())
-                elif t == ExampleType.GROUPELEMENT:
-                    inferred.append(GroupElementDomain())
-                elif t == ExampleType.GROUP:
-                    inferred.append(GroupDomain())
-                elif t == ExampleType.SET:
-                    inferred.append(SetDomain())
-                else:
-                    inferred.append(NatDomain())
-            domains = inferred
-
-        # Create bound variable names for the m quantified positions.
-        bound_vars = [f"y{i}" for i in range(m)]
-        # Build the universal condition: Q(x_i1, ..., x_im) is constructed by applying the secondary predicate to the bound variables.
-        Q_expr = ConceptApplication(secondary, *bound_vars)
-        # Wrap Q_expr with nested universal quantifiers.
-        for i in reversed(range(m)):
-            Q_expr = Forall(bound_vars[i], domains[i], Q_expr)
-
-        # The new concept's symbolic definition: for x₁,…,xₙ, return P(x₁,…,xₙ) ∧ Q_expr.
-        def symbolic_definition(*args):
-            P_expr = ConceptApplication(primary, *args)
-            # Here we simply combine the Lean4 translations.
-            return f"({primary.to_lean4(*args)} ∧ {Q_expr.to_lean4()})"
-
-        # New example structure retains the same free inputs as primary.
-        new_ex_struct = ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=primary.examples.example_structure.component_types,
-            input_arity=n,
-        )
+            domains = self._infer_domains(primary, indices)
+        
+        # Create a new concept with reduced arity
+        primary_types = primary.examples.example_structure.component_types
+        new_types = tuple(primary_types[i] for i in kept_indices)
+        
         new_concept = Concept(
-            name=f"forall_{primary.name}_over_{secondary.name}",
-            description=(
-                f"Defined as {primary.name}(x₁,…,xₙ) ∧ ∀({', '.join(bound_vars)} ∈ "
-                f"{', '.join([d.to_lean4() for d in domains])}), {secondary.name}({', '.join(bound_vars)})"
+            name=f"forall_{primary.name}_{secondary.name}",
+            description=f"Universal quantification over {primary.name} implying {secondary.name}",
+            symbolic_definition=lambda *args: self._build_forall_expr(
+                primary, secondary, args, indices, kept_indices, domains
             ),
-            symbolic_definition=symbolic_definition,
-            computational_implementation=None,
-            example_structure=new_ex_struct,
-            lean4_translation=lambda *args: (
-                f"({primary.to_lean4(*args)} ∧ (∀ {', '.join(f'{bound_vars[i]} : {domains[i].to_lean4()}' for i in range(m))}, "
-                f"{secondary.to_lean4(*bound_vars)}))"
+            computational_implementation=lambda *args: self._compute_forall(
+                primary, secondary, args, indices, kept_indices
             ),
-            prolog_translation=lambda *args: (
-                f"({primary.to_prolog(*args)}, forall([{', '.join(bound_vars)}], {secondary.to_prolog(*bound_vars)}))"
-            ),
-            z3_translation=lambda *args: (
-                f"(and {primary.to_z3(*args)} (forall ("
-                f"{' '.join(f'({bound_vars[i]} {domains[i].to_z3()})' for i in range(m))}) {secondary.to_z3(*bound_vars)}))"
+            example_structure=ExampleStructure(
+                concept_type=ConceptType.PREDICATE,
+                component_types=new_types,
+                input_arity=len(kept_indices),
             ),
         )
+        
+        # Store metadata for use in transform_examples
+        new_concept._indices = indices
+        new_concept._kept_indices = kept_indices
+        
+        # Transform examples
+        self._transform_examples(new_concept, primary, secondary)
+        
         return new_concept
-    
-    # --- Example Transformation Methods ---
-    def _transform_examples_forall(self, new_concept: Entity, primary: Entity, indices: List[int], secondary: Entity):
+
+    def _infer_domains(self, concept: Concept, indices: List[int]) -> List[Entity]:
+        """Infer domains for the given indices based on the concept's types."""
+        component_types = concept.examples.example_structure.component_types
+        
+        domains = []
+        for idx in indices:
+            example_type = component_types[idx]
+            if example_type == ExampleType.NUMERIC:
+                domains.append(NatDomain())
+            elif example_type == ExampleType.GROUPELEMENT:
+                domains.append(GroupElementDomain())
+            elif example_type == ExampleType.GROUP:
+                domains.append(GroupDomain())
+            elif example_type == ExampleType.SET:
+                domains.append(SetDomain())
+            else:
+                # Default to NatDomain if type is unknown
+                domains.append(NatDomain())
+        
+        return domains
+
+    def _build_forall_expr(
+        self,
+        primary: Concept,
+        secondary: Concept,
+        args: Tuple[Any, ...],
+        indices: List[int],
+        kept_indices: List[int],
+        domains: List[Entity],
+    ) -> Expression:
+        """Build symbolic expression with universal quantifiers and implication."""
+        # Map the unquantified (kept) arguments to their positions
+        arg_map = {}
+        for i, kept_idx in enumerate(kept_indices):
+            arg_map[kept_idx] = args[i]
+        
+        # Build the primary predicate arguments
+        primary_args = []
+        for i in range(primary.examples.example_structure.input_arity):
+            if i in indices:
+                # Use PropVar for quantified indices
+                primary_args.append(PropVar(f"x{i}"))
+            else:
+                # Use the actual argument for unquantified indices
+                primary_args.append(arg_map[i])
+        
+        # Build the secondary predicate arguments (all quantified)
+        secondary_args = [PropVar(f"x{idx}") for idx in indices]
+        
+        # Create the implication: P(...) ⇒ Q(...)
+        antecedent = ConceptApplication(primary, *primary_args)
+        consequent = ConceptApplication(secondary, *secondary_args)
+        implication = Implies(antecedent, consequent)
+        
+        # Wrap with universal quantifiers (starting from the innermost)
+        expr = implication
+        for i, idx in enumerate(reversed(indices)):
+            domain_idx = len(indices) - i - 1  # Adjust for reversed order
+            expr = Forall(f"x{idx}", domains[domain_idx], expr)
+        
+        return expr
+
+    def _compute_forall(
+        self,
+        primary: Concept,
+        secondary: Concept,
+        args: Tuple[Any, ...],
+        indices: List[int],
+        kept_indices: List[int],
+    ) -> bool:
         """
-        Transform examples from the primary concept for the new universally quantified concept.
-        The new concept is defined on the free arguments (i.e. those not quantified).
+        Compute the result of the forall predicate.
+        This is a simplified implementation that checks a reasonable number of values.
         
-        For each example (a tuple of length n) from the primary concept, we extract:
-            - free: values at positions not in indices,
-            - quant: values at positions in indices.
-        
-        We group examples by their free part. For each free assignment, we check whether
-        for every distinct quantified assignment (observed in the primary examples) the secondary
-        predicate Q holds (using its computational implementation).
-        
-        If yes, we add the free assignment as a positive example; otherwise, as a nonexample.
+        In practice, a more sophisticated approach would be needed for infinite domains.
         """
-        # Determine free indices (those not quantified)
-        total = primary.examples.example_structure.input_arity
-        free_indices = [i for i in range(total) if i not in indices]
-        groups = {}
+        # Map args to their positions in the primary concept
+        primary_args = [None] * primary.examples.example_structure.input_arity
+        for i, kept_idx in enumerate(kept_indices):
+            primary_args[kept_idx] = args[i]
+        
+        # For simplicity, check values in a reasonable range
+        # In practice, this would need to be more sophisticated
+        return self._check_forall_in_range(primary, secondary, primary_args, indices)
+
+    def _check_forall_in_range(
+        self,
+        primary: Concept,
+        secondary: Concept,
+        primary_args: List[Any],
+        indices: List[int],
+        max_range: int = 100,
+    ) -> bool:
+        """
+        Check the forall condition for values in a reasonable range.
+        This is a simplified approach for demonstration purposes.
+        """
+        # For simplicity, check values 0 to max_range for each quantified variable
+        # This is not a complete check for infinite domains but serves as an approximation
+        
+        # Generate combinations of values for quantified variables
+        def check_values(idx_pos=0, current_args=None):
+            if current_args is None:
+                current_args = primary_args.copy()
+            
+            if idx_pos >= len(indices):
+                # All indices have values, check the implication
+                if primary.compute(*current_args):
+                    # Primary is true, check if secondary is also true
+                    secondary_args = [current_args[idx] for idx in indices]
+                    return secondary.compute(*secondary_args)
+                return True  # Primary is false, so implication is vacuously true
+            
+            # Try values for the current index
+            current_idx = indices[idx_pos]
+            for val in range(max_range):
+                current_args[current_idx] = val
+                if not check_values(idx_pos + 1, current_args):
+                    return False  # Found a counterexample
+            
+            return True  # No counterexample found in the range
+        
+        return check_values()
+
+    def _transform_examples(
+        self, new_concept: Entity, primary: Entity, secondary: Entity
+    ):
+        """
+        Transform examples from the primary concept into examples for the forall concept.
+        For predicates P(x₁,...,xₙ), examples become tuples of unquantified inputs.
+        
+        Note: Converting examples for forall is complex because we need to verify the
+        universal quantification. This is a simplified implementation.
+        """
+        indices = new_concept._indices
+        kept_indices = new_concept._kept_indices
+        
         for ex in primary.examples.get_examples():
             if not isinstance(ex.value, tuple):
                 continue
-            free = tuple(ex.value[i] for i in free_indices)
-            quant = tuple(ex.value[i] for i in indices)
-            groups.setdefault(free, set()).add(quant)
-        for free, quant_set in groups.items():
-            universal_holds = True
-            for quant in quant_set:
-                # If the secondary concept has no computational implementation,
-                # we cannot decide—so we skip transformation for that group.
-                if secondary.computational_implementation is None:
-                    universal_holds = None
-                    break
-                try:
-                    if not secondary.compute(*quant):
-                        universal_holds = False
-                        break
-                except Exception:
-                    universal_holds = False
-                    break
-            if universal_holds is True:
-                try:
-                    new_concept.add_example(free)
-                except Exception:
-                    pass
-            else:
-                try:
-                    new_concept.add_nonexample(free)
-                except Exception:
-                    pass
-
-    def _transform_examples_forall_non(self, new_concept: Entity, primary: Entity, indices: List[int], secondary: Entity):
-        """
-        Similarly, transform nonexamples from the primary concept.
-        For each free assignment observed among the nonexamples, if the universal condition
-        fails (i.e. there is at least one quantified assignment for which Q does not hold),
-        add that free assignment as a nonexample of the new concept.
-        """
-        total = primary.examples.example_structure.input_arity
-        free_indices = [i for i in range(total) if i not in indices]
-        groups_non = {}
-        for ex in primary.examples.get_nonexamples():
-            if not isinstance(ex.value, tuple):
-                continue
-            free = tuple(ex.value[i] for i in free_indices)
-            quant = tuple(ex.value[i] for i in indices)
-            groups_non.setdefault(free, set()).add(quant)
-        for free, quant_set in groups_non.items():
-            universal_holds = True
-            for quant in quant_set:
-                if secondary.computational_implementation is None:
-                    universal_holds = None
-                    break
-                try:
-                    if not secondary.compute(*quant):
-                        universal_holds = False
-                        break
-                except Exception:
-                    universal_holds = False
-                    break
-            if universal_holds is False:
-                try:
-                    new_concept.add_nonexample(free)
-                except Exception:
-                    pass
+            
+            # Keep only unquantified indices
+            new_value = tuple(
+                ex.value[i] for i in kept_indices
+            )
+            
+            try:
+                # Compute whether the forall condition holds
+                if new_concept.compute(*new_value):
+                    new_concept.add_example(new_value)
+                else:
+                    new_concept.add_nonexample(new_value)
+            except Exception as e:
+                print(f"Failed to transform example: {str(e)}")
 
 
-
-
-def test_all_divisors_gt1_even():
-    """
-    Test the concept "All divisors bigger than 1 are even."
+def test_forall_rule():
+    """Test the ForallRule with a number theory example."""
+    print("\n=== Testing ForallRule ===")
     
-    We assume the primary concept 'divides' is defined (a predicate with arity 2).
-    We define a secondary predicate 'even_if_gt1' of arity 1 as:
-         even_if_gt1(x) = (x <= 1) or (x % 2 == 0)
-    We then apply ForallRule with indices=[0] to obtain a new concept that,
-    for each dividend y, asserts that for every divisor x (with x > 1) of y,
-    x is even.
+    # Import the concepts we need from the demonstrations module
+    from frame.knowledge_base.demonstrations import divides, is_even, greater_than, Nat
+    from frame.knowledge_base.entities import And, ConceptApplication
     
-    For example:
-      - For y = 8, divisors are 1, 2, 4, 8 → all satisfy (1 passes, 2,4,8 are even) → positive example.
-      - For y = 6, divisors are 1, 2, 3, 6 → 3 is odd → nonexample.
-    """
-    # Import the necessary objects. Adjust the paths if necessary.
-    from frame.knowledge_base.demonstrations import divides  # primary concept, arity 2
-    from frame.knowledge_base.entities import Concept, ExampleStructure, ExampleType, ConceptType
-
-    # Define the secondary concept even_if_gt1.
-    even_if_gt1 = Concept(
-        name="even_if_gt1",
-        description="Predicate that returns True if x<=1 or if x is even.",
-        symbolic_definition=lambda x: f"(({x} <= 1) ∨ (even({x})))",
-        computational_implementation=lambda x: (x <= 1) or (x % 2 == 0),
+    # 1. Create the is_proper_divisor concept
+    print("\n--- Creating is_proper_divisor concept ---")
+    is_proper_divisor = Concept(
+        name="is_proper_divisor",
+        description="Tests if d is a proper divisor of n (d divides n and d > 1)",
+        symbolic_definition=lambda n, d: And(
+            ConceptApplication(divides, d, n), 
+            ConceptApplication(greater_than, d, Nat(1))
+        ),
+        computational_implementation=lambda n, d: d > 1 and n % d == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC,),
-            input_arity=1,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=2,
         ),
-        lean4_translation=lambda x: f"(({x} ≤ 1) ∨ (even {x}))",
-        prolog_translation=lambda x: f"(({x} =< 1) ; even({x}))",
-        z3_translation=lambda x: f"(or (<= {x} 1) (even {x}))",
     )
-
-    # For clarity, clear any existing examples in the primary concept (divides).
-    divides.examples.examples = set()
-    divides.examples.nonexamples = set()
-
-    # Manually add examples for the primary concept divides.
-    # We add examples for two different dividends.
-    # For dividend 8:
-    divides.add_example((1, 8))
-    divides.add_example((2, 8))
-    divides.add_example((4, 8))
-    divides.add_example((8, 8))
-    # For dividend 6:
-    divides.add_example((1, 6))
-    divides.add_example((2, 6))
-    divides.add_example((3, 6))
-    divides.add_example((6, 6))
-
-    # Apply ForallRule with indices=[0] (quantifying over the divisor).
+    
+    # Add examples for is_proper_divisor
+    is_proper_divisor.add_example((6, 2))  # 2 divides 6 and is > 1 -> True
+    is_proper_divisor.add_example((6, 3))  # 3 divides 6 and is > 1 -> True
+    is_proper_divisor.add_example((8, 2))  # 2 divides 8 and is > 1 -> True
+    is_proper_divisor.add_example((8, 4))  # 4 divides 8 and is > 1 -> True
+    
+    # Add nonexamples for is_proper_divisor
+    is_proper_divisor.add_nonexample((6, 1))  # 1 divides 6 but is not > 1 -> False
+    is_proper_divisor.add_nonexample((6, 4))  # 4 doesn't divide 6 -> False
+    is_proper_divisor.add_nonexample((7, 2))  # 2 doesn't divide 7 -> False
+    is_proper_divisor.add_nonexample((8, 3))  # 3 doesn't divide 8 -> False
+    
+    # Create a ForallRule instance
     forall_rule = ForallRule()
-    # This should yield a new concept that is a predicate on the free argument (dividend y).
-    all_divisors_gt1_even = forall_rule.apply(divides, even_if_gt1, indices=[0])
-    all_divisors_gt1_even.name = "all_divisors_gt1_even"
-
-    # Invoke the example transformation methods (if implemented) to update the new concept's examples.
-    # Here we assume that ForallRule.apply internally calls _transform_examples_forall and _transform_examples_forall_non.
-    # If not, you could call them explicitly:
-    # forall_rule._transform_examples_forall(all_divisors_gt1_even, divides, [0], even_if_gt1)
-    # forall_rule._transform_examples_forall_non(all_divisors_gt1_even, divides, [0], even_if_gt1)
-
-    # Now print out the transformed examples and nonexamples.
-    print("\n--- Transformed Examples for 'all_divisors_gt1_even' ---")
-    for ex in all_divisors_gt1_even.examples.get_examples():
-        print("Example:", ex.value)
-    print("\n--- Transformed Nonexamples for 'all_divisors_gt1_even' ---")
-    for ex in all_divisors_gt1_even.examples.get_nonexamples():
-        print("Nonexample:", ex.value)
+    
+    # Check if the rule can be applied
+    print("\n--- Checking if ForallRule can be applied ---")
+    can_apply = forall_rule.can_apply(
+        is_proper_divisor, is_even, 
+        indices=[1],  # The second argument (d) is the one being quantified over
+    )
+    print(f"Can apply ForallRule: {can_apply}")
+    
+    if can_apply:
+        # Apply the ForallRule to create forall_even_is_proper_divisor
+        print("\n--- Applying ForallRule to create forall_even_is_proper_divisor ---")
+        forall_even_is_proper_divisor = forall_rule.apply(
+            is_proper_divisor, is_even, 
+            indices=[1],  # The second argument (d) is the one being quantified over
+        )
+        forall_even_is_proper_divisor.name = "forall_even_is_proper_divisor"
+        
+        # Test various numbers
+        test_cases = [1, 2, 3, 4, 6, 8, 10, 12, 15, 16, 24, 32]
+        print("\n--- Testing forall_even_is_proper_divisor ---")
+        
+        for n in test_cases:
+            result = forall_even_is_proper_divisor.compute(n)
+            proper_divisors = [d for d in range(2, n) if n % d == 0]
+            even_divisors = [d for d in proper_divisors if d % 2 == 0]
+            odd_divisors = [d for d in proper_divisors if d % 2 != 0]
+            
+            print(f"forall_even_is_proper_divisor({n}) = {result}")
+            print(f"  Proper divisors of {n}: {proper_divisors}")
+            if odd_divisors:
+                print(f"  Odd divisors: {odd_divisors}")
+            print(f"  All proper divisors are even: {len(odd_divisors) == 0}")
+            
+            # Add as example/nonexample
+            if result:
+                forall_even_is_proper_divisor.add_example((n,))
+            else:
+                forall_even_is_proper_divisor.add_nonexample((n,))
+        
+        # Summary of results
+        print("\nExamples (all proper divisors are even):")
+        for ex in forall_even_is_proper_divisor.examples.get_examples():
+            print(f"  {ex.value}")
+            
+        print("\nNonexamples (some proper divisors are odd):")
+        for nonex in forall_even_is_proper_divisor.examples.get_nonexamples():
+            print(f"  {nonex.value}")
+        
+        # Verify the symbolic definition
+        print("\n--- Symbolic Definition ---")
+        ctx = Context()
+        symbolic = forall_even_is_proper_divisor.to_lean4(Nat(6), optimize=True, ctx=ctx)
+        print(f"Lean4 translation: {symbolic}")
+        
+        return forall_even_is_proper_divisor
+    else:
+        print("Cannot apply ForallRule!")
+        return None
 
 if __name__ == "__main__":
-    test_all_divisors_gt1_even()
+    test_forall_rule()
