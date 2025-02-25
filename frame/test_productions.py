@@ -16,9 +16,11 @@ from frame.productions.concepts.exists import test_exists
 from frame.productions.concepts.match import test_match
 from frame.productions.concepts.specialize import test_specialize
 from frame.productions.concepts.size import test_size
+from frame.productions.concepts.forall import test_forall
 from frame.productions.conjectures.equivalence import test_equivalence
 from frame.productions.conjectures.implication import test_implication
 from frame.productions.conjectures.nonexistence import test_nonexistence
+
 
 
 def main():
@@ -65,8 +67,11 @@ def main():
     print("\nRunning Nonexistence tests...")
     test_nonexistence()
 
-    print("\nRunning Nonexistence tests...")
+    print("\nRunning Size tests...")
     test_size()
+
+    print("\nRunning Forall tests...")
+    test_forall()
     
     print("\n=== All Tests Complete ===")
 

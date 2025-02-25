@@ -961,6 +961,8 @@ class ExampleStructure:
             return hasattr(value, "carrier")
         elif example_type == ExampleType.FUNCTION:
             return callable(value)
+        elif example_type == ExampleType.GROUPELEMENT:
+            return True
         return False
 
     def __str__(self) -> str:
