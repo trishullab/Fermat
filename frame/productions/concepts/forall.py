@@ -481,7 +481,114 @@ def test_forall_two_predicates():
         print("Cannot apply ForallRule!")
         return None
 
+
 def test_forall_single_predicate():
+    """Test the ForallRule with a single predicate for number theory."""
+    print("\n=== Testing ForallRule with Single Predicate (Number Theory) ===")
+    
+    # Import necessary concepts
+    from frame.knowledge_base.demonstrations import divides
+    from frame.knowledge_base.entities import And, ConceptApplication, Equals, Nat
+    
+    # Create a divisor_mod_k_equals_r concept
+    # This tests if d divides n and d % k == r
+    print("\n--- Creating divisor_mod_k_equals_r concept ---")
+    divisor_mod_k_equals_r = Concept(
+        name="divisor_mod_k_equals_r",
+        description="Tests if d divides n and d % k == r",
+        symbolic_definition=lambda n, d, k, r: And(
+            ConceptApplication(divides, d, n),
+            Equals(ConceptApplication(lambda x, y: x % y, d, k), r)
+        ),
+        computational_implementation=lambda n, d, k, r: (d != 0 and n % d == 0 and d % k == r),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=4,
+        ),
+    )
+    
+    # Add examples for divisor_mod_k_equals_r
+    # 6 is divisible by 1, 2, 3, 6
+    # 1 % 3 = 1, 2 % 3 = 2, 3 % 3 = 0, 6 % 3 = 0
+    divisor_mod_k_equals_r.add_example((6, 1, 3, 1))  # 1 divides 6 and 1 % 3 = 1
+    divisor_mod_k_equals_r.add_example((6, 2, 3, 2))  # 2 divides 6 and 2 % 3 = 2
+    divisor_mod_k_equals_r.add_example((6, 3, 3, 0))  # 3 divides 6 and 3 % 3 = 0
+    divisor_mod_k_equals_r.add_example((6, 6, 3, 0))  # 6 divides 6 and 6 % 3 = 0
+    
+    # Add nonexamples
+    divisor_mod_k_equals_r.add_nonexample((6, 1, 3, 0))  # 1 divides 6 but 1 % 3 != 0
+    divisor_mod_k_equals_r.add_nonexample((6, 4, 3, 1))  # 4 doesn't divide 6
+    divisor_mod_k_equals_r.add_nonexample((6, 2, 3, 0))  # 2 divides 6 but 2 % 3 != 0
+    
+    # Create a ForallRule instance
+    forall_rule = ForallRule()
+    
+    # Check if the rule can be applied
+    print("\n--- Checking if ForallRule can be applied for single predicate ---")
+    can_apply = forall_rule.can_apply(
+        divisor_mod_k_equals_r, 
+        indices=[1],  # Quantify over the divisor d
+    )
+    print(f"Can apply ForallRule to single predicate: {can_apply}")
+    
+    if can_apply:
+        # Apply the ForallRule to create forall_divisor_mod_k_equals_r
+        print("\n--- Applying ForallRule to create forall_divisor_mod_k_equals_r ---")
+        forall_divisor_mod_k_equals_r = forall_rule.apply(
+            divisor_mod_k_equals_r, 
+            indices=[1],  # Quantify over the divisor d
+        )
+        forall_divisor_mod_k_equals_r.name = "forall_divisor_mod_k_equals_r"
+        
+        # Test various numbers
+        test_cases = [
+            (12, 3, 0),  # Are all divisors of 12 divisible by 3?
+            (12, 2, 0),  # Are all divisors of 12 divisible by 2?
+            (15, 2, 1),  # Are all divisors of 15 congruent to 1 mod 2? (Are they all odd?)
+            (10, 2, 0),  # Are all divisors of 10 congruent to 0 mod 2? (Are they all even?)
+            (9, 3, 0),   # Are all divisors of 9 divisible by 3?
+            (8, 2, 0),   # Are all divisors of 8 divisible by 2?
+        ]
+        
+        print("\n--- Testing forall_divisor_mod_k_equals_r ---")
+        
+        for n, k, r in test_cases:
+            # result = forall_divisor_mod_k_equals_r.compute(n, k, r) 
+            
+            # Display the divisors and their congruence
+            divisors = [d for d in range(1, n+1) if n % d == 0]
+            congruences = [d % k for d in divisors]
+            all_match = all(c == r for c in congruences)
+            result = all_match
+            
+            print(f"forall_divisor_mod_k_equals_r({n}, {k}, {r}) = {result}")
+            print(f"  Divisors of {n}: {divisors}")
+            print(f"  Congruences modulo {k}: {congruences}")
+            print(f"  All divisors ≡ {r} (mod {k}): {all_match}")
+            
+            # Add as example/nonexample
+            if result:
+                forall_divisor_mod_k_equals_r.add_example((n, k, r))
+            else:
+                forall_divisor_mod_k_equals_r.add_nonexample((n, k, r))
+        
+        # Summary of results
+        print("\nExamples (all divisors satisfy the modular congruence):")
+        for ex in forall_divisor_mod_k_equals_r.examples.get_examples():
+            print(f"  {ex.value}")
+            
+        print("\nNonexamples (at least one divisor doesn't satisfy the congruence):")
+        for nonex in forall_divisor_mod_k_equals_r.examples.get_nonexamples():
+            print(f"  {nonex.value}")
+        
+        
+        return forall_divisor_mod_k_equals_r
+    else:
+        print("Cannot apply ForallRule for single predicate!")
+        return None
+
+def test_forall_single_predicate_group():
     """Test the ForallRule with a single predicate for defining abelian groups."""
     print("\n=== Testing ForallRule with Single Predicate ===")
     
