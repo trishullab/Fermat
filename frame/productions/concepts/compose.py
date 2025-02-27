@@ -31,7 +31,7 @@ from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
     Lambda,
-    PropVar,
+    Var,
     ConceptApplication,
     Nat,
     Entity,
@@ -836,7 +836,7 @@ def test_predicate_composition():
         description="Tests if a number is a perfect square",
         symbolic_definition=lambda n: 
             Exists("k", NatDomain(),
-                Equals(n, ConceptApplication(multiplication, PropVar("k"), PropVar("k")))
+                Equals(n, ConceptApplication(multiplication, Var("k"), Var("k")))
             ),
         computational_implementation=lambda n: int(n ** 0.5) ** 2 == n,
         example_structure=ExampleStructure(

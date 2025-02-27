@@ -20,7 +20,7 @@ The module also includes comprehensive tests and demonstrations that can be run 
 
 from typing import List, Union, Optional, Any, Tuple, Set
 from frame.knowledge_base.entities import (
-    Expression, PropVar, Not, And, Or, Implies,
+    Expression, Var, PropVar, Not, And, Or, Implies,
     Forall, Exists, Set, SetDomain, In,
     Zero, Succ, Nat, NatDomain, Lambda, Apply, Equals,
     SetCardinality, SetSum, Fold,
@@ -36,7 +36,7 @@ addition = Concept(
     name="addition",
     description="Addition of natural numbers defined by repeated succession",
     symbolic_definition=lambda a, b: 
-        Fold(b, a, Lambda("x", Succ(PropVar("x")))),
+        Fold(b, a, Lambda("x", Succ(Var("x")))),
     computational_implementation=lambda a, b: a + b,
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
@@ -52,7 +52,7 @@ multiplication = Concept(
     name="multiplication",
     description="Multiplication of natural numbers defined by repeated addition",
     symbolic_definition=lambda a, b:
-        Fold(b, Zero(), Lambda("x", addition(PropVar("x"), a))),
+        Fold(b, Zero(), Lambda("x", addition(Var("x"), a))),
     computational_implementation=lambda a, b: a * b,
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
@@ -70,7 +70,7 @@ divides = Concept(
     description="a divides b if there exists n such that b = a*n",
     symbolic_definition=lambda a, b: 
         Exists("n", NatDomain(), 
-            Equals(b, multiplication(a, PropVar("n")))
+            Equals(b, multiplication(a, Var("n")))
         ),
     computational_implementation=lambda a, b: 
         a == 0 and b == 0 or  # Special case: 0 divides 0
@@ -90,7 +90,7 @@ less_than = Concept(
     description="a < b if there exists m such that b = a + succ(m)",
     symbolic_definition=lambda a, b:
         Exists("m", NatDomain(),
-            Equals(b, addition(a, Succ(PropVar("m"))))
+            Equals(b, addition(a, Succ(Var("m"))))
         ),
     computational_implementation=lambda a, b: a < b,
     example_structure=ExampleStructure(
@@ -112,10 +112,10 @@ proper_divisors = Concept(
             domain=NatDomain(),
             predicate=Lambda("d", And(
                 And(
-                    ConceptApplication(divides, PropVar("d"), n),
-                    ConceptApplication(less_than, Zero(), PropVar("d"))
+                    ConceptApplication(divides, Var("d"), n),
+                    ConceptApplication(less_than, Zero(), Var("d"))
                 ),
-                ConceptApplication(less_than, PropVar("d"), n)
+                ConceptApplication(less_than, Var("d"), n)
             ))
         ),
     computational_implementation=lambda n: 
@@ -138,7 +138,7 @@ is_prime = Concept(
                 SetCardinality(
                     Set(
                         domain=NatDomain(),
-                        predicate=Lambda("k", ConceptApplication(divides, PropVar("k"), n))
+                        predicate=Lambda("k", ConceptApplication(divides, Var("k"), n))
                     )
                 ),
                 Nat(2)
@@ -200,7 +200,7 @@ leq_than = Concept(
     description="a ≤ b if there exists m such that b = a + m",
     symbolic_definition=lambda a, b:
         Exists("m", NatDomain(),
-            Equals(b, addition(a, PropVar("m")))
+            Equals(b, addition(a, Var("m")))
         ),
     computational_implementation=lambda a, b: a <= b,
     example_structure=ExampleStructure(
@@ -251,16 +251,16 @@ gcd = Concept(
     symbolic_definition=lambda a, b:
         Lambda("d", And(
             And(
-                ConceptApplication(divides, PropVar("d"), a),
-                ConceptApplication(divides, PropVar("d"), b)
+                ConceptApplication(divides, Var("d"), a),
+                ConceptApplication(divides, Var("d"), b)
             ),
             Forall("k", NatDomain(),
                 Implies(
                     And(
-                        ConceptApplication(divides, PropVar("k"), a),
-                        ConceptApplication(divides, PropVar("k"), b)
+                        ConceptApplication(divides, Var("k"), a),
+                        ConceptApplication(divides, Var("k"), b)
                     ),
-                    ConceptApplication(leq_than, PropVar("k"), PropVar("d"))
+                    ConceptApplication(leq_than, Var("k"), Var("d"))
                 )
             )
         )),
@@ -279,16 +279,16 @@ lcm = Concept(
     symbolic_definition=lambda a, b:
         Lambda("l", And(
             And(
-                ConceptApplication(divides, a, PropVar("l")),
-                ConceptApplication(divides, b, PropVar("l"))
+                ConceptApplication(divides, a, Var("l")),
+                ConceptApplication(divides, b, Var("l"))
             ),
             Forall("k", NatDomain(),
                 Implies(
                     And(
-                        ConceptApplication(divides, a, PropVar("k")),
-                        ConceptApplication(divides, b, PropVar("k"))
+                        ConceptApplication(divides, a, Var("k")),
+                        ConceptApplication(divides, b, Var("k"))
                     ),
-                    ConceptApplication(leq_than, PropVar("l"), PropVar("k"))
+                    ConceptApplication(leq_than, Var("l"), Var("k"))
                 )
             )
         )),
@@ -313,8 +313,8 @@ infinitude_of_primes = Conjecture(
         Forall("n", NatDomain(),
                Exists("p", NatDomain(),
                      And(
-                         ConceptApplication(greater_than, PropVar("p"), PropVar("n")),
-                         ConceptApplication(is_prime, PropVar("p"))
+                         ConceptApplication(greater_than, Var("p"), Var("n")),
+                         ConceptApplication(is_prime, Var("p"))
                      ))),
     computational_implementation=lambda bound=1000: 
         all(any(p > n and is_prime.compute(p) 
@@ -329,10 +329,10 @@ twin_prime_conjecture = Conjecture(
         Forall("n", NatDomain(),
                Exists("p", NatDomain(),
                      And(
-                         ConceptApplication(greater_than, PropVar("p"), PropVar("n")),
+                         ConceptApplication(greater_than, Var("p"), Var("n")),
                          And(
-                             ConceptApplication(is_prime, PropVar("p")),
-                             ConceptApplication(is_prime, addition(PropVar("p"), Nat(2)))
+                             ConceptApplication(is_prime, Var("p")),
+                             ConceptApplication(is_prime, addition(Var("p"), Nat(2)))
                          )
                      ))),
     computational_implementation=lambda bound=1000: 
@@ -348,18 +348,18 @@ goldbach_conjecture = Conjecture(
         Forall("n", NatDomain(),
                Implies(
                    And(
-                       ConceptApplication(greater_than, PropVar("n"), Nat(2)),
-                       ConceptApplication(is_even, PropVar("n"))
+                       ConceptApplication(greater_than, Var("n"), Nat(2)),
+                       ConceptApplication(is_even, Var("n"))
                    ),
                    Exists("p", NatDomain(),
                          Exists("q", NatDomain(),
                                And(
                                    And(
-                                       ConceptApplication(is_prime, PropVar("p")),
-                                       ConceptApplication(is_prime, PropVar("q"))
+                                       ConceptApplication(is_prime, Var("p")),
+                                       ConceptApplication(is_prime, Var("q"))
                                    ),
-                                   Equals(PropVar("n"), 
-                                         addition(PropVar("p"), PropVar("q")))
+                                   Equals(Var("n"), 
+                                         addition(Var("p"), Var("q")))
                                ))))),
     computational_implementation=lambda bound=1000:
         all(any(is_prime.compute(p) and is_prime.compute(n-p)
@@ -380,8 +380,8 @@ set_union = Concept(
             domain=A.domain,  # Assuming both sets have same domain
             predicate=Lambda("x", 
                 Or(
-                    In(PropVar("x"), A),
-                    In(PropVar("x"), B)
+                    In(Var("x"), A),
+                    In(Var("x"), B)
                 )
             )
         ),
@@ -405,8 +405,8 @@ set_intersection = Concept(
             domain=A.domain,  # Assuming both sets have same domain
             predicate=Lambda("x", 
                 And(
-                    In(PropVar("x"), A),
-                    In(PropVar("x"), B)
+                    In(Var("x"), A),
+                    In(Var("x"), B)
                 )
             )
         ),
@@ -430,8 +430,8 @@ set_difference = Concept(
             domain=A.domain,  # Assuming both sets have same domain
             predicate=Lambda("x", 
                 And(
-                    In(PropVar("x"), A),
-                    Not(In(PropVar("x"), B))
+                    In(Var("x"), A),
+                    Not(In(Var("x"), B))
                 )
             )
         ),
@@ -456,12 +456,12 @@ symmetric_difference = Concept(
             predicate=Lambda("x", 
                 Or(
                     And(
-                        In(PropVar("x"), A),
-                        Not(In(PropVar("x"), B))
+                        In(Var("x"), A),
+                        Not(In(Var("x"), B))
                     ),
                     And(
-                        In(PropVar("x"), B),
-                        Not(In(PropVar("x"), A))
+                        In(Var("x"), B),
+                        Not(In(Var("x"), A))
                     )
                 )
             )
@@ -484,8 +484,8 @@ subset = Concept(
     symbolic_definition=lambda A, B: 
         Forall("x", A.domain,
             Implies(
-                In(PropVar("x"), A),
-                In(PropVar("x"), B)
+                In(Var("x"), A),
+                In(Var("x"), B)
             )
         ),
     computational_implementation=lambda A, B: A.issubset(B),
@@ -507,7 +507,7 @@ power_set = Concept(
         Set(
             domain=SetDomain(),  # The domain is now a set of sets
             predicate=Lambda("B", 
-                ConceptApplication(subset, PropVar("B"), A)
+                ConceptApplication(subset, Var("B"), A)
             )
         ),
     computational_implementation=lambda A: {
@@ -529,11 +529,11 @@ distributivity_union_over_intersection = Conjecture(
                Forall("B", SetDomain(),
                       Forall("C", SetDomain(),
                              Equals(
-                                 ConceptApplication(set_union, PropVar("A"),
-                                     ConceptApplication(set_intersection, PropVar("B"), PropVar("C"))),
+                                 ConceptApplication(set_union, Var("A"),
+                                     ConceptApplication(set_intersection, Var("B"), Var("C"))),
                                  ConceptApplication(set_intersection,
-                                     ConceptApplication(set_union, PropVar("A"), PropVar("B")),
-                                     ConceptApplication(set_union, PropVar("A"), PropVar("C")))
+                                     ConceptApplication(set_union, Var("A"), Var("B")),
+                                     ConceptApplication(set_union, Var("A"), Var("C")))
                              )))),
     computational_implementation=lambda bound=10:
         all(A.union(B.intersection(C)) == 
@@ -579,8 +579,8 @@ is_abelian = Concept(
             "b",
             grp.carrier,
             Equals(
-                grp.op(PropVar("a"), PropVar("b")),
-                grp.op(PropVar("b"), PropVar("a")),
+                grp.op(Var("a"), Var("b")),
+                grp.op(Var("b"), Var("a")),
             ),
         ),
     ),
@@ -670,7 +670,7 @@ if __name__ == "__main__":
     three = Nat(3)
     four = Nat(4)
     five = Nat(5)
-    x = PropVar("x")
+    x = Var("x")
     
     # Test basic arithmetic with concrete values
     test_concept(addition, (two, three))

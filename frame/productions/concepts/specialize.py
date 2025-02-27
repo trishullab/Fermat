@@ -5,7 +5,7 @@ This module implements the Specialize production rule for specializing predicate
 from typing import List, Optional, Set, Tuple, Any
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression, PropVar, ConceptApplication,
+    Expression, Var, ConceptApplication,
     Entity, Concept, Example, ExampleType, ExampleStructure, ConceptType, Equals, SetCardinality
 )
 
@@ -242,7 +242,7 @@ def test_specialize():
             
         # Test translations
         print("\nTesting translations:")
-        n = PropVar("n")
+        n = Var("n")
         symbolic_expr = has_one_proper_divisor(n)
         
         print("\nLean4 translation:")

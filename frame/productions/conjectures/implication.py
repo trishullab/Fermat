@@ -5,7 +5,7 @@ This module implements the Implication production rule for generating conjecture
 from typing import List, Optional, Set, Tuple, Any
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression, PropVar, ConceptApplication, Forall, NatDomain,
+    Expression, Var, ConceptApplication, Forall, NatDomain,
     Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
     Equals, Implies, And, Exists, Nat, Fold, Lambda
 )
@@ -121,7 +121,7 @@ class ImplicationRule(ProductionRule):
         arity = concept1.examples.example_structure.input_arity
         
         # Create variables for quantification
-        vars = [PropVar(f"x{i}") for i in range(arity)]
+        vars = [Var(f"x{i}") for i in range(arity)]
         
         # Build the implication expression
         impl_expr = Implies(
@@ -190,7 +190,7 @@ def create_even_square_concept():
         description="Tests if a number is a perfect square",
         symbolic_definition=lambda n: 
             Exists("k", NatDomain(),
-                Equals(n, ConceptApplication(multiplication, PropVar("k"), PropVar("k")))
+                Equals(n, ConceptApplication(multiplication, Var("k"), Var("k")))
             ),
         computational_implementation=lambda n: 
             int(n ** 0.5) ** 2 == n,

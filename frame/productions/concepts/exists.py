@@ -7,7 +7,7 @@ from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
     Exists,
-    PropVar,
+    Var,
     ConceptApplication,
     Nat,
     NatDomain,
@@ -263,10 +263,10 @@ class ExistsRule(ProductionRule):
             num_inputs = concept.examples.example_structure.input_arity
             num_outputs = len(concept.examples.example_structure.component_types) - num_inputs
             
-            # Build argument list, using PropVars for quantified indices
+            # Build argument list, using Vars for quantified indices
             for i in range(num_inputs):
                 if i in indices_to_quantify:
-                    inner_args.append(PropVar(f"k{i}"))
+                    inner_args.append(Var(f"k{i}"))
                 else:
                     inner_args.append(args[arg_idx])
                     arg_idx += 1
@@ -298,7 +298,7 @@ class ExistsRule(ProductionRule):
             inner_args = []
             for i in range(concept.examples.example_structure.input_arity):
                 if i in indices_to_quantify:
-                    inner_args.append(PropVar(f"y{i}"))
+                    inner_args.append(Var(f"y{i}"))
                 else:
                     inner_args.append(arg_map[i])
             inner_expr = ConceptApplication(concept, *inner_args)

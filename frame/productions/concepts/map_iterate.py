@@ -5,7 +5,7 @@ This module implements the MapIterate production rule for iterating functions.
 from typing import List, Optional, Set, Tuple, Any, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression, Lambda, PropVar, ConceptApplication, Fold, Nat, Succ, Zero,
+    Expression, Lambda, Var, ConceptApplication, Fold, Nat, Succ, Zero,
     Entity, Concept, Example, ExampleType, ExampleStructure, ConceptType
 )
 
@@ -129,8 +129,8 @@ class MapIterateRule(ProductionRule):
                 n,  # Number of iterations
                 inputs[1].symbolic() if is_binary else a,  # Starting value
                 Lambda("x", 
-                    ConceptApplication(base_concept, a, PropVar("x")) if is_binary 
-                    else ConceptApplication(base_concept, PropVar("x")))
+                    ConceptApplication(base_concept, a, Var("x")) if is_binary 
+                    else ConceptApplication(base_concept, Var("x")))
             ),
             computational_implementation=iterate_compute,
             example_structure=ExampleStructure(
@@ -287,7 +287,7 @@ def test_map_iteration():
                 
                 # Test symbolic expressions
                 print("\nTesting symbolic expressions:")
-                a, b = PropVar("a"), PropVar("b")
+                a, b = Var("a"), Var("b")
                 print(f"Addition: {add_concept.symbolic(a, b)}")
                 print(f"Multiplication: {multiply_concept.symbolic(a, b)}")
                 print(f"Power: {power_concept.symbolic(a, b)}")

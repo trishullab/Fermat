@@ -5,7 +5,7 @@ This module implements the Negate production rule for creating logical negations
 from typing import List, Optional, Set, Tuple, Any
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression, Not, PropVar, ConceptApplication,
+    Expression, Not, Var, ConceptApplication,
     Entity, Concept, Example, ExampleType, ExampleStructure, ConceptType
 )
 
@@ -147,7 +147,7 @@ def test_negate():
             
         # Test translations
         print("\nTesting translations:")
-        n = PropVar("n")
+        n = Var("n")
         symbolic_expr = is_odd(n)
         
         print("\nLean4 translation:")
