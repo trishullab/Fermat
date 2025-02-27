@@ -384,7 +384,6 @@ def create_multi_output_function():
         )
     )
     
-    print('\n I AM HERE HAHAHAHA')
     print(concept)
     # Add examples
     concept.add_example((3, 2, 5, 6))    # 3+2=5, 3*2=6
