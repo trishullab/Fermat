@@ -5,7 +5,7 @@ This module implements the Equivalence production rule for generating conjecture
 from typing import List, Optional, Set, Tuple, Any
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression, PropVar, ConceptApplication, Forall, NatDomain,
+    Expression, Var, ConceptApplication, Forall, NatDomain,
     Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
     Equals, Implies, And, Exists, Nat, Fold, Lambda
 )
@@ -119,7 +119,7 @@ class EquivalenceRule(ProductionRule):
         is_predicate = concept1.examples.example_structure.concept_type == ConceptType.PREDICATE
         
         # Create variables for quantification
-        vars = [PropVar(f"x{i}") for i in range(arity)]
+        vars = [Var(f"x{i}") for i in range(arity)]
         
         # Build the equivalence expression
         if is_predicate:
@@ -166,8 +166,8 @@ def create_subtraction_concept():
         symbolic_definition=lambda a, b: 
             Exists("k", NatDomain(),
                 And(
-                    ConceptApplication(addition, b, PropVar("k")),
-                    Equals(PropVar("k"), a)
+                    ConceptApplication(addition, b, Var("k")),
+                    Equals(Var("k"), a)
                 )
             ),
         computational_implementation=lambda a, b: max(0, a - b),
@@ -195,7 +195,7 @@ def create_power_concept():
         name="power",
         description="Power function a^n defined by repeated multiplication",
         symbolic_definition=lambda a, n:
-            Fold(n, one_concept.symbolic(), Lambda("x", multiplication(PropVar("x"), a))),
+            Fold(n, one_concept.symbolic(), Lambda("x", multiplication(Var("x"), a))),
         computational_implementation=lambda a, n: a ** n,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -228,17 +228,17 @@ def create_mersenne_form_concept():
                     ConceptApplication(is_prime,
                         ConceptApplication(subtraction,
                             ConceptApplication(power, Nat(2), 
-                                ConceptApplication(addition, PropVar("k"), Nat(1))
+                                ConceptApplication(addition, Var("k"), Nat(1))
                             ),
                             Nat(1)
                         )
                     ),
                     Equals(n,
                         ConceptApplication(multiplication,
-                            ConceptApplication(power, Nat(2), PropVar("k")),
+                            ConceptApplication(power, Nat(2), Var("k")),
                             ConceptApplication(subtraction,
                                 ConceptApplication(power, Nat(2), 
-                                    ConceptApplication(addition, PropVar("k"), Nat(1))
+                                    ConceptApplication(addition, Var("k"), Nat(1))
                                 ),
                                 Nat(1)
                             )

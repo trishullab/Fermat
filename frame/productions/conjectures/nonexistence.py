@@ -10,7 +10,7 @@ For example:
 from typing import List, Optional, Set, Tuple, Any
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression, PropVar, ConceptApplication, Forall, NatDomain,
+    Expression, Var, ConceptApplication, Forall, NatDomain,
     Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
     Equals, Not, And, Exists, Nat
 )
@@ -103,7 +103,7 @@ class NonexistenceRule(ProductionRule):
         arity = concept.examples.example_structure.input_arity
         
         # Create variables for quantification
-        vars = [PropVar(f"x{i}") for i in range(arity)]
+        vars = [Var(f"x{i}") for i in range(arity)]
         
         # Build the nonexistence expression
         if concept.examples.example_structure.concept_type == ConceptType.PREDICATE:
@@ -168,7 +168,7 @@ def create_prime_square_concept():
         symbolic_definition=lambda n: And(
             ConceptApplication(is_prime, n),
             Exists("k", NatDomain(),
-                Equals(n, ConceptApplication(multiplication, PropVar("k"), PropVar("k")))
+                Equals(n, ConceptApplication(multiplication, Var("k"), Var("k")))
             )
         ),
         computational_implementation=lambda n:

@@ -94,6 +94,22 @@ class Expression(ABC):
         """Return a Z3 (Python API or SMT-LIB) representation."""
         pass
 
+class Var(Expression):
+    """A variable."""
+
+    def __init__(self, name: str):
+        self.name = name
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return self.name
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        # In Prolog, atoms are lowercase
+        return self.name.lower()
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return self.name
+
 
 class ConceptApplication(Expression):
     """Represents application of a mathematical concept"""
@@ -156,11 +172,11 @@ class ConceptApplication(Expression):
 # =============================================================================
 
 
-class PropVar(Expression):
+class PropVar(Var):
     """A propositional variable (atomic proposition)."""
 
     def __init__(self, name: str):
-        self.name = name
+        super().__init__(name)
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return self.name

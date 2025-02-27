@@ -9,7 +9,7 @@ For example:
 from typing import List, Optional, Set, Tuple, Any
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression, PropVar, ConceptApplication,
+    Expression, Var, ConceptApplication,
     Entity, Concept, Example, ExampleType, ExampleStructure, ConceptType
 )
 
@@ -280,7 +280,7 @@ def test_match():
             
         # Test translations
         print("\nTesting translations:")
-        n = PropVar("n")
+        n = Var("n")
         symbolic_expr = square(n)
         
         print("\nLean4 translation:")
@@ -359,7 +359,7 @@ def test_match():
             
         # Test translations
         print("\nTesting translations:")
-        n = PropVar("n")
+        n = Var("n")
         symbolic_expr = cube(n)
         
         print("\nLean4 translation:")

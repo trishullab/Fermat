@@ -19,7 +19,7 @@ from frame.productions.conjectures.nonexistence import NonexistenceRule
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, ConstructionStep, NodeType
 from frame.knowledge_base.entities import (
     Concept, Example, ExampleType, ExampleStructure, ConceptType,
-    Expression, PropVar, ConceptApplication, Succ, Zero, Nat,
+    Expression, Var, PropVar, ConceptApplication, Succ, Zero, Nat,
     Exists, And, Not, Equals, Lambda, Fold
 )
 from frame.knowledge_base.demonstrations import is_prime

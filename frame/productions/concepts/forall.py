@@ -2,7 +2,7 @@ from typing import Optional, Any, Tuple, List
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
-    PropVar,
+    Var,
     ConceptApplication,
     Forall,
     Entity,
@@ -298,8 +298,8 @@ class ForallRule(ProductionRule):
         concept_args = []
         for i in range(concept.examples.example_structure.input_arity):
             if i in indices:
-                # Use PropVar for quantified indices
-                concept_args.append(PropVar(f"x{i}"))
+                # Use Var for quantified indices
+                concept_args.append(Var(f"x{i}"))
             else:
                 # Use the actual argument for unquantified indices
                 concept_args.append(arg_map[i])
@@ -333,14 +333,14 @@ class ForallRule(ProductionRule):
         primary_args = []
         for i in range(primary.examples.example_structure.input_arity):
             if i in indices:
-                # Use PropVar for quantified indices
-                primary_args.append(PropVar(f"x{i}"))
+                # Use Var for quantified indices
+                primary_args.append(Var(f"x{i}"))
             else:
                 # Use the actual argument for unquantified indices
                 primary_args.append(arg_map[i])
         
         # Build the secondary predicate arguments (all quantified)
-        secondary_args = [PropVar(f"x{idx}") for idx in indices]
+        secondary_args = [Var(f"x{idx}") for idx in indices]
         
         # Create the implication: P(...) ⇒ Q(...)
         antecedent = ConceptApplication(primary, *primary_args)
