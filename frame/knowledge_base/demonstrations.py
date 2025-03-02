@@ -50,6 +50,8 @@ from frame.knowledge_base.entities import (
     Context,
     ExampleStructure,
     ConceptType,
+    Group,
+    GroupElementDomain,
 )
 
 # =============================================================================
@@ -575,6 +577,82 @@ distributivity_union_over_intersection = Conjecture(
 # =============================================================================
 # Demonstrations: Group Theory Concepts & Conjectures
 # =============================================================================
+
+# Define group of order 2
+group_order_2 = Concept(
+    name="group_order_2",
+    description="A group with only two elements: the identity and another element",
+    symbolic_definition=lambda: Group(
+        carrier=Set(GroupElementDomain(), {0, 1}),
+        op=lambda a, b: (a + b) % 2,
+        identity=0,
+        inverse=lambda a: a, # Inverses are the same as the elements
+    ),  
+    computational_implementation=lambda: None,
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.GROUP,),
+        input_arity=0,
+    ),
+)
+
+# Define group of order 3
+group_order_3 = Concept(
+    name="group_order_3",
+    description="A group with three elements: the identity and two other elements",
+    symbolic_definition=lambda: Group(
+        carrier=Set(GroupElementDomain(), {0, 1, 2}),
+        op=lambda a, b: (a + b) % 3,
+        identity=0,
+        inverse=lambda a: (3 - a) % 3, # Inverses are the additive inverses
+    ),  
+    computational_implementation=lambda: None,
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.GROUP,),
+        input_arity=0,
+    ),
+)
+
+# Define Klein group of order 4
+klein_group = Concept(
+    name="klein_group",
+    description="The Klein group, a group with four elements",
+    symbolic_definition=lambda: Group(
+        carrier=Set(GroupElementDomain(), {[[1, 0], [0, 1]], 
+                                           [[1, 0], [0, -1]], 
+                                           [[-1, 0], [0, 1]], 
+                                           [[-1, 0], [0, -1]]}),
+        op=lambda a, b: [[a[0][0] * b[0][0] + a[0][1] * b[1][0], a[0][0] * b[0][1] + a[0][1] * b[1][1]],
+                         [a[1][0] * b[0][0] + a[1][1] * b[1][0], a[1][0] * b[0][1] + a[1][1] * b[1][1]]],
+        identity=0,
+        inverse=lambda a: a, # Inverses are the same as the elements in klein four group
+    ),  
+    computational_implementation=lambda: None,
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.GROUP,),
+        input_arity=0,
+    ),
+)
+
+# Define cyclic group of order 4
+cyclic_group_order_4 = Concept(
+    name="cyclic_group_order_4",
+    description="A cyclic group with four elements: the identity and three other elements",
+    symbolic_definition=lambda: Group(
+        carrier=Set(GroupElementDomain(), {0, 1, 2, 3}),
+        op=lambda a, b: (a + b) % 4,
+        identity=0,
+        inverse=lambda a: (4 - a) % 4,  # Inverses are the additive inverses
+    ),
+    computational_implementation=lambda: None,
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.FUNCTION,
+        component_types=(ExampleType.GROUP,),
+        input_arity=0,
+    ),
+)
 
 # Define group cardinality
 group_cardinality = Concept(

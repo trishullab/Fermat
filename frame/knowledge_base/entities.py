@@ -266,33 +266,33 @@ class Implies(Expression):
 
 
 class Forall(Expression):
-    def __init__(self, var: str, domain: Expression, body: Expression):
+    def __init__(self, var: str, iterable: Expression, body: Expression):
         """
         var: variable name (as a string)
-        domain: an expression denoting the domain of the variable
+        iterable: an expression denoting the iterable (domain, set, etc.) of the variable
         body: the predicate in which var appears
         """
         self.var = var
-        self.domain = domain
+        self.iterable = iterable
         self.body = body
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to domain and body
-        domain = self.domain.to_lean4(optimize, ctx)
+        # Ensure optimize parameter is propagated to iterable and body
+        iterable = self.iterable.to_lean4(optimize, ctx)
         body = self.body.to_lean4(optimize, ctx)
-        return f"(∀ {self.var} : {domain}, {body})"
+        return f"(∀ {self.var} : {iterable}, {body})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to domain and body
-        domain = self.domain.to_prolog(optimize, ctx)
+        # Ensure optimize parameter is propagated to iterable and body
+        iterable = self.iterable.to_prolog(optimize, ctx)
         body = self.body.to_prolog(optimize, ctx)
-        return f"forall({self.var}, {domain}, {body})"
+        return f"forall({self.var}, {iterable}, {body})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to domain and body
-        domain = self.domain.to_z3(optimize, ctx)
+        # Ensure optimize parameter is propagated to iterable and body
+        iterable = self.iterable.to_z3(optimize, ctx)
         body = self.body.to_z3(optimize, ctx)
-        return f"(forall (({self.var} {domain})) {body})"
+        return f"(forall (({self.var} {iterable})) {body})"
 
 
 class Exists(Expression):
@@ -334,7 +334,7 @@ class Set(Expression):
     def __init__(
         self,
         domain: Expression,
-        elements: Optional[List[Expression]] = None,
+        elements: Optional[List[Expression]] = None, # TODO: Change to Set[Expression] but Set is defined twice (once here and once in typing)
         predicate: Optional[Expression] = None,
     ):
         if elements is None and predicate is None:
@@ -405,6 +405,24 @@ class SetDomain(Expression):
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "(Array Int Bool)"  # Z3 represents sets as arrays of booleans
+
+class TupleDomain(Expression):
+    """
+    Represents a product domain for a tuple of quantified variables.
+    For example, in Lean: D1 × D2 × ...
+    """
+
+    def __init__(self, domains: Tuple["Entity", ...]):
+        self.domains = domains
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
+        return " × ".join(d.to_lean4(optimize, ctx) for d in self.domains)
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
+        return f"tuple_domain({', '.join(d.to_prolog(optimize, ctx) for d in self.domains)})"
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
+        return f"(tuple {' '.join(d.to_z3(optimize, ctx) for d in self.domains)})"
 
 
 class In(Expression):
@@ -581,51 +599,7 @@ class NatDomain(Expression):
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Int"  # Z3 doesn't have built-in naturals, we use integers
-    
 
-class GroupDomain(Expression):
-    """Represents the domain/type of groups"""
-
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "Group" 
-
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "Unimplemented"
-
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "Unimplemented"
-
-class GroupElementDomain(Expression):
-    """Represents the domain/type of group elements"""
-
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "G"  # In Lean, groups are typically defined over a type 'G'
-
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "group_element"  # A clear Prolog atom for group elements
-
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # In Z3, group elements can be modeled as an uninterpreted sort 'G'
-        return "G"
-
-
-class TupleDomain(SetDomain):
-    """
-    Represents a product domain for a tuple of quantified variables.
-    For example, in Lean: D1 × D2 × ...
-    """
-
-    def __init__(self, domains: Tuple["Entity", ...]):
-        self.domains = domains
-
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return " × ".join(d.to_lean4(optimize, ctx) for d in self.domains)
-
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return f"tuple_domain({', '.join(d.to_prolog(optimize, ctx) for d in self.domains)})"
-
-    def to_z3(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return f"(tuple {' '.join(d.to_z3(optimize, ctx) for d in self.domains)})"
 
 
 # =============================================================================
@@ -872,6 +846,32 @@ class Group(Expression):
             self.identity.evaluate(),
             self.inverse,
         )
+
+
+class GroupDomain(Expression):
+    """Represents the domain/type of groups"""
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "Group" 
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "Unimplemented"
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "Unimplemented"
+
+class GroupElementDomain(Expression):
+    """Represents the domain/type of group elements"""
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "G"  # In Lean, groups are typically defined over a type 'G'
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "group_element"  # A clear Prolog atom for group elements
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        # In Z3, group elements can be modeled as an uninterpreted sort 'G'
+        return "G"
 
 
 # =============================================================================
