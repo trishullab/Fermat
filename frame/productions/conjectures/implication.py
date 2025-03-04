@@ -2,7 +2,7 @@
 This module implements the Implication production rule for generating conjectures about concept implications.
 """
 
-from typing import List, Optional, Set, Tuple, Any
+from typing import List, Optional, Set, Tuple, Any, Dict, Type
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression, Var, ConceptApplication, Forall, NatDomain,
@@ -13,15 +13,11 @@ import logging
 
 class ImplicationRule(ProductionRule):
     """
-    Production rule that takes two concepts and produces a conjecture stating that
+    Production rule that takes two predicate concepts and produces a conjecture stating that
     the first concept implies the second.
     
     For predicates P, Q: A₁ × ... × Aₙ → Bool, produces:
     ∀x₁...xₙ. P(x₁,...,xₙ) → Q(x₁,...,xₙ)
-    
-    For functions f, g: A₁ × ... × Aₙ → B, produces:
-    ∀x₁...xₙ₋₁. P(f(x₁,...,xₙ₋₁)) → Q(g(x₁,...,xₙ₋₁))
-    where P, Q are appropriate predicates on the output type
     
     Example:
     - Given is_even_square(n) and is_divisible_by_4(n)
@@ -31,47 +27,94 @@ class ImplicationRule(ProductionRule):
     def __init__(self):
         super().__init__(
             name="implication",
-            description="Creates a conjecture stating that one concept implies another",
+            description="Creates a conjecture stating that one predicate concept implies another",
             type="Conjecture"
         )
     
-    def can_apply(self, *inputs: Entity) -> bool:
+    def get_input_types(self) -> List[List[Tuple[Type, Any]]]:
+        """
+        Returns the valid input types for this production rule.
+        
+        Returns:
+            A list of lists, where each inner list represents a valid combination of input types.
+            Each element in the inner list is a tuple of (type, subtype).
+        """
+        return [
+            [(Concept, ConceptType.PREDICATE), (Concept, ConceptType.PREDICATE)]
+        ]
+    
+    def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
+        """
+        Get valid parameterizations for creating an implication conjecture.
+        
+        Args:
+            *inputs: Two predicate concepts to create an implication between
+            
+        Returns:
+            List of valid parameter dictionaries (empty dict for this rule as it requires no additional parameters)
+        """
+        # Check if the rule can be applied to these inputs
+        if not self.can_apply(*inputs, verbose=False):
+            return []
+            
+        # Implication rule doesn't require any additional parameters
+        return [{}]
+    
+    def can_apply(self, *inputs: Entity, verbose: bool = True) -> bool:
         """
         Check if this rule can be applied to the inputs.
         Also checks that the equivalence rule cannot be applied.
         
         Requirements:
         1. Two input concepts
-        2. Both must be either functions or predicates
+        2. Both must be predicates
         3. Must have same arity and matching types
         4. First concept's examples must not contradict second concept
         5. Must have non-trivial examples (P true → Q true)
         6. Must have examples showing non-equivalence (Q true, P false)
+        7. The two concepts must be different (not the same concept)
+        
+        Args:
+            *inputs: Input entities to check
+            verbose: Whether to print debug information
         """
-        print("Checking requirements:")
+        if verbose:
+            print("Checking requirements:")
         
         if len(inputs) != 2 or not all(isinstance(x, Concept) for x in inputs):
-            print("❌ Failed: Must have exactly two inputs of type Concept")
+            if verbose:
+                print("❌ Failed: Must have exactly two inputs of type Concept")
             return False
             
         concept1, concept2 = inputs  # P → Q
-        print(f"✓ Inputs are concepts: {concept1.name}, {concept2.name}")
         
-        # Check that both are the same type (function or predicate)
-        if (concept1.examples.example_structure.concept_type != 
-            concept2.examples.example_structure.concept_type):
-            print("❌ Failed: Both concepts must be the same type (function or predicate)")
+        # Check that the concepts are not the same
+        if concept1.name == concept2.name:
+            if verbose:
+                print("❌ Failed: Cannot create implication between the same concept")
+            return False
+            
+        if verbose:
+            print(f"✓ Inputs are concepts: {concept1.name}, {concept2.name}")
+        
+        # Check that both are predicates
+        if (concept1.examples.example_structure.concept_type != ConceptType.PREDICATE or
+            concept2.examples.example_structure.concept_type != ConceptType.PREDICATE):
+            if verbose:
+                print("❌ Failed: Both concepts must be predicates")
             return False
             
         # Check arities match
         if (concept1.examples.example_structure.input_arity != 
             concept2.examples.example_structure.input_arity):
-            print("❌ Failed: Concepts must have the same arity")
+            if verbose:
+                print("❌ Failed: Concepts must have the same arity")
             return False
             
         # Check types match
         if concept1.examples.example_structure.component_types != concept2.examples.example_structure.component_types:
-            print("❌ Failed: Concepts must have matching types")
+            if verbose:
+                print("❌ Failed: Concepts must have matching types")
             return False
         
         # Get examples and nonexamples
@@ -84,12 +127,14 @@ class ImplicationRule(ProductionRule):
         
         # Check that P → Q is satisfied (no contradictions)
         if examples1.intersection(nonexamples2):
-            print("❌ Failed: First concept's examples contradict second concept")
+            if verbose:
+                print("❌ Failed: First concept's examples contradict second concept")
             return False
         
         # Check for non-trivial implication (must have P true → Q true cases)
         if not examples1.intersection(examples2):
-            print("❌ Failed: No examples where both concepts are true")
+            if verbose:
+                print("❌ Failed: No examples where both concepts are true")
             logging.warning(f"Implication from {concept1.name} to {concept2.name} would be vacuously true")
             return False
         
@@ -97,16 +142,18 @@ class ImplicationRule(ProductionRule):
         nonexamples1 = set(ex.value[:concept1.examples.example_structure.input_arity] 
                           for ex in concept1.examples.get_nonexamples())
         if not examples2.intersection(nonexamples1):
-            print("❌ Failed: No examples showing non-equivalence")
+            if verbose:
+                print("❌ Failed: No examples showing non-equivalence")
             logging.warning(
                 f"No examples found where {concept2.name} is true but {concept1.name} is false. "
                 f"Consider using EquivalenceRule instead for {concept1.name} and {concept2.name}."
             )
             return False
                 
-        print("✓ Valid concepts for implication")
+        if verbose:
+            print("✓ Valid concepts for implication")
         return True
-    
+
     def apply(self, *inputs: Entity) -> Entity:
         """
         Apply the implication rule to create a new conjecture.
@@ -114,7 +161,7 @@ class ImplicationRule(ProductionRule):
         For predicates P, Q: A₁ × ... × Aₙ → Bool:
         ∀x₁...xₙ. P(x₁,...,xₙ) → Q(x₁,...,xₙ)
         """
-        if not self.can_apply(*inputs):
+        if not self.can_apply(*inputs, verbose=False):
             raise ValueError("Cannot apply Implication to these inputs")
             
         concept1, concept2 = inputs  # P → Q
@@ -264,6 +311,17 @@ def test_implication():
     
     # Create and apply Implication
     implication = ImplicationRule()
+    
+    # Test get_input_types
+    print("\nTesting get_input_types:")
+    input_types = implication.get_input_types()
+    print(f"Valid input types: {input_types}")
+    
+    # Test get_valid_parameterizations
+    print("\nTesting get_valid_parameterizations:")
+    valid_params = implication.get_valid_parameterizations(even_square, div_by_4)
+    print(f"Valid parameterizations: {valid_params}")
+    
     print("\nChecking if rule can be applied to even_square → div_by_4...")
     can_apply = implication.can_apply(even_square, div_by_4)
     print(f"Can apply: {can_apply}")
