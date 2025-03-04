@@ -1,0 +1,9 @@
+defaults:
+  - /policy@_here_: base  # Inherit from base policy config if it exists
+  - /interestingness@measures: default  # Reuse existing interestingness measures config
+
+_target_: frame.policies.heuristic_policy.HeuristicPolicy
+type: heuristic
+params:
+  exploration_rate: 0.1
+  interestingness_measures: ${measures} 

@@ -1,0 +1,6 @@
+defaults:
+  - /policy@_here_: base  # Inherit from base policy config if it exists
+
+_target_: frame.policies.random_policy.RandomPolicy
+type: random
+params: {} 
