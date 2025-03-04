@@ -40,7 +40,7 @@ from enum import Enum
 from functools import total_ordering
 import re
 import signal
-from typing import List, Union, Optional, Any, Tuple, Callable, Set, Literal
+from typing import List, Union, Optional, Any, Tuple, Callable, Set, Literal, Dict
 from contextlib import contextmanager
 from frame.provers.base_prover import ProofResult
 from frame.provers.proof import Proof
@@ -93,6 +93,7 @@ class Expression(ABC):
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         """Return a Z3 (Python API or SMT-LIB) representation."""
         pass
+
 
 class Var(Expression):
     """A variable."""
@@ -334,7 +335,9 @@ class Set(Expression):
     def __init__(
         self,
         domain: Expression,
-        elements: Optional[List[Expression]] = None, # TODO: Change to Set[Expression] but Set is defined twice (once here and once in typing)
+        elements: Optional[
+            List[Expression]
+        ] = None,  # TODO: Change to Set[Expression] but Set is defined twice (once here and once in typing)
         predicate: Optional[Expression] = None,
     ):
         if elements is None and predicate is None:
@@ -383,6 +386,10 @@ class Set(Expression):
         """
         if self.elements is not None:
             try:
+                # If elements are already Python objects (like integers), return them directly
+                if all(not hasattr(e, "evaluate") for e in self.elements):
+                    return set(self.elements)
+                # Otherwise try to evaluate each element
                 return {e.evaluate() for e in self.elements}
             except AttributeError:
                 return None
@@ -405,6 +412,7 @@ class SetDomain(Expression):
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "(Array Int Bool)"  # Z3 represents sets as arrays of booleans
+
 
 class TupleDomain(Expression):
     """
@@ -601,7 +609,6 @@ class NatDomain(Expression):
         return "Int"  # Z3 doesn't have built-in naturals, we use integers
 
 
-
 # =============================================================================
 # Function Classes
 # =============================================================================
@@ -731,6 +738,65 @@ class Fold(Expression):
 # =============================================================================
 
 
+class GroupElement(Expression):
+    """Represents a group element, wrapping any value and providing a consistent interface."""
+
+    def __init__(self, value: Any):
+        """
+        Initialize a group element with any value.
+
+        Parameters:
+        - value: The underlying value of the group element (e.g., integer, permutation, matrix)
+        """
+        self.value = value
+
+    def evaluate(self) -> Any:
+        """Returns the underlying value of the group element."""
+        return self.value
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        """Convert the group element to Lean 4 syntax."""
+        if hasattr(self.value, "to_lean4"):
+            return self.value.to_lean4(optimize, ctx)
+        return str(self.value)
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        """Convert the group element to Prolog syntax."""
+        if hasattr(self.value, "to_prolog"):
+            return self.value.to_prolog(optimize, ctx)
+        return str(self.value)
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        """Convert the group element to Z3 syntax."""
+        if hasattr(self.value, "to_z3"):
+            return self.value.to_z3(optimize, ctx)
+        return str(self.value)
+
+    def __eq__(self, other: Any) -> bool:
+        """Two group elements are equal if their underlying values are equal."""
+        if not isinstance(other, GroupElement):
+            return NotImplemented
+        return self.value == other.value
+
+    def __hash__(self) -> int:
+        """Hash based on the underlying value."""
+        return hash(self.value)
+
+
+class GroupElementDomain(Expression):
+    """Represents the domain/type of group elements"""
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "G"  # In Lean, groups are typically defined over a type 'G'
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "group_element"  # A clear Prolog atom for group elements
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        # In Z3, group elements can be modeled as an uninterpreted sort 'G'
+        return "G"
+
+
 class Group(Expression):
     """
     Represents a group structure with a carrier (set), a binary operation, an identity element,
@@ -740,9 +806,12 @@ class Group(Expression):
     def __init__(
         self,
         carrier: Set,
-        op: Callable[[Any, Any], Any],
-        identity: Any,
-        inverse: Callable[[Any], Any],
+        op: Union[
+            Callable[[GroupElement, GroupElement], GroupElement],
+            Dict[Tuple[GroupElement, GroupElement], GroupElement],
+        ],  # can be a function or a multiplication table
+        identity: GroupElement,
+        inverse: Callable[[GroupElement], GroupElement],
         check_axioms: bool = False,
     ):
         """
@@ -852,7 +921,7 @@ class GroupDomain(Expression):
     """Represents the domain/type of groups"""
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "Group" 
+        return "Group"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Unimplemented"
@@ -860,18 +929,22 @@ class GroupDomain(Expression):
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Unimplemented"
 
-class GroupElementDomain(Expression):
-    """Represents the domain/type of group elements"""
+
+class FunctionDomain(Expression):
+    """Represents the domain/type of functions from one set to another"""
+
+    def __init__(self, domain: Expression, codomain: Expression):
+        self.domain = domain
+        self.codomain = codomain
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "G"  # In Lean, groups are typically defined over a type 'G'
+        return f"{self.domain.to_lean4(optimize, ctx)} → {self.codomain.to_lean4(optimize, ctx)}"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "group_element"  # A clear Prolog atom for group elements
+        return f"function({self.domain.to_prolog(optimize, ctx)}, {self.codomain.to_prolog(optimize, ctx)})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # In Z3, group elements can be modeled as an uninterpreted sort 'G'
-        return "G"
+        return f"(Array {self.domain.to_z3(optimize, ctx)} {self.codomain.to_z3(optimize, ctx)})"
 
 
 # =============================================================================
@@ -960,7 +1033,7 @@ class ExampleStructure:
 
         expected_len = len(self.component_types)
         if len(value) != expected_len:
-                return False
+            return False
 
         return all(
             self._validate_single_type(val, typ)
@@ -984,14 +1057,14 @@ class ExampleStructure:
     def __str__(self) -> str:
         """Returns a human-readable string representation of the example structure."""
         concept_type_str = self.concept_type.value if self.concept_type else "None"
-        
+
         if isinstance(self.component_types, tuple):
             types_str = ", ".join(t.value for t in self.component_types)
         else:
             types_str = self.component_types.value if self.component_types else "None"
-            
+
         arity_str = str(self.input_arity) if self.input_arity is not None else "None"
-        
+
         return (
             f"ExampleStructure("
             f"concept_type={concept_type_str}, "
@@ -1071,21 +1144,21 @@ class Example:
                 self.example_structure.component_types.value
                 < other.example_structure.component_types.value
             )
-        
+
         # Compare based on size first
         self_size = self.size()
         other_size = other.size()
-        
+
         if isinstance(self_size, tuple) and isinstance(other_size, tuple):
             # For tuples, compare element-wise
             if len(self_size) != len(other_size):
                 return len(self_size) < len(other_size)
             return self_size < other_size
-        
+
         if isinstance(self_size, (int, float)) and isinstance(other_size, (int, float)):
             if self_size != other_size:
                 return self_size < other_size
-        
+
         # If sizes are equal, compare values
         if isinstance(self.value, tuple) and isinstance(other.value, tuple):
             return self.value < other.value
@@ -1164,7 +1237,8 @@ class ExampleCollection:
                                 f"Example verification failed: {inputs} -> {actual_outputs} != {expected_outputs}"
                             )
                         elif (
-                            not example.is_example and actual_outputs == expected_outputs
+                            not example.is_example
+                            and actual_outputs == expected_outputs
                         ):
                             raise ValueError(
                                 f"Nonexample verification failed: {inputs} -> {actual_outputs} == {expected_outputs}"
@@ -1180,7 +1254,7 @@ class ExampleCollection:
                         )
             except ValueError as e:
                 raise ValueError(f"Example verification failed: {str(e)}")
-                
+
         # Add to appropriate set
         target_set.add(example)
 
@@ -1218,10 +1292,10 @@ class Entity:
 
     def __init__(
         self,
-                 name: str,
-                 description: str,
-                 symbolic_definition: callable,
-                 computational_implementation: callable,
+        name: str,
+        description: str,
+        symbolic_definition: callable,
+        computational_implementation: callable,
         example_structure: "Optional[ExampleStructure]" = None,
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
@@ -1236,7 +1310,7 @@ class Entity:
         self._prolog = prolog_translation
         self._z3 = z3_translation
         self.examples = ExampleCollection(example_structure)
-    
+
     def add_example(self, value: Tuple[Any, ...]):
         """Add an example of the concept"""
         example = Example(value, self.examples.example_structure, True)
@@ -1263,24 +1337,24 @@ class Entity:
         try:
             if not isinstance(value, tuple):
                 value = (value,)
-            
+
             # For functions, verify output matches computation
             if self.examples.example_structure.concept_type == ConceptType.FUNCTION:
                 inputs = value[:-1]  # All but last value
                 expected_outputs = value[-1]  # Last value
                 actual_outputs = self.compute(*inputs)
                 return actual_outputs == expected_outputs
-            
+
             # For predicates, just run computation
             return self.compute(*value)
-            
+
         except Exception as e:
             return False
 
     def symbolic(self, *args) -> Expression:
         """Returns the raw symbolic mathematical definition"""
         return self._symbolic(*args)
-    
+
     def compute(self, *args):
         """Returns the computational result"""
         return self._compute(*args)
@@ -1421,7 +1495,7 @@ class Entity:
 
     def set_computational_implementation(self, implementation: callable):
         """Set or update the computational implementation after entity creation.
-        
+
         Args:
             implementation: A callable that implements the computation for this entity
         """
@@ -1441,10 +1515,10 @@ class Concept(Entity):
 
     def __init__(
         self,
-                 name: str,
-                 description: str,
-                 symbolic_definition: callable,
-                 computational_implementation: callable,
+        name: str,
+        description: str,
+        symbolic_definition: callable,
+        computational_implementation: callable,
         example_structure: ExampleStructure,
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
@@ -1474,9 +1548,9 @@ class Conjecture(Entity):
 
     def __init__(
         self,
-                 name: str,
-                 description: str,
-                 symbolic_definition: callable,
+        name: str,
+        description: str,
+        symbolic_definition: callable,
         example_structure: "Optional[ExampleStructure]" = None,
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
@@ -1516,7 +1590,7 @@ class Theorem(Entity):
     Represents a proven mathematical statement with an associated proof.
     Unlike conjectures, theorems have been formally verified.
     """
-    
+
     def __init__(
         self,
         name: str,

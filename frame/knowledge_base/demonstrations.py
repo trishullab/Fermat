@@ -7,7 +7,6 @@ It contains implementations of:
 - Comparison operators (less than, greater than, etc.)
 - Set theory operations (union, intersection, power set)
 - Mathematical conjectures (infinitude of primes, twin prime conjecture)
-- TODO(George; 2/12): Add concepts for group theory eventually.
 
 Each concept is defined with:
 - Symbolic representation using the expression framework
@@ -52,11 +51,20 @@ from frame.knowledge_base.entities import (
     ConceptType,
     Group,
     GroupElementDomain,
+    GroupElement,
+    FunctionDomain,
 )
 
 # =============================================================================
 # Arithmetic/Number Theory Concepts & Conjectures
 # =============================================================================
+
+one = Concept(
+    name="one",
+    description="The number one",
+    symbolic_definition=lambda: Nat(1),
+    computational_implementation=lambda: 1,
+)
 
 addition = Concept(
     name="addition",
@@ -581,19 +589,31 @@ distributivity_union_over_intersection = Conjecture(
 # Define group of order 2
 group_order_2 = Concept(
     name="group_order_2",
-    description="A group with only two elements: the identity and another element",
+    description="""The cyclic group of order 2, also known as Z₂ or C₂.
+    This is the smallest non-trivial group, with elements {0,1} where:
+    - 0 is the identity element
+    - 1 is the generator
+    - The operation is addition modulo 2
+    - Each element is its own inverse
+    This group is isomorphic to the multiplicative group {1,-1} and the
+    symmetric group S₂.""",
     symbolic_definition=lambda: Group(
-        carrier=Set(GroupElementDomain(), {0, 1}),
-        op=lambda a, b: (a + b) % 2,
-        identity=0,
-        inverse=lambda a: a, # Inverses are the same as the elements
-    ),  
-    computational_implementation=lambda: None,
+        carrier=Set(GroupElementDomain(), {GroupElement(0), GroupElement(1)}),
+        op=lambda a, b: GroupElement((a.evaluate() + b.evaluate()) % 2),
+        identity=GroupElement(0),
+        inverse=lambda a: a,  # Inverses are the same as the elements
+    ),
+    computational_implementation=lambda: group_order_2[
+        "symbolic_definition"
+    ](),  # for groups computational definition is the same as symbolic definition
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
         component_types=(ExampleType.GROUP,),
         input_arity=0,
     ),
+    lean4_translation=lambda: "ZMod 2",  # Lean 4's built-in cyclic group of order 2
+    prolog_translation=lambda: "zmod2",  # Prolog representation
+    z3_translation=lambda: "(zmod2)",  # Z3 representation
 )
 
 # Define group of order 3
@@ -601,12 +621,16 @@ group_order_3 = Concept(
     name="group_order_3",
     description="A group with three elements: the identity and two other elements",
     symbolic_definition=lambda: Group(
-        carrier=Set(GroupElementDomain(), {0, 1, 2}),
-        op=lambda a, b: (a + b) % 3,
-        identity=0,
-        inverse=lambda a: (3 - a) % 3, # Inverses are the additive inverses
-    ),  
-    computational_implementation=lambda: None,
+        carrier=Set(
+            GroupElementDomain(), {GroupElement(0), GroupElement(1), GroupElement(2)}
+        ),
+        op=lambda a, b: GroupElement((a.evaluate() + b.evaluate()) % 3),
+        identity=GroupElement(0),
+        inverse=lambda a: GroupElement(
+            (3 - a.evaluate()) % 3
+        ),  # Inverses are the additive inverses
+    ),
+    computational_implementation=lambda: group_order_3["symbolic_definition"](),
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
         component_types=(ExampleType.GROUP,),
@@ -619,16 +643,33 @@ klein_group = Concept(
     name="klein_group",
     description="The Klein group, a group with four elements",
     symbolic_definition=lambda: Group(
-        carrier=Set(GroupElementDomain(), {[[1, 0], [0, 1]], 
-                                           [[1, 0], [0, -1]], 
-                                           [[-1, 0], [0, 1]], 
-                                           [[-1, 0], [0, -1]]}),
-        op=lambda a, b: [[a[0][0] * b[0][0] + a[0][1] * b[1][0], a[0][0] * b[0][1] + a[0][1] * b[1][1]],
-                         [a[1][0] * b[0][0] + a[1][1] * b[1][0], a[1][0] * b[0][1] + a[1][1] * b[1][1]]],
-        identity=0,
-        inverse=lambda a: a, # Inverses are the same as the elements in klein four group
-    ),  
-    computational_implementation=lambda: None,
+        carrier=Set(
+            GroupElementDomain(),
+            {
+                GroupElement([[1, 0], [0, 1]]),
+                GroupElement([[1, 0], [0, -1]]),
+                GroupElement([[-1, 0], [0, 1]]),
+                GroupElement([[-1, 0], [0, -1]]),
+            },
+        ),
+        op=lambda a, b: [
+            [
+                a.evaluate()[0][0] * b.evaluate()[0][0]
+                + a.evaluate()[0][1] * b.evaluate()[1][0],
+                a.evaluate()[0][0] * b.evaluate()[0][1]
+                + a.evaluate()[0][1] * b.evaluate()[1][1],
+            ],
+            [
+                a.evaluate()[1][0] * b.evaluate()[0][0]
+                + a.evaluate()[1][1] * b.evaluate()[1][0],
+                a.evaluate()[1][0] * b.evaluate()[0][1]
+                + a.evaluate()[1][1] * b.evaluate()[1][1],
+            ],
+        ],
+        identity=GroupElement([[1, 0], [0, 1]]),
+        inverse=lambda a: a,  # Inverses are the same as the elements in klein four group
+    ),
+    computational_implementation=lambda: klein_group["symbolic_definition"](),
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
         component_types=(ExampleType.GROUP,),
@@ -641,12 +682,17 @@ cyclic_group_order_4 = Concept(
     name="cyclic_group_order_4",
     description="A cyclic group with four elements: the identity and three other elements",
     symbolic_definition=lambda: Group(
-        carrier=Set(GroupElementDomain(), {0, 1, 2, 3}),
-        op=lambda a, b: (a + b) % 4,
-        identity=0,
-        inverse=lambda a: (4 - a) % 4,  # Inverses are the additive inverses
+        carrier=Set(
+            GroupElementDomain(),
+            {GroupElement(0), GroupElement(1), GroupElement(2), GroupElement(3)},
+        ),
+        op=lambda a, b: GroupElement((a.evaluate() + b.evaluate()) % 4),
+        identity=GroupElement(0),
+        inverse=lambda a: GroupElement(
+            (4 - a.evaluate()) % 4
+        ),  # Inverses are the additive inverses
     ),
-    computational_implementation=lambda: None,
+    computational_implementation=lambda: cyclic_group_order_4["symbolic_definition"](),
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
         component_types=(ExampleType.GROUP,),
@@ -730,6 +776,67 @@ conjugation = Concept(
     lean4_translation=lambda grp, g, x: f"({g} * {x} * {grp.inverse(g)})",
     prolog_translation=lambda grp, g, x: f"conjugate({grp.to_prolog()}, {g}, {x}, Result)",
     z3_translation=lambda grp, g, x: f"(conjugate {grp.to_z3()} {g} {x})",
+)
+
+# Define isomorphism of two groups
+is_isomorphic = Concept(
+    name="is_isomorphic",
+    description=(
+        "Two groups are isomorphic if there exists a bijective homomorphism between them. "
+        "This means there is a structure-preserving map that preserves the group operation "
+        "and has both a one-to-one correspondence and maps onto the entire codomain."
+    ),
+    symbolic_definition=lambda g1, g2: Exists(
+        "f",
+        FunctionDomain(g1.carrier, g2.carrier),
+        And(
+            # f is a homomorphism: f(a * b) = f(a) * f(b)
+            Forall(
+                "a",
+                g1.carrier,
+                Forall(
+                    "b",
+                    g1.carrier,
+                    Equals(
+                        ConceptApplication("f", g1.op(Var("a"), Var("b"))),
+                        g2.op(
+                            ConceptApplication("f", Var("a")),
+                            ConceptApplication("f", Var("b")),
+                        ),
+                    ),
+                ),
+            ),
+            # f is injective (one-to-one)
+            Forall(
+                "x",
+                g1.carrier,
+                Forall(
+                    "y",
+                    g1.carrier,
+                    Implies(
+                        Equals(
+                            ConceptApplication("f", Var("x")),
+                            ConceptApplication("f", Var("y")),
+                        ),
+                        Equals(Var("x"), Var("y")),
+                    ),
+                ),
+            ),
+            # f is surjective (onto)
+            Forall(
+                "y",
+                g2.carrier,
+                Exists(
+                    "x", g1.carrier, Equals(ConceptApplication("f", Var("x")), Var("y"))
+                ),
+            ),
+        ),
+    ),
+    example_structure=ExampleStructure(
+        concept_type=ConceptType.RELATION,
+        component_types=(ExampleType.GROUP, ExampleType.GROUP),
+        input_arity=2,
+    ),
 )
 
 # =============================================================================
@@ -951,7 +1058,6 @@ if __name__ == "__main__":
         print("✗ Failed to catch non-perfect number")
     except ValueError:
         print("✓ Caught non-perfect number")
-
 
     print("\nExample management tests completed successfully.")
 
