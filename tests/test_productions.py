@@ -22,47 +22,46 @@ from frame.productions.conjectures.implication import test_implication
 from frame.productions.conjectures.nonexistence import test_nonexistence
 
 
-
 def main():
     """Run all production rule tests"""
     print("\n=== Running All Production Rule Tests ===")
-    
+
     print("\n=== Testing Concept Production Rules ===")
-    
+
     # Test MapIteration
     print("\nRunning MapIteration tests...")
     test_map_iteration()
-    
+
     # Test Compose
     print("\nRunning Compose tests...")
     test_compose()
-    
+
     # Test Negate
     print("\nRunning Negate tests...")
     test_negate()
-    
+
     # Test Exists
     print("\nRunning Exists tests...")
     test_exists()
-    
+
     # Test Match
     print("\nRunning Match tests...")
     test_match()
-    
+
     # Test Specialize
     print("\nRunning Specialize tests...")
     test_specialize()
-    
+
     print("\n=== Testing Conjecture Production Rules ===")
-    
+
     # Test Equivalence
     print("\nRunning Equivalence tests...")
     test_equivalence()
-    
+
     # Test Implication
     print("\nRunning Implication tests...")
     test_implication()
-    
+
     # Test Nonexistence
     print("\nRunning Nonexistence tests...")
     test_nonexistence()
@@ -72,8 +71,9 @@ def main():
 
     print("\nRunning Forall tests...")
     test_forall()
-    
+
     print("\n=== All Tests Complete ===")
 
+
 if __name__ == "__main__":
-    main() 
+    main()
