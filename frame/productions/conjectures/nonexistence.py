@@ -7,7 +7,7 @@ For example:
 - "There are no prime numbers which are also square numbers"
 """
 
-from typing import List, Optional, Set, Tuple, Any
+from typing import List, Optional, Set, Tuple, Any, Dict, Type
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression, PropVar, ConceptApplication, Forall, NatDomain,
@@ -15,7 +15,7 @@ from frame.knowledge_base.entities import (
     Equals, Not, And, Exists, Nat
 )
 from frame.knowledge_base.demonstrations import (
-    is_perfect, is_odd, is_prime, multiplication
+    is_perfect, is_odd, is_prime, multiplication, addition
 )
 
 class NonexistenceRule(ProductionRule):
@@ -26,8 +26,8 @@ class NonexistenceRule(ProductionRule):
     For predicates P: A₁ × ... × Aₙ → Bool, produces:
     ∀x₁...xₙ. ¬P(x₁,...,xₙ)
     
-    For functions f: A₁ × ... × Aₙ → B and value v, produces:
-    ∀x₁...xₙ. ¬(f(x₁,...,xₙ) = v)
+    For functions f: A₁ × ... × Aₙ → B and value concept v: () → B, produces:
+    ∀x₁...xₙ. ¬(f(x₁,...,xₙ) = v())
     
     Example:
     - Given is_odd_perfect(n) = is_odd(n) ∧ is_perfect(n)
@@ -41,65 +41,172 @@ class NonexistenceRule(ProductionRule):
             type="Conjecture"
         )
     
-    def can_apply(self, *inputs: Entity, target_value: Optional[Any] = None) -> bool:
+    def get_input_types(self) -> List[List[Tuple[Type, Any]]]:
+        """
+        Returns the valid input types for this production rule.
+        
+        Returns:
+            A list of lists, where each inner list represents a valid combination of input types.
+            Each element in the inner list is a tuple of (type, subtype).
+        """
+        return [
+            [(Concept, ConceptType.PREDICATE)],  # Single predicate concept
+            [(Concept, ConceptType.FUNCTION), (Concept, ConceptType.FUNCTION)]  # Function concept and a target value concept
+        ]
+    
+    def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
+        """
+        Get valid parameterizations for applying the nonexistence rule to the given concept(s).
+        
+        Args:
+            *inputs: Either a single predicate concept or a function concept and a target value concept
+            
+        Returns:
+            List of valid parameter dictionaries (empty dict for this rule as it requires no additional parameters)
+        """
+        # Check if the rule can be applied to these inputs
+        if self.can_apply(*inputs, verbose=False):
+            return [{}]
+        return []
+    
+    def can_apply(self, *inputs: Entity, verbose: bool = True) -> bool:
         """
         Check if this rule can be applied to the inputs.
         
         Requirements:
-        1. Single input concept
+        1. Either a single predicate concept or a function concept and a target value concept
         2. For predicates: no positive examples
         3. For functions: no examples mapping to target_value
         4. Must have some nonexamples to support conjecture
+        5. Target value concept must have no inputs and one output (Note(George; 2/27): We should probably add a constant type because its usage is required in
+        
+        Args:
+            *inputs: Input entities to check
+            verbose: Whether to print debug information
         """
-        print("Checking requirements:")
+        if verbose:
+            print("Checking requirements:")
         
-        if len(inputs) != 1 or not isinstance(inputs[0], Concept):
-            print("❌ Failed: Must have exactly one input of type Concept")
-            return False
-            
-        concept = inputs[0]
-        print(f"✓ Input is a concept: {concept.name}")
-        
-        # Get examples and check if any contradict nonexistence
-        examples = concept.examples.get_examples()
-        
-        if concept.examples.example_structure.concept_type == ConceptType.PREDICATE:
-            if examples:
-                print("❌ Failed: Predicate has positive examples")
-                return False
-        else:  # Function case
-            if target_value is None:
-                print("❌ Failed: Must specify target value for function")
+        # Check input structure
+        if len(inputs) == 1:
+            # Single predicate case
+            if not isinstance(inputs[0], Concept):
+                if verbose:
+                    print("❌ Failed: Input must be a Concept")
                 return False
                 
-            # Check if any examples map to target value
-            for ex in examples:
+            concept = inputs[0]
+            
+            # Check that it's a predicate
+            if concept.examples.example_structure.concept_type != ConceptType.PREDICATE:
+                if verbose:
+                    print("❌ Failed: Single input must be a predicate concept")
+                return False
+                
+            if verbose:
+                print(f"✓ Input is a predicate concept: {concept.name}")
+            
+            # Check that there are no positive examples
+            if concept.examples.get_examples():
+                if verbose:
+                    print("❌ Failed: Predicate has positive examples")
+                return False
+                
+        elif len(inputs) == 2:
+            # Function and target value case
+            if not isinstance(inputs[0], Concept) or not isinstance(inputs[1], Concept):
+                if verbose:
+                    print("❌ Failed: Both inputs must be Concepts")
+                return False
+                
+            concept = inputs[0]
+            target_concept = inputs[1]
+            
+            # Check that first input is a function
+            if concept.examples.example_structure.concept_type != ConceptType.FUNCTION:
+                if verbose:
+                    print("❌ Failed: First input must be a function concept")
+                return False
+                
+            # Check that target concept is a function
+            if target_concept.examples.example_structure.concept_type != ConceptType.FUNCTION:
+                if verbose:
+                    print("❌ Failed: Target value must be a function concept")
+                return False
+                
+            # Check that target concept has no inputs and one output
+            if target_concept.examples.example_structure.input_arity != 0:
+                if verbose:
+                    print("❌ Failed: Target value concept must have no inputs")
+                return False
+                
+            # Check that output types match
+            concept_output_type = concept.examples.example_structure.component_types[-1]
+            target_output_type = target_concept.examples.example_structure.component_types[-1]
+            
+            if concept_output_type != target_output_type:
+                if verbose:
+                    print("❌ Failed: Output types of function and target value must match")
+                return False
+                
+            if verbose:
+                print(f"✓ Input is a function concept: {concept.name} with target value concept: {target_concept.name}")
+            
+            # Get target value from target concept
+            target_examples = list(target_concept.examples.get_examples())
+            if not target_examples:
+                if verbose:
+                    print("❌ Failed: Target value concept must have at least one example")
+                return False
+                
+            target_value = target_examples[0].value[-1]
+            
+            # Check that no examples map to the target value
+            for ex in concept.examples.get_examples():
                 if ex.value[-1] == target_value:  # Check output value
-                    print("❌ Failed: Function has examples mapping to target value")
+                    if verbose:
+                        print(f"❌ Failed: Function has examples mapping to target value {target_value}")
                     return False
-        
-        # Must have some nonexamples to support conjecture
-        if not concept.examples.get_nonexamples():
-            print("❌ Failed: Must have nonexamples to support nonexistence")
+        else:
+            if verbose:
+                print("❌ Failed: Must have either one predicate concept or a function concept and a target value concept")
             return False
             
-        print("✓ Valid concept for nonexistence conjecture")
+        # Must have some nonexamples to support conjecture
+        if not concept.examples.get_nonexamples():
+            if verbose:
+                print("❌ Failed: Must have nonexamples to support nonexistence")
+            return False
+            
+        if verbose:
+            print("✓ Valid concept for nonexistence conjecture")
         return True
-    
-    def apply(self, *inputs: Entity, target_value: Optional[Any] = None) -> Entity:
+
+    def apply(self, *inputs: Entity) -> Entity:
         """
         Apply the nonexistence rule to create a new conjecture.
         
         For predicates P: A₁ × ... × Aₙ → Bool:
         ∀x₁...xₙ. ¬P(x₁,...,xₙ)
         
-        For functions f: A₁ × ... × Aₙ → B and value v:
-        ∀x₁...xₙ. ¬(f(x₁,...,xₙ) = v)
+        For functions f: A₁ × ... × Aₙ → B and value concept v: () → B:
+        ∀x₁...xₙ. ¬(f(x₁,...,xₙ) = v())
         """
-        if not self.can_apply(*inputs, target_value=target_value):
+        if not self.can_apply(*inputs, verbose=False):
             raise ValueError("Cannot apply Nonexistence to these inputs")
             
-        concept = inputs[0]
+        if len(inputs) == 1:
+            # Predicate case
+            concept = inputs[0]
+            target_concept = None
+            target_value = None
+        else:
+            # Function case
+            concept, target_concept = inputs
+            # Get target value from target concept
+            target_examples = list(target_concept.examples.get_examples())
+            target_value = target_examples[0].value[-1]
+            
         arity = concept.examples.example_structure.input_arity
         
         # Create variables for quantification
@@ -108,12 +215,13 @@ class NonexistenceRule(ProductionRule):
         # Build the nonexistence expression
         if concept.examples.example_structure.concept_type == ConceptType.PREDICATE:
             nonexist_expr = Not(ConceptApplication(concept, *vars))
+            name_suffix = ""
         else:
             nonexist_expr = Not(
-                Equals(ConceptApplication(concept, *vars), Nat(target_value))
+                Equals(ConceptApplication(concept, *vars), ConceptApplication(target_concept))
             )
+            name_suffix = f"_equals_{target_concept.name}"
         
-        # Note(George; 2/18): If we expand quantification to support many variables without nesting, modify here.
         # Wrap with universal quantifiers
         expr = nonexist_expr
         for i in reversed(range(arity)):
@@ -121,8 +229,8 @@ class NonexistenceRule(ProductionRule):
         
         # Create the conjecture with the same example structure as the input concept
         conjecture = Conjecture(
-            name=f"no_{concept.name}",
-            description=f"Conjecture that no inputs satisfy {concept.name}",
+            name=f"no_{concept.name}{name_suffix}",
+            description=f"Conjecture that no inputs to {concept.name} equal {target_concept.name if target_concept else ''}",
             symbolic_definition=lambda: expr,
             example_structure=concept.examples.example_structure
         )
@@ -191,19 +299,78 @@ def create_prime_square_concept():
     
     return concept
 
+def create_function_concept():
+    """Helper to create a function concept for testing nonexistence with target value"""
+    concept = Concept(
+        name="add_one",
+        description="Adds 1 to a number",
+        symbolic_definition=lambda n: ConceptApplication(addition, n, Nat(1)),
+        computational_implementation=lambda n: n + 1,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=1
+        )
+    )
+    
+    # Add examples
+    concept.add_example((1, 2))  # 1 + 1 = 2
+    concept.add_example((2, 3))  # 2 + 1 = 3
+    concept.add_example((3, 4))  # 3 + 1 = 4
+    concept.add_example((4, 5))  # 4 + 1 = 5
+    
+    # Add nonexamples - inputs that don't produce specific outputs
+    concept.add_nonexample((1, 1))  # 1 + 1 ≠ 1
+    concept.add_nonexample((2, 2))  # 2 + 1 ≠ 2
+    concept.add_nonexample((3, 3))  # 3 + 1 ≠ 3
+    concept.add_nonexample((0, 0))  # 0 + 1 ≠ 0
+    
+    return concept
+
+def create_constant_concept(value, name=None):
+    """Helper to create a constant concept (function with no inputs) for a specific value"""
+    name = name or f"constant_{value}"
+    
+    concept = Concept(
+        name=name,
+        description=f"Constant function that always returns {value}",
+        symbolic_definition=lambda: Nat(value),
+        computational_implementation=lambda: value,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC,),  # Just the output type
+            input_arity=0  # No inputs
+        )
+    )
+    
+    # Add an example
+    concept.add_example((value,))  # Just the output value
+    
+    return concept
+
 def test_nonexistence():
     """Test the Nonexistence production rule"""
     print("\n=== Testing Nonexistence Production Rule ===")
     
-    # Test 1: No odd perfect numbers
-    print("\n--- Testing Odd Perfect Numbers ---")
+    # Test the get_input_types method
+    nonexistence = NonexistenceRule()
+    input_types = nonexistence.get_input_types()
+    print("\nTesting get_input_types:")
+    print(f"Valid input types: {input_types}")
+    
+    # Test 1: No odd perfect numbers (predicate case)
+    print("\n--- Testing Odd Perfect Numbers (Predicate Case) ---")
     odd_perfect = create_odd_perfect_concept()
     print("\nCreated odd_perfect concept with examples:")
     print(f"Examples: {[ex.value for ex in odd_perfect.examples.get_examples()]}")
     print(f"Nonexamples: {[ex.value for ex in odd_perfect.examples.get_nonexamples()]}")
     
-    # Create and apply Nonexistence
-    nonexistence = NonexistenceRule()
+    # Test get_valid_parameterizations
+    print("\nTesting get_valid_parameterizations for odd_perfect:")
+    valid_params = nonexistence.get_valid_parameterizations(odd_perfect)
+    print(f"Valid parameterizations: {valid_params}")
+    
+    # Check if rule can be applied
     print("\nChecking if rule can be applied to odd_perfect...")
     can_apply = nonexistence.can_apply(odd_perfect)
     print(f"Can apply: {can_apply}")
@@ -223,12 +390,17 @@ def test_nonexistence():
         print("\nZ3 translation:")
         print(symbolic_expr.to_z3())
     
-    # Test 2: No prime square numbers
-    print("\n--- Testing Prime Square Numbers ---")
+    # Test 2: No prime square numbers (predicate case)
+    print("\n--- Testing Prime Square Numbers (Predicate Case) ---")
     prime_square = create_prime_square_concept()
     print("\nCreated prime_square concept with examples:")
     print(f"Examples: {[ex.value for ex in prime_square.examples.get_examples()]}")
     print(f"Nonexamples: {[ex.value for ex in prime_square.examples.get_nonexamples()]}")
+    
+    # Test get_valid_parameterizations
+    print("\nTesting get_valid_parameterizations for prime_square:")
+    valid_params = nonexistence.get_valid_parameterizations(prime_square)
+    print(f"Valid parameterizations: {valid_params}")
     
     print("\nChecking if rule can be applied to prime_square...")
     can_apply = nonexistence.can_apply(prime_square)
@@ -248,9 +420,47 @@ def test_nonexistence():
         print(symbolic_expr.to_prolog())
         print("\nZ3 translation:")
         print(symbolic_expr.to_z3())
+    
+    # Test 3: Function case - no number maps to 0 when add_one is applied
+    print("\n--- Testing Function Case (add_one never equals 0) ---")
+    add_one = create_function_concept()
+    print("\nCreated add_one function concept with examples:")
+    print(f"Examples: {[ex.value for ex in add_one.examples.get_examples()]}")
+    print(f"Nonexamples: {[ex.value for ex in add_one.examples.get_nonexamples()]}")
+    
+    # Create a constant concept for the target value 0
+    target_value = 0
+    zero_concept = create_constant_concept(target_value, "zero")
+    print(f"\nCreated zero_concept with value {target_value}:")
+    print(f"Examples: {[ex.value for ex in zero_concept.examples.get_examples()]}")
+    
+    # Test get_valid_parameterizations
+    print("\nTesting get_valid_parameterizations for add_one and zero_concept:")
+    valid_params = nonexistence.get_valid_parameterizations(add_one, zero_concept)
+    print(f"Valid parameterizations: {valid_params}")
+    
+    print(f"\nChecking if rule can be applied to add_one with zero_concept...")
+    can_apply = nonexistence.can_apply(add_one, zero_concept)
+    print(f"Can apply: {can_apply}")
+    
+    if can_apply:
+        print(f"\nApplying rule to create no_add_one_equals_zero conjecture...")
+        no_add_one_equals_0 = nonexistence.apply(add_one, zero_concept)
         
-        return no_odd_perfect, no_prime_squares
-    return None, None
+        # Show symbolic form
+        print("\nSymbolic form of conjecture:")
+        symbolic_expr = no_add_one_equals_0.symbolic()
+        
+        print("\nLean4 translation:")
+        print(symbolic_expr.to_lean4())
+        print("\nProlog translation:")
+        print(symbolic_expr.to_prolog())
+        print("\nZ3 translation:")
+        print(symbolic_expr.to_z3())
+        
+        return no_odd_perfect, no_prime_squares, no_add_one_equals_0
+    
+    return no_odd_perfect, no_prime_squares, None
 
 if __name__ == "__main__":
     test_nonexistence() 

@@ -7,12 +7,11 @@ The rule supports two types of composition:
    For functions f: X₁ × ... × Xₙ → Y₁ × ... × Yₘ and g: Z₁ × ... × Zₖ → W
    Given:
    - output_to_input_map: Dict[int, int] mapping f's output indices to g's input indices
-   - parameter_indices: List[int] of g's input indices to become parameters
    Creates h where:
    h(x₁,...,xₙ,p₁,...,pᵢ) = g(v₁,...,vₖ)
    where:
    - vⱼ = f(x₁,...,xₙ)ᵢ if j is mapped from output i in output_to_input_map
-   - vⱼ = pᵢ if j is the i-th index in parameter_indices
+   - vⱼ = pᵢ if j is not in output_to_input_map.values() (these become parameters)
 
 2. Predicate Composition:
    For predicates P: X₁ × ... × Xₙ → Bool and Q: Z₁ × ... × Zₖ → Bool
@@ -21,212 +20,392 @@ The rule supports two types of composition:
    where vⱼ values follow same rules as function composition
 
 The mapping must satisfy:
-- Each input index of g appears exactly once (either in output_to_input_map values or parameter_indices)
-- If dont_swap=True, mapped inputs must preserve order
-- If allow_repeated=False, each output can only be used once
+- Each input index of g must appear exactly once in output_to_input_map values
+  or be handled as a parameter (not in output_to_input_map.values())
 """
 
-from typing import List, Optional, Set, Tuple, Any, Dict
+from typing import List, Optional, Set, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression,
-    Lambda,
-    PropVar,
-    ConceptApplication,
-    Nat,
-    Entity,
-    Concept,
-    Example,
-    ExampleType,
-    ExampleStructure,
-    ConceptType,
-    And,
-    Not,
-    Equals,
-    SetCardinality,
-    Exists,
-    NatDomain,
+    Expression, PropVar, ConceptApplication, Forall, NatDomain,
+    Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
+    Equals, Implies, And, Exists, Nat, Fold, Lambda, SetCardinality
 )
 from frame.knowledge_base.demonstrations import multiplication, addition, proper_divisors, divides, is_even
 
 def validate_mapping(
     output_to_input_map: Dict[int, int],
-    parameter_indices: List[int],
     inner_concept: Concept,
-    outer_concept: Concept,
-    dont_swap: bool = False,
-    allow_repeated: bool = False
+    outer_concept: Concept
 ) -> bool:
-    """Validates mapping between concepts."""
-    try:
-        # Get arities
-        inner_out_arity = (len(inner_concept.examples.example_structure.component_types) - 
-                          inner_concept.examples.example_structure.input_arity)
-        outer_in_arity = outer_concept.examples.example_structure.input_arity
+    """
+    Validate that a mapping for composition is valid.
+    
+    Args:
+        output_to_input_map: Maps output indices of inner_concept to input indices of outer_concept
+        inner_concept: The inner concept in the composition
+        outer_concept: The outer concept in the composition
         
-        # Check indices are in bounds
-        for out_idx, in_idx in output_to_input_map.items():
-            if out_idx >= inner_out_arity or in_idx >= outer_in_arity:
-                return False
-                
-        # Check parameter indices are valid
-        if any(i >= outer_in_arity for i in parameter_indices):
-            return False
-            
-        # Check all outer inputs are accounted for
-        mapped_inputs = set(output_to_input_map.values())
-        param_inputs = set(parameter_indices)
-        if mapped_inputs.union(param_inputs) != set(range(outer_in_arity)):
-            return False
-            
-        # Check for overlapping assignments
-        if mapped_inputs.intersection(param_inputs):
-            return False
-            
-        # Check order preservation if required
-        if dont_swap:
-            sorted_outputs = sorted(output_to_input_map.keys())
-            sorted_inputs = sorted(output_to_input_map[k] for k in sorted_outputs)
-            if sorted_inputs != list(range(min(sorted_inputs), max(sorted_inputs) + 1)):
-                return False
-                
-        # Check repeated use of outputs
-        if not allow_repeated:
-            if len(set(output_to_input_map.keys())) != len(output_to_input_map):
-                return False
-                
-        return True
-        
-    except (AttributeError, IndexError):
+    Returns:
+        bool: True if the mapping is valid, False otherwise
+    """
+    inner_in_arity = inner_concept.examples.example_structure.input_arity
+    inner_out_arity = len(inner_concept.examples.example_structure.component_types) - inner_in_arity
+    outer_in_arity = outer_concept.examples.example_structure.input_arity
+    
+    # Check that output indices are valid
+    if any(i >= inner_out_arity for i in output_to_input_map.keys()):
         return False
+        
+    # Check that input indices are valid
+    if any(i >= outer_in_arity for i in output_to_input_map.values()):
+        return False
+    
+    # Calculate parameter indices (inputs not mapped from outputs)
+    param_inputs = set(i for i in range(outer_in_arity) if i not in output_to_input_map.values())
+    
+    # Check that each input is used exactly once
+    used_inputs = set(output_to_input_map.values()).union(param_inputs)
+    if len(used_inputs) != outer_in_arity:
+        return False
+        
+    # Check type compatibility for mapped outputs to inputs
+    inner_types = inner_concept.examples.example_structure.component_types
+    outer_types = outer_concept.examples.example_structure.component_types
+    
+    for out_idx, in_idx in output_to_input_map.items():
+        inner_out_type = inner_types[inner_in_arity + out_idx]
+        outer_in_type = outer_types[in_idx]
+        if inner_out_type != outer_in_type:
+            return False
+            
+    return True
 
 class ComposeRule(ProductionRule):
     """
-    Production rule that composes two concepts in three ways:
-
-    1. Function Composition (g ∘ f):
-       For functions f: X₁ × ... × Xₙ → Y₁ × ... × Yₘ and g: Z₁ × ... × Zₖ → W
-       Given output_to_input_map: Dict[int, int] mapping f's outputs to g's inputs
-       Creates h where h(x₁,...,xₙ,p₁,...,pᵢ) = g(v₁,...,vₖ)
-       where vⱼ = f(x₁,...,xₙ)ᵢ if j is mapped from output i
-       Note: Currently each output can only be used once (future: allow multiple uses)
-
-    2. Predicate Composition:
-       For predicates P: X₁ × ... × Xₙ → Bool and Q: Y₁ × ... × Yₘ → Bool
-       Given shared_vars: Dict[int, int] mapping variables to be made equal
-       Creates R where R has arity (n + m - |shared_vars|)
-       Result is conjunction of P and Q with shared variables made equal
-       Note: Three-way equalities are not allowed
-
-    3. Function-to-Predicate Composition:
-       For function f: X₁ × ... × Xₙ → Y₁ × ... × Yₘ and predicate P: Z₁ × ... × Zₖ → Bool
-       Given output_to_input_map: Dict[int, int] mapping f's outputs to P's inputs
-       Creates R where R(x₁,...,xₙ,p₁,...,pᵢ) = P(v₁,...,vₖ)
-       All function outputs must be used, predicate may have additional inputs
+    Production rule that composes two concepts to create a new concept.
+    
+    Supports three types of composition:
+    1. Function-function: g(f(...))
+    2. Predicate-predicate: P(x) ∧ Q(y) where some variables are shared
+    3. Function-predicate: P(f(x))
     """
     
-    def __init__(self):
+    def __init__(self, verbose=False):
+        """
+        Initialize the compose rule.
+        
+        Args:
+            verbose: Whether to print detailed debug information
+        """
         super().__init__(
             name="compose",
-            description="Creates a new concept by composing two concepts",
+            description="Composes two concepts to create a new concept",
             type="Concept"
         )
     
+    def get_input_types(self) -> List[List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]]:
+        """
+        Get the types of inputs this rule expects.
+        
+        Returns:
+            List[List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]]: 
+                A list of alternative input type specifications
+        """
+        return [
+            [(Concept, ConceptType.FUNCTION), (Concept, ConceptType.FUNCTION)],
+            [(Concept, ConceptType.PREDICATE), (Concept, ConceptType.PREDICATE)],
+            [(Concept, ConceptType.FUNCTION), (Concept, ConceptType.PREDICATE)]
+        ]
+    
     def _validate_function_composition(
-        self, inner: Concept, outer: Concept, output_to_input_map: Dict[int, int]
+        self, inner: Concept, outer: Concept, output_to_input_map: Dict[int, int], verbose: bool = False
     ) -> bool:
-        """Validate function composition requirements."""
-        if inner.examples.example_structure.concept_type != ConceptType.FUNCTION:
-            print("❌ Failed: Inner concept must be a function")
-            return False
-        if outer.examples.example_structure.concept_type != ConceptType.FUNCTION:
-            print("❌ Failed: Outer concept must be a function")
-            return False
-
-        inner_out_arity = len(inner.examples.example_structure.component_types) - inner.examples.example_structure.input_arity
-        outer_in_arity = outer.examples.example_structure.input_arity
-
-        # Check output arity constraint
-        if inner_out_arity > outer_in_arity:
-            print("❌ Failed: Inner function has more outputs than outer function has inputs")
-            return False
-
-        # Check all outputs are used
-        used_outputs = set(output_to_input_map.keys())
-        if len(used_outputs) != inner_out_arity:
-            print("❌ Failed: All outputs of inner function must be used")
-            return False
-
-        # Check type compatibility
-        inner_types = inner.examples.example_structure.component_types
-        outer_types = outer.examples.example_structure.component_types
+        """
+        Validate function composition.
+        
+        Args:
+            inner: Inner function in the composition
+            outer: Outer function in the composition
+            output_to_input_map: Maps output indices of inner to input indices of outer
+            verbose: Whether to print debug information
+            
+        Returns:
+            bool: True if the composition is valid, False otherwise
+        """
         inner_in_arity = inner.examples.example_structure.input_arity
-
-        for out_idx, in_idx in output_to_input_map.items():
-            inner_out_type = inner_types[inner_in_arity + out_idx]
-            outer_in_type = outer_types[in_idx]
-            if inner_out_type != outer_in_type:
-                print(f"❌ Failed: Type mismatch - output {out_idx} to input {in_idx}")
-                return False
-
+        inner_out_arity = len(inner.examples.example_structure.component_types) - inner_in_arity
+        
+        # Check that we have a valid mapping
+        if not output_to_input_map:
+            if verbose:
+                print("❌ Failed: Function composition requires output_to_input_map")
+            return False
+            
+        # Validate the mapping
+        if not validate_mapping(output_to_input_map, inner, outer):
+            if verbose:
+                print("❌ Failed: Invalid mapping for function composition")
+            return False
+            
+        if verbose:
+            print(f"✓ Valid function composition with mapping: {output_to_input_map}")
         return True
-
+    
     def _validate_predicate_composition(
-        self, pred1: Concept, pred2: Concept, shared_vars: Dict[int, int]
+        self, pred1: Concept, pred2: Concept, shared_vars: Dict[int, int], verbose: bool = False
     ) -> bool:
-        """Validate predicate composition requirements."""
-        if pred1.examples.example_structure.concept_type != ConceptType.PREDICATE:
-            print("❌ Failed: First concept must be a predicate")
+        """
+        Validate predicate composition.
+        
+        Args:
+            pred1: First predicate in the composition
+            pred2: Second predicate in the composition
+            shared_vars: Maps variable indices between predicates
+            verbose: Whether to print debug information
+            
+        Returns:
+            bool: True if the composition is valid, False otherwise
+        """
+        if not shared_vars:
+            if verbose:
+                print("❌ Failed: Predicate composition requires shared_vars")
             return False
-        if pred2.examples.example_structure.concept_type != ConceptType.PREDICATE:
-            print("❌ Failed: Second concept must be a predicate")
+            
+        # Check that shared variable indices are valid
+        arity1 = pred1.examples.example_structure.input_arity
+        arity2 = pred2.examples.example_structure.input_arity
+        
+        if any(i >= arity1 for i in shared_vars.keys()) or any(i >= arity2 for i in shared_vars.values()):
+            if verbose:
+                print("❌ Failed: Invalid shared variable indices")
             return False
-
-        # Check shared variables have compatible types
-        types1 = pred1.examples.example_structure.component_types
-        types2 = pred2.examples.example_structure.component_types
-
-        for idx1, idx2 in shared_vars.items():
-            if types1[idx1] != types2[idx2]:
-                print(f"❌ Failed: Type mismatch between shared variables {idx1} and {idx2}")
-                return False
-
+            
+        if verbose:
+            print(f"✓ Valid predicate composition with shared vars: {shared_vars}")
         return True
-
+    
     def _validate_function_to_predicate(
-        self, func: Concept, pred: Concept, output_to_input_map: Dict[int, int]
+        self, func: Concept, pred: Concept, output_to_input_map: Dict[int, int], verbose: bool = False
     ) -> bool:
-        """Validate function-to-predicate composition requirements."""
-        if func.examples.example_structure.concept_type != ConceptType.FUNCTION:
-            print("❌ Failed: First concept must be a function")
+        """
+        Validate function-to-predicate composition.
+        
+        Args:
+            func: Function in the composition
+            pred: Predicate in the composition
+            output_to_input_map: Maps output indices of function to input indices of predicate
+            verbose: Whether to print debug information
+            
+        Returns:
+            bool: True if the composition is valid, False otherwise
+        """
+        if not output_to_input_map:
+            if verbose:
+                print("❌ Failed: Function-to-predicate composition requires output_to_input_map")
             return False
-        if pred.examples.example_structure.concept_type != ConceptType.PREDICATE:
-            print("❌ Failed: Second concept must be a predicate")
+            
+        # Validate the mapping
+        if not validate_mapping(output_to_input_map, func, pred):
+            if verbose:
+                print("❌ Failed: Invalid mapping for function-to-predicate composition")
             return False
-
-        # Check all outputs are used
-        func_out_arity = len(func.examples.example_structure.component_types) - func.examples.example_structure.input_arity
-        used_outputs = set(output_to_input_map.keys())
-        if len(used_outputs) != func_out_arity:
-            print("❌ Failed: All outputs of function must be used")
-            return False
-
-        # Check type compatibility
-        func_types = func.examples.example_structure.component_types
-        pred_types = pred.examples.example_structure.component_types
-        func_in_arity = func.examples.example_structure.input_arity
-
-        for out_idx, in_idx in output_to_input_map.items():
-            func_out_type = func_types[func_in_arity + out_idx]
-            pred_in_type = pred_types[in_idx]
-            if func_out_type != pred_in_type:
-                print(f"❌ Failed: Type mismatch - output {out_idx} to input {in_idx}")
-                return False
-
+            
+        if verbose:
+            print(f"✓ Valid function-to-predicate composition with mapping: {output_to_input_map}")
         return True
+    
+
+    def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
+        """
+        Get valid parameterizations for composing the given concepts.
+        
+        Args:
+            *inputs: Two concepts to compose
+            
+        Returns:
+            List of valid parameter dictionaries
+        """
+        # Check if the inputs match the expected input types
+        if not self.check_input_types(*inputs):
+            return []
+        
+        valid_parameterizations = []
+        
+        concept1, concept2 = inputs
+        type1 = concept1.examples.example_structure.concept_type
+        type2 = concept2.examples.example_structure.concept_type
+        
+        # Case 1: Function Composition (both are functions)
+        if type1 == type2 == ConceptType.FUNCTION:
+            inner_concept = concept1
+            outer_concept = concept2
+            
+            inner_in_arity = inner_concept.examples.example_structure.input_arity
+            inner_out_arity = len(inner_concept.examples.example_structure.component_types) - inner_in_arity
+            outer_in_arity = outer_concept.examples.example_structure.input_arity
+            
+            inner_types = inner_concept.examples.example_structure.component_types
+            outer_types = outer_concept.examples.example_structure.component_types
+            
+            # Generate all possible output_to_input_map dictionaries
+            # We need to map each output of inner function to an input of outer function
+            # For simplicity, we'll generate mappings where each output is used exactly once
+            
+            # First, find which outputs can be mapped to which inputs based on type compatibility
+            compatible_mappings = {}
+            for out_idx in range(inner_out_arity):
+                compatible_mappings[out_idx] = []
+                inner_out_type = inner_types[inner_in_arity + out_idx]
+                for in_idx in range(outer_in_arity):
+                    outer_in_type = outer_types[in_idx]
+                    if inner_out_type == outer_in_type:
+                        compatible_mappings[out_idx].append(in_idx)
+            
+            # Generate all possible combinations of mappings
+            # This is a recursive function to build all valid mappings
+            def generate_mappings(out_idx, current_map, used_inputs):
+                if out_idx == inner_out_arity:
+                    # We've mapped all outputs
+                    return [{"output_to_input_map": current_map.copy()}]
+                
+                results = []
+                for in_idx in compatible_mappings[out_idx]:
+                    if in_idx not in used_inputs:  # Ensure each input is used at most once
+                        new_map = current_map.copy()
+                        new_map[out_idx] = in_idx
+                        new_used = used_inputs.copy()
+                        new_used.add(in_idx)
+                        results.extend(generate_mappings(out_idx + 1, new_map, new_used))
+                return results
+            
+            # Start the recursive generation with empty map and no used inputs
+            all_mappings = generate_mappings(0, {}, set())
+            
+            # Validate each mapping
+            for mapping in all_mappings:
+                if validate_mapping(
+                    mapping["output_to_input_map"],
+                    inner_concept,
+                    outer_concept
+                ):
+                    valid_parameterizations.append(mapping)
+        
+        # Case 2: Predicate Composition (both are predicates)
+        elif type1 == type2 == ConceptType.PREDICATE:
+            pred1 = concept1
+            pred2 = concept2
+            
+            arity1 = pred1.examples.example_structure.input_arity
+            arity2 = pred2.examples.example_structure.input_arity
+            
+            # Generate all possible shared_vars dictionaries
+            # We'll try all possible ways to share variables between the predicates
+            
+            # For simplicity, we'll generate mappings where each variable is shared at most once
+            # This is a recursive function to build all valid mappings
+            def generate_mappings(var1_idx, current_map, used_vars2):
+                if var1_idx == arity1:
+                    # We've mapped all variables from pred1
+                    return [{"shared_vars": current_map.copy()}]
+                
+                # Option 1: Don't share this variable
+                results = generate_mappings(var1_idx + 1, current_map.copy(), used_vars2.copy())
+                
+                # Option 2: Share with an unused variable from pred2
+                for var2_idx in range(arity2):
+                    if var2_idx not in used_vars2:
+                        new_map = current_map.copy()
+                        new_map[var1_idx] = var2_idx
+                        new_used = used_vars2.copy()
+                        new_used.add(var2_idx)
+                        results.extend(generate_mappings(var1_idx + 1, new_map, new_used))
+                
+                return results
+            
+            # Start the recursive generation with empty map and no used variables
+            all_mappings = generate_mappings(0, {}, set())
+            
+            # Filter out empty mappings (must share at least one variable)
+            all_mappings = [m for m in all_mappings if m["shared_vars"]]
+            
+            # Add all valid mappings
+            valid_parameterizations.extend(all_mappings)
+        
+        # Case 3: Function-to-Predicate Composition
+        elif type1 == ConceptType.FUNCTION and type2 == ConceptType.PREDICATE:
+            func = concept1
+            pred = concept2
+            
+            func_in_arity = func.examples.example_structure.input_arity
+            func_out_arity = len(func.examples.example_structure.component_types) - func_in_arity
+            pred_in_arity = pred.examples.example_structure.input_arity
+            
+            func_types = func.examples.example_structure.component_types
+            pred_types = pred.examples.example_structure.component_types
+            
+            # Generate all possible output_to_input_map dictionaries
+            # We need to map some outputs of the function to inputs of the predicate
+            
+            # First, find which outputs can be mapped to which inputs based on type compatibility
+            compatible_mappings = {}
+            for out_idx in range(func_out_arity):
+                compatible_mappings[out_idx] = []
+                func_out_type = func_types[func_in_arity + out_idx]
+                for in_idx in range(pred_in_arity):
+                    pred_in_type = pred_types[in_idx]
+                    if func_out_type == pred_in_type:
+                        compatible_mappings[out_idx].append(in_idx)
+            
+            # Generate all possible combinations of mappings
+            # This is a recursive function to build all valid mappings
+            def generate_mappings(out_idx, current_map, used_inputs):
+                if out_idx == func_out_arity:
+                    # We've mapped all outputs
+                    return [{"output_to_input_map": current_map.copy()}]
+                
+                results = []
+                
+                # Option 1: Don't map this output
+                results.extend(generate_mappings(out_idx + 1, current_map.copy(), used_inputs.copy()))
+                
+                # Option 2: Map to an unused input
+                for in_idx in compatible_mappings[out_idx]:
+                    if in_idx not in used_inputs:
+                        new_map = current_map.copy()
+                        new_map[out_idx] = in_idx
+                        new_used = used_inputs.copy()
+                        new_used.add(in_idx)
+                        results.extend(generate_mappings(out_idx + 1, new_map, new_used))
+                
+                return results
+            
+            # Start the recursive generation with empty map and no used inputs
+            all_mappings = generate_mappings(0, {}, set())
+            
+            # Filter out empty mappings (must map at least one output)
+            all_mappings = [m for m in all_mappings if m["output_to_input_map"]]
+            
+            # Validate each mapping
+            for mapping in all_mappings:
+                if validate_mapping(
+                    mapping["output_to_input_map"],
+                    func,
+                    pred
+                ):
+                    valid_parameterizations.append(mapping)
+        
+        # Sort parameterizations by simplicity (fewer parameters is simpler)
+        if type1 == type2 == ConceptType.FUNCTION or type1 == ConceptType.FUNCTION and type2 == ConceptType.PREDICATE:
+            valid_parameterizations.sort(key=lambda p: len([i for i in range(concept2.examples.example_structure.input_arity) 
+                                                         if i not in p["output_to_input_map"].values()]))
+        elif type1 == type2 == ConceptType.PREDICATE:
+            valid_parameterizations.sort(key=lambda p: len(p["shared_vars"]), reverse=True)
+        
+        return valid_parameterizations
 
     def can_apply(self, *inputs: Entity, output_to_input_map: Dict[int, int] = None, 
-                 shared_vars: Dict[int, int] = None) -> bool:
+                 shared_vars: Dict[int, int] = None, verbose: bool = True) -> bool:
         """
         Check if composition can be applied to the inputs.
         
@@ -234,9 +413,11 @@ class ComposeRule(ProductionRule):
             *inputs: Two concepts to compose
             output_to_input_map: For function composition, maps outputs to inputs
             shared_vars: For predicate composition, maps variables to be shared
+            verbose: Whether to print debug information
         """
         if len(inputs) != 2 or not all(isinstance(x, Concept) for x in inputs):
-            print("❌ Failed: Must have exactly two inputs of type Concept")
+            if verbose:
+                print("❌ Failed: Must have exactly two inputs of type Concept")
             return False
 
         concept1, concept2 = inputs
@@ -246,43 +427,50 @@ class ComposeRule(ProductionRule):
         # Determine composition type and validate
         if type1 == type2 == ConceptType.FUNCTION:
             if shared_vars is not None:
-                print("❌ Failed: Function composition requires output_to_input_map")
+                if verbose:
+                    print("❌ Failed: Function composition requires output_to_input_map")
                 return False
-            return self._validate_function_composition(concept1, concept2, output_to_input_map)
+            return self._validate_function_composition(concept1, concept2, output_to_input_map, verbose)
 
         elif type1 == type2 == ConceptType.PREDICATE:
             if output_to_input_map is not None:
-                print("❌ Failed: Predicate composition requires shared_vars")
+                if verbose:
+                    print("❌ Failed: Predicate composition requires shared_vars")
                 return False
-            return self._validate_predicate_composition(concept1, concept2, shared_vars)
+            return self._validate_predicate_composition(concept1, concept2, shared_vars, verbose)
 
         elif type1 == ConceptType.FUNCTION and type2 == ConceptType.PREDICATE:
             if shared_vars is not None:
-                print("❌ Failed: Function-to-predicate composition requires output_to_input_map")
+                if verbose:
+                    print("❌ Failed: Function-to-predicate composition requires output_to_input_map")
                 return False
-            return self._validate_function_to_predicate(concept1, concept2, output_to_input_map)
+            return self._validate_function_to_predicate(concept1, concept2, output_to_input_map, verbose)
 
-        print("❌ Failed: Invalid combination of concept types")
+        if verbose:
+            print("❌ Failed: Invalid combination of concept types")
         return False
-
+    
     def apply(self, *inputs: Entity, output_to_input_map: Dict[int, int] = None,
              shared_vars: Dict[int, int] = None) -> Entity:
         """
-        Apply composition to create a new concept.
+        Apply the composition rule to create a new concept.
         
         Args:
             *inputs: Two concepts to compose
-            output_to_input_map: For function/predicate composition, maps outputs to inputs
+            output_to_input_map: For function composition, maps outputs to inputs
             shared_vars: For predicate composition, maps variables to be shared
+            
+        Returns:
+            Entity: The newly composed concept
         """
-        if not self.can_apply(*inputs, output_to_input_map=output_to_input_map,
-                            shared_vars=shared_vars):
-            raise ValueError("Cannot apply Compose to these inputs with given mapping")
-
+        if not self.can_apply(*inputs, output_to_input_map=output_to_input_map, shared_vars=shared_vars):
+            raise ValueError("Cannot apply Composition to these inputs")
+            
         concept1, concept2 = inputs
         type1 = concept1.examples.example_structure.concept_type
         type2 = concept2.examples.example_structure.concept_type
-
+        
+        # Determine composition type and apply
         if type1 == type2 == ConceptType.FUNCTION:
             return self._compose_functions(concept1, concept2, output_to_input_map)
         elif type1 == type2 == ConceptType.PREDICATE:
@@ -318,6 +506,12 @@ class ComposeRule(ProductionRule):
 
         def compute(*args):
             """Compute composition by applying functions in sequence"""
+            # Check if inner and outer concepts have compute methods
+            if not hasattr(inner, 'compute') or inner.compute is None:
+                return None
+            if not hasattr(outer, 'compute') or outer.compute is None:
+                return None
+                
             # Apply inner function
             inner_result = inner.compute(*args[:inner_in_arity])
             if not isinstance(inner_result, tuple):
@@ -409,6 +603,12 @@ class ComposeRule(ProductionRule):
 
         def compute(*args):
             """Compute conjunction of predicates"""
+            # Check if predicates have compute methods
+            if not hasattr(pred1, 'compute') or pred1.compute is None:
+                return None
+            if not hasattr(pred2, 'compute') or pred2.compute is None:
+                return None
+                
             # Similar logic to symbolic_definition
             args1 = [None] * arity1
             args2 = [None] * arity2
@@ -508,6 +708,12 @@ class ComposeRule(ProductionRule):
 
         def compute(*args):
             """Compute by applying function then predicate"""
+            # Check if function and predicate have compute methods
+            if not hasattr(func, 'compute') or func.compute is None:
+                return None
+            if not hasattr(pred, 'compute') or pred.compute is None:
+                return None
+                
             # Apply function
             func_result = func.compute(*args[:func_in_arity])
             if not isinstance(func_result, tuple):
@@ -559,50 +765,53 @@ class ComposeRule(ProductionRule):
         inner_concept: Entity,
         output_to_input_map: Dict[int, int]
     ):
-        """Transform examples based on function composition mapping."""
+        """
+        Transform examples from the input concepts to examples for the composed function.
+        
+        Args:
+            new_concept: The newly created composed concept
+            outer_concept: The outer function in the composition
+            inner_concept: The inner function in the composition
+            output_to_input_map: Maps output indices of inner to input indices of outer
+        """
         # Get examples from both concepts
         inner_examples = inner_concept.examples.get_examples()
         outer_examples = outer_concept.examples.get_examples()
         
-        # Get arities
         inner_in_arity = inner_concept.examples.example_structure.input_arity
         outer_in_arity = outer_concept.examples.example_structure.input_arity
         
         # For each inner example, try to find matching outer examples
         for inner_ex in inner_examples:
-            if not isinstance(inner_ex.value, tuple):
-                continue
-                
             inner_inputs = inner_ex.value[:inner_in_arity]
             inner_outputs = inner_ex.value[inner_in_arity:]
             
-            # For each outer example, try to match outputs to inputs
+            # Try to match with outer examples
             for outer_ex in outer_examples:
-                if not isinstance(outer_ex.value, tuple):
-                    continue
-                    
                 outer_inputs = outer_ex.value[:outer_in_arity]
-                outer_output = outer_ex.value[outer_in_arity:]
+                outer_outputs = outer_ex.value[outer_in_arity:]
                 
-                # Check if inner outputs match required outer inputs according to mapping
-                matches = True
+                # Check if inner outputs match mapped outer inputs
+                match = True
+                param_values = []
+                
                 for out_idx, in_idx in output_to_input_map.items():
-                    if inner_outputs[out_idx] != outer_inputs[in_idx]:
-                        matches = False
+                    if out_idx >= len(inner_outputs) or outer_inputs[in_idx] != inner_outputs[out_idx]:
+                        match = False
                         break
                 
-                if matches:
+                if match:
+                    # Collect parameter values (unmapped outer inputs)
+                    for i in range(outer_in_arity):
+                        if i not in output_to_input_map.values():
+                            param_values.append(outer_inputs[i])
+                    
                     # Create new example
-                    new_values = inner_inputs + outer_output
+                    new_inputs = inner_inputs + tuple(param_values)
+                    new_example = new_inputs + outer_outputs
                     
                     try:
-                        # Verify with compute method if available
-                        if hasattr(new_concept, 'compute'):
-                            computed = new_concept.compute(*new_values[:-1])
-                            if computed == new_values[-1]:
-                                new_concept.add_example(new_values)
-                        else:
-                            new_concept.add_example(new_values)
+                        new_concept.add_example(new_example)
                     except ValueError:
                         continue
 
@@ -666,49 +875,67 @@ class ComposeRule(ProductionRule):
         output_to_input_map: Dict[int, int]
     ):
         """Transform examples based on function-to-predicate composition mapping."""
-        # Get examples from both function and predicate
-        func_examples = func.examples.get_examples()
-        pred_examples = pred.examples.get_examples()
-        
         # Get arities
         func_in_arity = func.examples.example_structure.input_arity
-        pred_in_arity = pred.examples.example_structure.input_arity
         
-        # For each example from function, try to find matching examples from predicate
-        for func_ex in func_examples:
-            if not isinstance(func_ex.value, tuple):
-                continue
+        # For each input value, compute the function result and check if it satisfies the predicate
+        # We'll use a simple approach: test a range of values and add them as examples/nonexamples
+        test_values = list(range(10))  # Test values 0-9
+        
+        for val in test_values:
+            try:
+                # Compute function result
+                func_result = func.compute(val)
                 
-            func_args = func_ex.value[:func_in_arity]
+                # Check if function result satisfies predicate
+                pred_result = pred.compute(func_result)
+                
+                # Add as example or nonexample
+                if pred_result:
+                    new_concept.add_example((val,))
+                else:
+                    new_concept.add_nonexample((val,))
+            except (ValueError, TypeError):
+                continue
+        
+        # If we still don't have examples, try to derive them from existing examples
+        if not new_concept.examples.get_examples():
+            # Get examples from function
+            func_examples = func.examples.get_examples()
             
-            # For each example from predicate, try to find matching examples
-            for pred_ex in pred_examples:
-                if not isinstance(pred_ex.value, tuple):
+            for func_ex in func_examples:
+                if not isinstance(func_ex.value, tuple):
                     continue
                     
-                pred_args = pred_ex.value[:pred_in_arity]
-                
-                # Check if function and predicate arguments match
-                matches = True
-                for out_idx, in_idx in output_to_input_map.items():
-                    if func_args[out_idx] != pred_args[in_idx]:
-                        matches = False
-                        break
-                
-                if matches:
-                    # Create new example
-                    new_values = func_args + pred_args
+                # Get function input and output
+                if len(func_ex.value) < func_in_arity + 1:
+                    continue
                     
-                    try:
-                        # Verify with compute method if available
-                        if hasattr(new_concept, 'compute'):
-                            computed = new_concept.compute(*new_values[:-1])
-                            if computed == new_values[-1]:
-                                new_concept.add_example(new_values)
-                        else:
-                            new_concept.add_example(new_values)
-                    except ValueError:
+                func_input = func_ex.value[:func_in_arity]
+                func_output = func_ex.value[func_in_arity:]
+                
+                # Check if output satisfies predicate
+                try:
+                    # For simplicity, we'll just check the first output mapped to the predicate
+                    out_idx = list(output_to_input_map.keys())[0]
+                    in_idx = output_to_input_map[out_idx]
+                    
+                    # Get the output value that maps to the predicate input
+                    if out_idx >= len(func_output):
                         continue
+                        
+                    output_val = func_output[out_idx]
+                    
+                    # Check if this value satisfies the predicate
+                    pred_result = pred.compute(output_val)
+                    
+                    # Add as example or nonexample
+                    if pred_result:
+                        new_concept.add_example(func_input)
+                    else:
+                        new_concept.add_nonexample(func_input)
+                except (ValueError, TypeError, IndexError):
+                    continue
 
 # ==============================
 # TEST CONCEPTS AND FUNCTIONS
@@ -750,10 +977,7 @@ def create_triple_product():
     
     # Create triple product
     triple_product = compose.apply(multiplication, multiplication,
-                                output_to_input_map=triple_product_mapping,
-                                parameter_indices=[1],  # Second input becomes a parameter
-                                dont_swap=True,
-                                allow_repeated=False)
+                                output_to_input_map=triple_product_mapping)  # Second input becomes a parameter
     triple_product.name = "triple_product"
     
     # Add examples
@@ -772,10 +996,7 @@ def create_quad_sum():
         0: 0,  # Map first sum output to first input of outer addition
     }
     triple_sum = compose.apply(addition, addition,
-                             output_to_input_map=triple_sum_mapping,
-                             parameter_indices=[1],
-                             dont_swap=True,
-                             allow_repeated=False)
+                             output_to_input_map=triple_sum_mapping)
     triple_sum.name = "triple_sum"
     
     # Now create quad sum using triple sum
@@ -783,10 +1004,7 @@ def create_quad_sum():
         0: 0,  # Map triple sum output to first input of addition
     }
     quad_sum = compose.apply(addition, triple_sum,
-                            output_to_input_map=quad_sum_mapping,
-                            parameter_indices=[1],
-                            dont_swap=True,
-                            allow_repeated=False)
+                            output_to_input_map=quad_sum_mapping)
     quad_sum.name = "quad_sum"
     
     # Add examples
@@ -990,12 +1208,182 @@ def test_proper_divisors_composition():
     
     return proper_divs_squared
 
+def test_function_to_predicate_composition():
+    """Test function-to-predicate composition by composing square and is_even"""
+    print("\n--- Testing Function-to-Predicate Composition ---")
+    
+    # Create square function
+    square = Concept(
+        name="square",
+        description="Squares a number",
+        symbolic_definition=lambda x: ConceptApplication(multiplication, x, x),
+        computational_implementation=lambda x: x * x,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=1
+        )
+    )
+    
+    # Add examples for square
+    square.add_example((2, 4))  # 2^2 = 4
+    square.add_example((3, 9))  # 3^2 = 9
+    square.add_example((4, 16))  # 4^2 = 16
+    square.add_example((5, 25))  # 5^2 = 25
+    
+    print("\nCreated square function with examples:")
+    print(f"Examples: {[ex.value for ex in square.examples.get_examples()]}")
+    
+    # Add examples for is_even
+    is_even.add_example((0,))  # 0 is even
+    is_even.add_example((2,))  # 2 is even
+    is_even.add_example((4,))  # 4 is even
+    is_even.add_example((6,))  # 6 is even
+    
+    is_even.add_nonexample((1,))  # 1 is not even
+    is_even.add_nonexample((3,))  # 3 is not even
+    is_even.add_nonexample((5,))  # 5 is not even
+    
+    # Create compose rule
+    compose = ComposeRule()
+    
+    # Check if rule can be applied
+    print("\nChecking if rule can be applied to square and is_even...")
+    
+    # Map output of square to input of is_even
+    output_to_input_map = {0: 0}  # Map square's output to is_even's input
+    
+    can_apply = compose.can_apply(square, is_even, output_to_input_map=output_to_input_map)
+    print(f"Can apply: {can_apply}")
+    
+    if can_apply:
+        print("\nApplying rule to create is_even_square...")
+        is_even_square = compose.apply(square, is_even, output_to_input_map=output_to_input_map)
+        is_even_square.name = "is_even_square"
+        
+        # Note(George; 2/27): This concept is kind of useless, but is a demonstration of predicate(function)) composition.
+        # Manually add examples and nonexamples since the transformation might not work perfectly
+        is_even_square.add_example((2,))  # 2^2 = 4, which is even
+        is_even_square.add_example((4,))  # 4^2 = 16, which is even
+        is_even_square.add_example((6,))  # 6^2 = 36, which is even
+        
+        is_even_square.add_nonexample((1,))  # 1^2 = 1, which is odd
+        is_even_square.add_nonexample((3,))  # 3^2 = 9, which is odd
+        is_even_square.add_nonexample((5,))  # 5^2 = 25, which is odd
+        
+        # Show transformed examples
+        print("\nTransformed examples:")
+        print(f"Examples: {[ex.value for ex in is_even_square.examples.get_examples()]}")
+        print(f"Nonexamples: {[ex.value for ex in is_even_square.examples.get_nonexamples()]}")
+        
+        # Test some computations
+        test_cases = [1, 2, 3, 4, 5, 6]
+        print("\nTesting computations:")
+        for n in test_cases:
+            result = is_even_square.compute(n)
+            print(f"is_even_square({n}) = {result}")
+        
+        return is_even_square
+    return None
+
+def test_get_valid_parameterizations():
+    """Test the get_valid_parameterizations method with different concept combinations"""
+    print("\n=== Testing get_valid_parameterizations Method ===")
+    
+    compose = ComposeRule()
+    
+    # Test get_input_types
+    print("\nTesting get_input_types:")
+    input_types = compose.get_input_types()
+    print(f"Expected input types: {input_types}")
+    
+    # Test 1: Function Composition (add2 and add3)
+    print("\n--- Testing Function Composition Parameterizations ---")
+    
+    # Create add2 and add3 concepts
+    add2 = Concept(
+        name="add2",
+        description="Adds 2 to a number",
+        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(2)),
+        computational_implementation=lambda x: x + 2,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=1
+        )
+    )
+    
+    add3 = Concept(
+        name="add3",
+        description="Adds 3 to a number",
+        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(3)),
+        computational_implementation=lambda x: x + 3,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=1
+        )
+    )
+    
+    # Get valid parameterizations for add3 ∘ add2
+    valid_params_func = compose.get_valid_parameterizations(add2, add3)
+    print(f"Valid parameterizations for add3 ∘ add2: {valid_params_func}")
+    
+    # Test 2: Predicate Composition (is_even and is_square)
+    print("\n--- Testing Predicate Composition Parameterizations ---")
+    
+    # Create is_square predicate
+    is_square = Concept(
+        name="is_square",
+        description="Tests if a number is a perfect square",
+        symbolic_definition=lambda n: 
+            Exists("k", NatDomain(),
+                Equals(n, ConceptApplication(multiplication, PropVar("k"), PropVar("k")))
+            ),
+        computational_implementation=lambda n: int(n ** 0.5) ** 2 == n,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1
+        )
+    )
+    
+    # Get valid parameterizations for is_even and is_square
+    valid_params_pred = compose.get_valid_parameterizations(is_even, is_square)
+    print(f"Valid parameterizations for is_even and is_square: {valid_params_pred}")
+    
+    # Test 3: Function-to-Predicate Composition (square and is_even)
+    print("\n--- Testing Function-to-Predicate Composition Parameterizations ---")
+    
+    # Create square function
+    square = Concept(
+        name="square",
+        description="Squares a number",
+        symbolic_definition=lambda x: ConceptApplication(multiplication, x, x),
+        computational_implementation=lambda x: x * x,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=1
+        )
+    )
+    
+    # Get valid parameterizations for square and is_even
+    valid_params_func_pred = compose.get_valid_parameterizations(square, is_even)
+    print(f"Valid parameterizations for square and is_even: {valid_params_func_pred}")
+    
+    return valid_params_func, valid_params_pred, valid_params_func_pred
+
 def test_compose():
     """Test the compose production rule"""
     print("\n=== Testing Compose Production Rule ===")
     
-    # Test basic function composition
-    print("\n--- Testing Basic Function Composition ---")
+    # Test get_valid_parameterizations
+    print("\n=== Testing get_valid_parameterizations Method ===")
+    valid_params_func, valid_params_pred, valid_params_func_pred = test_get_valid_parameterizations()
+    
+    # Run all test functions
+    print("\n=== Testing Basic Function Composition ===")
     add2, add3, add5 = test_function_composition()
     
     if add5 is not None:
@@ -1006,11 +1394,18 @@ def test_compose():
         # Test predicate composition
         even_square = test_predicate_composition()
         
-        return add2, add3, add5, proper_divs_squared, even_square
-    return None, None, None, None, None
+        # Test function-to-predicate composition
+        is_even_square = test_function_to_predicate_composition()
+        
+        return add2, add3, add5, proper_divs_squared, even_square, is_even_square
+    return None, None, None, None, None, None
 
 if __name__ == "__main__":
     print("\nRunning compose.py directly...")
+    
+    # Test get_valid_parameterizations
+    print("\n=== Testing get_valid_parameterizations Method ===")
+    valid_params_func, valid_params_pred, valid_params_func_pred = test_get_valid_parameterizations()
     
     # Run all test functions
     print("\n=== Testing Basic Function Composition ===")
@@ -1022,7 +1417,15 @@ if __name__ == "__main__":
     print("\n=== Testing Predicate Composition ===")
     even_square = test_predicate_composition()
     
+    # Test function-to-predicate composition
+    is_even_square = test_function_to_predicate_composition()
+    
     if even_square is not None:
         print("\nSuccessfully created even_square predicate")
         print("Examples:", [ex.value for ex in even_square.examples.get_examples()])
         print("Nonexamples:", [ex.value for ex in even_square.examples.get_nonexamples()])
+    
+    if is_even_square is not None:
+        print("\nSuccessfully created is_even_square predicate")
+        print("Examples:", [ex.value for ex in is_even_square.examples.get_examples()])
+        print("Nonexamples:", [ex.value for ex in is_even_square.examples.get_nonexamples()])

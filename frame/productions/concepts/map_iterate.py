@@ -2,7 +2,7 @@
 This module implements the MapIterate production rule for iterating functions.
 """
 
-from typing import List, Optional, Set, Tuple, Any, Union
+from typing import List, Optional, Set, Tuple, Any, Union, Dict, Type
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression, Lambda, PropVar, ConceptApplication, Fold, Nat, Succ, Zero,
@@ -27,7 +27,41 @@ class MapIterateRule(ProductionRule):
             type="Concept"
         )
     
-    def can_apply(self, *inputs: Entity) -> bool:
+    def get_input_types(self) -> List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]:
+        """
+        Get the types of inputs this rule expects.
+        
+        Returns:
+            List[List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]]: 
+                A list of alternative input type specifications, where each alternative is a list of tuples.
+                This rule accepts either:
+                - A single unary function concept
+                - A binary function concept and a constant concept
+        """
+        # This rule can accept either:
+        # 1. A single unary function (input_arity=1)
+        # 2. A binary function (input_arity=2) and a constant concept (input_arity=0)
+        return [
+            [(Concept, ConceptType.FUNCTION)],  # Option 1: Single unary function
+            [(Concept, ConceptType.FUNCTION), (Concept, ConceptType.FUNCTION)]  # Option 2: Binary function + constant
+        ]
+    
+    def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
+        """
+        Get valid parameterizations for map iteration.
+        
+        Args:
+            *inputs: Either a single unary function or a binary function and an accumulator
+            
+        Returns:
+            List of valid parameter dictionaries (empty for this rule as it requires no parameters)
+        """
+        # This rule doesn't require any parameters, so just check if we can apply it
+        if self.can_apply(*inputs):
+            return [{}]  # No parameters needed
+        return []  # Invalid inputs
+
+    def can_apply(self, *inputs: Entity, verbose: bool = True) -> bool:
         """
         Check if this rule can be applied to the inputs.
         
@@ -41,52 +75,84 @@ class MapIterateRule(ProductionRule):
         2. First input must be a binary function
         3. Second input must be a constant (arity 0)
         4. Types must be numeric
-        """
-        print("Checking requirements:")
         
+        Args:
+            *inputs: Input entities to check
+            verbose: Whether to print debug information
+        """
+        if verbose:
+            print("Checking requirements:")
+        
+        # First check if inputs match any of our expected input type alternatives
+        if not self.check_input_types(*inputs):
+            if verbose:
+                print("❌ Failed: Inputs don't match expected types")
+            return False
+            
+        # Check if we have valid inputs
         if not inputs or not all(isinstance(x, Concept) for x in inputs):
-            print("❌ Failed: All inputs must be concepts")
+            if verbose:
+                print("❌ Failed: All inputs must be concepts")
             return False
             
         base_concept = inputs[0]
-        print(f"✓ First input is a concept: {base_concept.name}")
+        if verbose:
+            print(f"✓ First input is a concept: {base_concept.name}")
         
         # Check that the concept is a function
         if base_concept.examples.example_structure.concept_type != ConceptType.FUNCTION:
-            print("❌ Failed: First input concept must be a function")
+            if verbose:
+                print("❌ Failed: First input concept must be a function")
             return False
             
         # Get input arity
         input_arity = base_concept.examples.example_structure.input_arity
         
-        if input_arity == 1:  # Unary function case
+        # Unary function case
+        if input_arity == 1:
             if len(inputs) != 1:
-                print("❌ Failed: Unary function requires exactly one input")
+                if verbose:
+                    print("❌ Failed: Unary function requires exactly one input")
                 return False
-        elif input_arity == 2:  # Binary function case
+                
+            if verbose:
+                print("✓ Valid unary function")
+        # Binary function case
+        elif input_arity == 2:
             if len(inputs) != 2:
-                print("❌ Failed: Binary function requires two inputs")
+                if verbose:
+                    print("❌ Failed: Binary function requires two inputs")
                 return False
                 
             acc_concept = inputs[1]
-            if acc_concept.examples.example_structure.input_arity != 0:
-                print("❌ Failed: Second input must be a constant (arity 0)")
+            if not isinstance(acc_concept, Concept):
+                if verbose:
+                    print("❌ Failed: Second input must be a concept")
                 return False
                 
-            print(f"✓ Second input is a constant concept: {acc_concept.name}")
+            if acc_concept.examples.example_structure.input_arity != 0:
+                if verbose:
+                    print("❌ Failed: Second input must be a constant (arity 0)")
+                return False
+                
+            if verbose:
+                print(f"✓ Second input is a constant concept: {acc_concept.name}")
         else:
-            print("❌ Failed: Function must be unary or binary")
+            if verbose:
+                print("❌ Failed: Function must be unary or binary")
             return False
             
         # Check that all types are numeric
         component_types = base_concept.examples.example_structure.component_types
         if not all(t == ExampleType.NUMERIC for t in component_types):
-            print("❌ Failed: Function must map numeric domain to numeric domain")
+            if verbose:
+                print("❌ Failed: Function must map numeric domain to numeric domain")
             return False
             
-        print(f"✓ Valid {'binary' if input_arity == 2 else 'unary'} function domain -> domain")
+        if verbose:
+            print(f"✓ Valid {'binary' if input_arity == 2 else 'unary'} function domain -> domain")
         return True
-    
+
     def apply(self, *inputs: Entity) -> Entity:
         """
         Apply the map iteration rule to create a new concept.
@@ -222,79 +288,118 @@ one_concept = Concept(
 )
 
 def test_map_iteration():
-    """Test the MapIteration production rule"""
-    print("\n=== Testing MapIteration ===")
+    """Test the map iteration production rule"""
+    print("\n=== Testing MapIterate Production Rule ===")
     
-    # Test 1: successor -> addition
-    print("\n--- Testing successor -> addition ---")
-    succ_concept = create_successor_concept()
+    # Create a unary function (successor)
+    succ = create_successor_concept()
     
-    map_iter = MapIterateRule()
+    print("\nCreated successor concept with examples:")
+    print(f"Examples: {[ex.value for ex in succ.examples.get_examples()]}")
+    
+    # Create MapIterate rule
+    map_iterate = MapIterateRule()
+    
+    # Test get_input_types
+    print("\nTesting get_input_types:")
+    input_types = map_iterate.get_input_types()
+    print(f"Expected input types: {input_types}")
+    
+    # Test get_valid_parameterizations
+    print("\nTesting get_valid_parameterizations:")
+    
+    # Test with unary function (successor)
+    print("\nTesting with unary function (successor):")
+    valid_params_unary = map_iterate.get_valid_parameterizations(succ)
+    print(f"Valid parameterizations for successor: {valid_params_unary}")
+    
+    # Test with binary function (addition) and accumulator (zero)
+    from frame.knowledge_base.demonstrations import addition
+    print("\nTesting with binary function (addition) and accumulator (zero):")
+    valid_params_binary = map_iterate.get_valid_parameterizations(addition, zero_concept)
+    print(f"Valid parameterizations for addition + zero: {valid_params_binary}")
+    
+    # Test with invalid inputs
+    print("\nTesting with invalid inputs:")
+    
+    # Test with binary function but no accumulator
+    invalid_params1 = map_iterate.get_valid_parameterizations(addition)
+    print(f"Valid parameterizations for addition without accumulator (should be empty): {invalid_params1}")
+    
+    # Test with unary function and accumulator (should be invalid)
+    invalid_params2 = map_iterate.get_valid_parameterizations(succ, zero_concept)
+    print(f"Valid parameterizations for successor with accumulator (should be empty): {invalid_params2}")
+    
+    # Test applying the rule to successor (should create addition)
+    print("\n--- Testing Unary Function Case: Successor -> Addition ---")
     print("\nChecking if rule can be applied to successor...")
-    can_apply = map_iter.can_apply(succ_concept)
-    print(f"Can apply: {can_apply}")
+    can_apply_unary = map_iterate.can_apply(succ)
+    print(f"Can apply: {can_apply_unary}")
     
-    if can_apply:
-        print("\nApplying rule to create addition through iteration...")
-        add_concept = map_iter.apply(succ_concept)
-        add_concept.name = "addition"
+    if can_apply_unary:
+        print("\nApplying rule to create addition...")
+        addition_concept = map_iterate.apply(succ)
         
-        # Test computations
-        test_cases = [(3, 2), (0, 5), (5, 0)]
+        # Show transformed examples
+        print("\nTransformed examples:")
+        print(f"Examples: {[ex.value for ex in addition_concept.examples.get_examples()]}")
+        
+        # Test some computations
+        test_cases = [(2, 3), (5, 0), (1, 4)]
         print("\nTesting computations:")
-        for a, b in test_cases:
-            result = add_concept.compute(a, b)
-            print(f"{a} + {b} = {result}")
-            add_concept.add_example((a, b, result))
+        for a, n in test_cases:
+            result = addition_concept.compute(a, n)
+            print(f"{a} + {n} = {result}")
     
-        # Test 2: addition -> multiplication
-        print("\n--- Testing addition -> multiplication ---")
-        print("\nChecking if rule can be applied to addition with zero...")
-        can_apply = map_iter.can_apply(add_concept, zero_concept)
-        print(f"Can apply: {can_apply}")
+    # Test applying the rule to addition + zero (should create multiplication)
+    print("\n--- Testing Binary Function Case: Addition + Zero -> Multiplication ---")
+    print("\nChecking if rule can be applied to addition + zero...")
+    can_apply_binary = map_iterate.can_apply(addition, zero_concept)
+    print(f"Can apply: {can_apply_binary}")
+    
+    if can_apply_binary:
+        print("\nApplying rule to create multiplication...")
+        multiplication_concept = map_iterate.apply(addition, zero_concept)
         
-        if can_apply:
-            print("\nApplying rule to create multiplication through iteration...")
-            multiply_concept = map_iter.apply(add_concept, zero_concept)
-            multiply_concept.name = "multiplication"
-            
-            # Test computations
-            test_cases = [(2, 3), (3, 4), (5, 0), (0, 5)]
-            print("\nTesting computations:")
-            for a, b in test_cases:
-                result = multiply_concept.compute(a, b)
-                print(f"{a} * {b} = {result}")
-                multiply_concept.add_example((a, b, result))
-            
-            # Test 3: multiplication -> power
-            print("\n--- Testing multiplication -> power ---")
-            print("\nChecking if rule can be applied to multiplication with one...")
-            can_apply = map_iter.can_apply(multiply_concept, one_concept)
-            print(f"Can apply: {can_apply}")
-            
-            if can_apply:
-                print("\nApplying rule to create power through iteration...")
-                power_concept = map_iter.apply(multiply_concept, one_concept)
-                power_concept.name = "power"
-                
-                # Test computations
-                test_cases = [(2, 3), (3, 2), (5, 0), (0, 5)]
-                print("\nTesting computations:")
-                for a, b in test_cases:
-                    result = power_concept.compute(a, b)
-                    print(f"{a}^{b} = {result}")
-                    power_concept.add_example((a, b, result))
-                
-                # Test symbolic expressions
-                print("\nTesting symbolic expressions:")
-                a, b = PropVar("a"), PropVar("b")
-                print(f"Addition: {add_concept.symbolic(a, b)}")
-                print(f"Multiplication: {multiply_concept.symbolic(a, b)}")
-                print(f"Power: {power_concept.symbolic(a, b)}")
-                
-                return add_concept, multiply_concept, power_concept
+        # Show transformed examples
+        print("\nTransformed examples:")
+        print(f"Examples: {[ex.value for ex in multiplication_concept.examples.get_examples()]}")
+        
+        # Test some computations
+        test_cases = [(2, 3), (5, 0), (4, 1)]
+        print("\nTesting computations:")
+        for a, n in test_cases:
+            result = multiplication_concept.compute(a, n)
+            print(f"{a} * {n} = {result}")
     
-    return None, None, None
+    # Test applying the rule to multiplication + one (should create power)
+    print("\n--- Testing Binary Function Case: Multiplication + One -> Power ---")
+    
+    # Create multiplication concept if not already created
+    if 'multiplication_concept' not in locals():
+        from frame.knowledge_base.demonstrations import multiplication
+        multiplication_concept = multiplication
+    
+    print("\nChecking if rule can be applied to multiplication + one...")
+    can_apply_power = map_iterate.can_apply(multiplication_concept, one_concept)
+    print(f"Can apply: {can_apply_power}")
+    
+    if can_apply_power:
+        print("\nApplying rule to create power...")
+        power_concept = map_iterate.apply(multiplication_concept, one_concept)
+        
+        # Show transformed examples
+        print("\nTransformed examples:")
+        print(f"Examples: {[ex.value for ex in power_concept.examples.get_examples()]}")
+        
+        # Test some computations
+        test_cases = [(2, 3), (5, 0), (3, 2)]
+        print("\nTesting computations:")
+        for a, n in test_cases:
+            result = power_concept.compute(a, n)
+            print(f"{a}^{n} = {result}")
+    
+    return addition_concept, multiplication_concept, power_concept
 
 if __name__ == "__main__":
     test_map_iteration() 

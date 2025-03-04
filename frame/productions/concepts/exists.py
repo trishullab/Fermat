@@ -2,7 +2,7 @@
 This module implements the Exists production rule for factoring out arguments via existential quantification.
 """
 
-from typing import List, Optional, Set, Tuple, Any
+from typing import List, Optional, Set, Tuple, Any, Dict, Type
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
@@ -21,6 +21,7 @@ from frame.knowledge_base.entities import (
     Equals,
 )
 from frame.knowledge_base.demonstrations import divides, is_even, addition, multiplication
+import itertools
 
 
 # TODO(George; 2/14): Deliberate on whether the exists rule should allow ``existing out'' all of the arguments to form a conjecture.
@@ -47,7 +48,58 @@ class ExistsRule(ProductionRule):
             type="Concept",
         )
 
-    def can_apply(self, *inputs: Entity, indices_to_quantify: List[int]) -> bool:
+    def get_input_types(self) -> List[Tuple[Type, List[ConceptType]]]:
+        """Return the expected input types for this rule.
+        
+        The exists rule accepts a single concept that must be either a predicate or a function.
+        """
+        return [
+            (Concept, [ConceptType.PREDICATE, ConceptType.FUNCTION])
+        ]
+
+    def get_valid_parameterizations(self, *inputs: Any) -> List[Dict[str, Any]]:
+        """Return valid parameterizations for existentially quantifying the given concept.
+        
+        Args:
+            *inputs: A single concept to apply the exists rule to.
+            
+        Returns:
+            A list of dictionaries, where each dictionary contains a key 'indices_to_quantify'
+            with a list of valid indices that can be quantified over.
+        """
+        if len(inputs) != 1:
+            return []
+        
+        concept = inputs[0]
+        if not isinstance(concept, Concept):
+            return []
+            
+        if concept.examples.example_structure.concept_type not in [ConceptType.PREDICATE, ConceptType.FUNCTION]:
+            return []
+            
+        # Get the input arity of the concept
+        input_arity = concept.examples.example_structure.input_arity
+        
+        # Generate all possible combinations of indices to quantify
+        # We start from combinations of size 1 (quantify over one index)
+        valid_parameterizations = []
+        
+        # Limit the number of parameterizations to avoid combinatorial explosion
+        max_parameterizations = 100
+        
+        # Generate all possible combinations of indices to quantify
+        for size in range(1, input_arity + 1):
+            for indices in itertools.combinations(range(input_arity), size):
+                valid_parameterizations.append({
+                    'indices_to_quantify': list(indices)
+                })
+                
+                if len(valid_parameterizations) >= max_parameterizations:
+                    return valid_parameterizations
+                    
+        return valid_parameterizations
+
+    def can_apply(self, *inputs: Entity, indices_to_quantify: List[int], verbose: bool = True) -> bool:
         """
         Check if this rule can be applied to the inputs.
 
@@ -57,21 +109,29 @@ class ExistsRule(ProductionRule):
         3. For functions: Input concept must take at least one argument
         4. Indices to quantify must be valid for the concept's arity
         5. At least one argument must remain unquantified for predicates
+        
+        Args:
+            *inputs: Input entities to check
+            indices_to_quantify: List of indices to quantify
+            verbose: Whether to print debug information
         """
-        print("Checking requirements:")
-        print(f"Number of inputs: {len(inputs)}")
-        if len(inputs) > 0:
-            print(f"First input type: {type(inputs[0])}")
-            print(f"First input module: {type(inputs[0]).__module__}")
-            print(f"Is instance check: {isinstance(inputs[0], Concept)}")
-            print(f"Concept class module: {Concept.__module__}")
+        if verbose:
+            print("Checking requirements:")
+            print(f"Number of inputs: {len(inputs)}")
+            if len(inputs) > 0:
+                print(f"First input type: {type(inputs[0])}")
+                print(f"First input module: {type(inputs[0]).__module__}")
+                print(f"Is instance check: {isinstance(inputs[0], Concept)}")
+                print(f"Concept class module: {Concept.__module__}")
 
         if len(inputs) != 1 or not isinstance(inputs[0], Concept):
-            print("❌ Failed: Must have exactly one input of type Concept")
+            if verbose:
+                print("❌ Failed: Must have exactly one input of type Concept")
             return False
 
         concept = inputs[0]
-        print(f"✓ Input is a concept: {concept.name}")
+        if verbose:
+            print(f"✓ Input is a concept: {concept.name}")
 
         try:
             # Get input arity from example structure
@@ -80,40 +140,49 @@ class ExistsRule(ProductionRule):
             
             if is_function:
                 if arity < 1:
-                    print("❌ Failed: Function must take at least one argument")
+                    if verbose:
+                        print("❌ Failed: Function must take at least one argument")
                     return False
             else:  # Predicate case
                 if arity <= 1:
-                    print("❌ Failed: Predicate must take multiple arguments")
+                    if verbose:
+                        print("❌ Failed: Predicate must take multiple arguments")
                     return False
 
-            print(f"✓ Concept takes {arity} arguments")
+            if verbose:
+                print(f"✓ Concept takes {arity} arguments")
 
             # Validate indices to quantify
             if not indices_to_quantify:
-                print("❌ Failed: Must specify at least one index to quantify")
+                if verbose:
+                    print("❌ Failed: Must specify at least one index to quantify")
                 return False
 
             if is_function and max(indices_to_quantify) > arity:
-                print("❌ Failed: Indices to quantify exceed concept arity")
+                if verbose:
+                    print("❌ Failed: Indices to quantify exceed concept arity")
                 return False
 
             if not is_function and len(indices_to_quantify) >= arity:
-                print("❌ Failed: Cannot quantify over all arguments for predicates")
+                if verbose:
+                    print("❌ Failed: Cannot quantify over all arguments for predicates")
                 return False
 
             # Add check in can_apply to prevent quantifying over outputs
             if is_function:
                 num_inputs = concept.examples.example_structure.input_arity
                 if any(i >= num_inputs for i in indices_to_quantify):
-                    print("❌ Failed: Cannot quantify over function outputs")
+                    if verbose:
+                        print("❌ Failed: Cannot quantify over function outputs")
                     return False
 
-            print(f"✓ Valid indices to quantify: {indices_to_quantify}")
+            if verbose:
+                print(f"✓ Valid indices to quantify: {indices_to_quantify}")
             return True
 
         except AttributeError as e:
-            print(f"❌ Failed: {str(e)}")
+            if verbose:
+                print(f"❌ Failed: {str(e)}")
             return False
 
     def apply(self, *inputs: Entity, indices_to_quantify: List[int]) -> Entity:
@@ -384,8 +453,6 @@ def create_multi_output_function():
         )
     )
     
-    print('\n I AM HERE HAHAHAHA')
-    print(concept)
     # Add examples
     concept.add_example((3, 2, 5, 6))    # 3+2=5, 3*2=6
     concept.add_example((5, 3, 8, 15))   # 5+3=8, 5*3=15
@@ -398,6 +465,12 @@ def create_multi_output_function():
 def test_exists():
     """Test the Exists production rule"""
     print("\n=== Testing Exists Production Rule ===")
+    
+    # Test the get_input_types method
+    exists = ExistsRule()
+    input_types = exists.get_input_types()
+    print("\nExpected input types:")
+    print(input_types)
     
     # Test 1: Basic function case (square)
     print("\n--- Testing Basic Function Case (square) ---")
@@ -414,8 +487,12 @@ def test_exists():
     square.add_example((3, 9))  # 3^2 = 9
     square.add_example((4, 16))  # 4^2 = 16
     
+    # Test get_valid_parameterizations for square
+    print("\nValid parameterizations for square:")
+    valid_params = exists.get_valid_parameterizations(square)
+    print(valid_params)
+    
     # Create is_square predicate through exists
-    exists = ExistsRule()
     print("\nChecking if rule can be applied to square...")
     can_apply = exists.can_apply(square, indices_to_quantify=[0])
     print(f"Can apply: {can_apply}")
@@ -439,6 +516,11 @@ def test_exists():
     
     # Test 2: Multiple quantification patterns with multiplication
     print("\n--- Testing Multiple Quantification Patterns (multiplication) ---")
+    
+    # Test get_valid_parameterizations for multiplication
+    print("\nValid parameterizations for multiplication:")
+    valid_params = exists.get_valid_parameterizations(multiplication)
+    print(valid_params)
     
     # Test 2a: Quantify over first input to get has_factor
     print("\nCreating has_factor predicate by quantifying over first input...")
@@ -487,6 +569,11 @@ def test_exists():
     # Test 3: Function with multiple outputs
     print("\n--- Testing Function with Multiple Outputs ---")
     add_subtract = create_multi_output_function()
+    
+    # Test get_valid_parameterizations for add_subtract
+    print("\nValid parameterizations for add_subtract:")
+    valid_params = exists.get_valid_parameterizations(add_subtract)
+    print(valid_params)
     
     # Test 3a: Quantify over first input to get can_add_subtract_to(y, sum, diff)
     print("\nCreating can_add_subtract_to predicate by quantifying over first input...")
