@@ -18,12 +18,12 @@ import pickle
 import dill
 import logging
 
-from knowledge_base.entities import (
+from frame.knowledge_base.entities import (
     Entity, Concept, Conjecture, Theorem, Example
 )
-from productions.base import ProductionRule
-from provers.base_prover import ProofResult
-from provers.proof import Proof
+from frame.productions.base import ProductionRule
+from frame.provers.base_prover import ProofResult
+from frame.provers.proof import Proof
 
 logger = logging.getLogger(__name__)
 
@@ -102,8 +102,22 @@ class KnowledgeGraph(nx.DiGraph):
         """Check if an edge of the given type already exists between the nodes."""
         if not self.has_edge(source, target):
             return False
-        return any(d.get('relation') == relation 
-                  for d in self.get_edge_data(source, target).values())
+        
+        # Get all edge data between source and target
+        edge_data_dict = self.get_edge_data(source, target)
+        
+        # Check each edge data
+        for d in edge_data_dict.values():
+            # Handle case where d is a RelationType directly
+            if isinstance(d, RelationType):
+                if d == relation:
+                    return True
+            # Handle case where d is a dictionary with 'relation' key
+            elif isinstance(d, dict) and 'relation' in d:
+                if d['relation'] == relation:
+                    return True
+        
+        return False
 
     def add_concept(self, concept: Concept, construction_step: Optional[ConstructionStep] = None) -> str:
         """Add a concept to the knowledge graph if it doesn't already exist."""
@@ -133,9 +147,9 @@ class KnowledgeGraph(nx.DiGraph):
         # Check if conjecture already exists
         existing_id = self._find_duplicate_entity(conjecture)
         if existing_id is not None:
-            logger.warning(f"Conjecture {conjecture.name} already exists with ID {existing_id}")
+            logger.warning(f"Conjecture already exists with ID {existing_id}")
             return existing_id
-
+            
         # If conjecture doesn't exist, add it normally
         node_id = self._generate_node_id("conjecture")
         super().add_node(
@@ -156,9 +170,9 @@ class KnowledgeGraph(nx.DiGraph):
         # Check if theorem already exists
         existing_id = self._find_duplicate_entity(theorem)
         if existing_id is not None:
-            logger.warning(f"Theorem {theorem.name} already exists with ID {existing_id}")
+            logger.warning(f"Theorem already exists with ID {existing_id}")
             return existing_id
-
+            
         # If theorem doesn't exist, add it normally
         node_id = self._generate_node_id("theorem")
         super().add_node(
@@ -448,8 +462,6 @@ class KnowledgeGraph(nx.DiGraph):
     def visualize_construction_tree(self, output_file: str = None):
         """Visualize the construction tree using NetworkX's layout algorithms."""
         if output_file:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_file = f"data/visualizations/{output_file}_{timestamp}"
             print(f"\nGenerating construction tree visualization: {output_file}")
 
         dot = Digraph(comment="Construction Tree", format="png")
@@ -530,10 +542,13 @@ class KnowledgeGraph(nx.DiGraph):
             print("Construction tree visualization complete")
 
     def visualize_dependency_graph(self, output_file: str = None):
-        """Visualize all relationships between entities."""
+        """
+        Visualize the dependency graph showing how entities depend on each other.
+        
+        This shows a more compact view than the construction tree, focusing on
+        which entities are used by which other entities.
+        """
         if output_file:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_file = f"data/visualizations/{output_file}_{timestamp}"
             print(f"\nGenerating dependency graph visualization: {output_file}")
 
         dot = Digraph(comment="Dependency Graph", format="png")
@@ -616,19 +631,23 @@ class KnowledgeGraph(nx.DiGraph):
             dot.edge(u, v, label=label, fontsize="8")
 
         if output_file:
-            print(f"Rendering dependency graph to: {output_file}")
             dot.render(output_file, view=False)
-            print("Dependency graph visualization complete")
-
-    def visualize_concept_map(
-        self, root_id: str, depth: int = 2, output_file: str = None
-    ):
-        """Create a concept map visualization starting from a given root node."""
+    
+    def visualize_concept_map(self, root_id: str, depth: int = 2, output_file: str = None):
+        """
+        Visualize a concept map centered around a specific entity.
+        
+        Args:
+            root_id: ID of the central entity
+            depth: How many steps to traverse from the root
+            output_file: Path to save the visualization
+        """
         if output_file:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_file = f"data/visualizations/{output_file}_{timestamp}"
-
-        dot = Digraph(comment="Concept Map", format="png")
+            print(f"\nGenerating concept map visualization for {root_id}: {output_file}")
+        
+        dot = Digraph(comment=f'Concept Map for {root_id}', format='png')
+        dot.attr(rankdir='TB')
+        
         visited = set()
 
         def add_related_nodes(node_id: str, current_depth: int):
@@ -702,6 +721,9 @@ class KnowledgeGraph(nx.DiGraph):
 
         This saves the complete graph structure including all concepts and their implementations.
         Dill is used instead of pickle because it can handle local lambda functions.
+        
+        Args:
+            filepath: Path where the graph should be saved
         """
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         if not filepath.startswith("data/graphs/"):
