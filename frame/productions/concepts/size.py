@@ -2,7 +2,7 @@
 This module implements the Size production rule for sets and predicates.
 """
 
-from typing import Optional, Tuple, List, Set
+from typing import Optional, Tuple, List, Set, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     ConceptApplication,
@@ -20,6 +20,7 @@ from frame.knowledge_base.entities import (
     Lambda,
     TupleDomain
 )
+from itertools import combinations
 
 
 class SizeRule(ProductionRule):
@@ -45,12 +46,74 @@ class SizeRule(ProductionRule):
             type="Concept",
         )
 
+    def get_input_types(self) -> List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]:
+        """
+        Get the types of inputs this rule expects.
+        
+        Returns:
+            List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]: 
+                A list containing a single tuple for the concept (set or predicate)
+        """
+        # This rule accepts either:
+        # 1. A set concept (output type is SET)
+        # 2. A predicate concept
+        return [(Concept, [ConceptType.PREDICATE, ConceptType.FUNCTION])]  # Function with SET output is also valid
+    
+    def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
+        """
+        Get valid parameterizations for applying the size rule to the given concept.
+        
+        Args:
+            *inputs: A single concept (set or predicate)
+            
+        Returns:
+            List of valid parameter dictionaries, each containing:
+            - indices_to_quantify: List of indices to quantify over (for predicates)
+            
+        Note:
+            For set concepts, returns a single empty dictionary (no parameters needed).
+            For predicate concepts, returns dictionaries for all valid combinations of indices.
+            If there are more than 100 valid parameterizations, returns a limited set.
+        """
+        # Check if we have the right number and types of inputs
+        if len(inputs) != 1 or not isinstance(inputs[0], Concept):
+            return []
+            
+        concept = inputs[0]
+        comp_types = concept.examples.example_structure.component_types
+        input_arity = concept.examples.example_structure.input_arity
+        
+        # Case 1: Set concept (output type is SET)
+        if comp_types[-1] == ExampleType.SET:
+            return [{}]  # No parameters needed for set concepts
+        
+        # Case 2: Predicate concept
+        if concept.examples.example_structure.concept_type != ConceptType.PREDICATE:
+            return []  # Not a predicate or set concept
+        
+        valid_parameterizations = []
+        
+        # Generate all possible combinations of indices to quantify
+        # We need at least one index to quantify
+        for size in range(1, input_arity + 1):
+            for indices in combinations(range(input_arity), size):
+                valid_parameterizations.append({"indices_to_quantify": list(indices)})
+        
+        # Limit the number of parameterizations to 100 if needed
+        if len(valid_parameterizations) > 100:
+            # Sort by the size of indices_to_quantify (smaller is better - more specific)
+            valid_parameterizations.sort(key=lambda p: len(p["indices_to_quantify"]))
+            valid_parameterizations = valid_parameterizations[:100]
+        
+        return valid_parameterizations
+
     def can_apply(
-        self, *inputs: Entity, indices_to_quantify: Optional[List[int]] = None
+        self, *inputs: Entity, indices_to_quantify: Optional[List[int]] = None, verbose: bool = True
     ) -> bool:
         # Expect exactly one input concept.
         if len(inputs) != 1 or not isinstance(inputs[0], Concept):
-            print("❌ Failed: Must have exactly one input of type Concept")
+            if verbose:
+                print("❌ Failed: Must have exactly one input of type Concept")
             return False
 
         concept = inputs[0]
@@ -60,35 +123,39 @@ class SizeRule(ProductionRule):
         # If the concept's output is a set, then indices_to_quantify should not be provided.
         if comp_types[-1] == ExampleType.SET:
             if indices_to_quantify is not None and len(indices_to_quantify) > 0:
-                print(
-                    "❌ Failed: For set concepts, do not specify indices to quantify over"
-                )
+                if verbose:
+                    print(
+                        "❌ Failed: For set concepts, do not specify indices to quantify over"
+                    )
                 return False
             return True
 
         # Otherwise, for predicate concepts, indices_to_quantify must be provided and non-empty.
         if concept.examples.example_structure.concept_type != ConceptType.PREDICATE:
-            print(
-                "❌ Failed: Concept must be either a set (output type SET) or a predicate"
-            )
+            if verbose:
+                print(
+                    "❌ Failed: Concept must be either a set (output type SET) or a predicate"
+                )
             return False
 
         if indices_to_quantify is None or len(indices_to_quantify) == 0:
-            print(
-                "❌ Failed: Must specify at least one index to quantify over for predicate concepts"
-            )
+            if verbose:
+                print(
+                    "❌ Failed: Must specify at least one index to quantify over for predicate concepts"
+                )
             return False
 
         for idx in indices_to_quantify:
             if not (0 <= idx < input_arity):
-                print(f"❌ Failed: Index {idx} to quantify is out of range")
+                if verbose:
+                    print(f"❌ Failed: Index {idx} to quantify is out of range")
                 return False
         return True
 
     def apply(
-        self, *inputs: Entity, indices_to_quantify: Optional[List[int]] = None
+        self, *inputs: Entity, indices_to_quantify: Optional[List[int]] = None, verbose: bool = False
     ) -> Entity:
-        if not self.can_apply(*inputs, indices_to_quantify=indices_to_quantify):
+        if not self.can_apply(*inputs, indices_to_quantify=indices_to_quantify, verbose=verbose):
             raise ValueError("Cannot apply SizeRule to these inputs")
 
         concept = inputs[0]
@@ -316,6 +383,19 @@ def test_tau_example_transformation():
     """
     from frame.knowledge_base.demonstrations import divides
 
+    # Create a size rule
+    size_rule = SizeRule()
+    
+    # Test get_input_types
+    print("\nTesting get_input_types:")
+    input_types = size_rule.get_input_types()
+    print(f"Expected input types: {input_types}")
+    
+    # Test get_valid_parameterizations for divides
+    print("\nTesting get_valid_parameterizations for divides:")
+    valid_params = size_rule.get_valid_parameterizations(divides)
+    print(f"Valid parameterizations: {valid_params}")
+
     # Add examples for number 4:
     divides.add_example((1, 4))
     divides.add_example((2, 4))
@@ -333,13 +413,12 @@ def test_tau_example_transformation():
     divides.add_example((6, 12))
     divides.add_example((12, 12))
 
-    size_rule = SizeRule()
     tau = size_rule.apply(divides, indices_to_quantify=[0])
     tau.name = "tau"
 
     # After transformation, tau's examples should be tuples of (n, count)
     examples = tau.examples.get_examples()
-    print("Transformed examples for tau:")
+    print("\nTransformed examples for tau:")
     for ex in examples:
         print(ex.value)
     # We expect:
@@ -353,9 +432,12 @@ def test_tau_example_transformation():
     assert found_12, "Expected tau(12)=6 in transformed examples"
 
 
-
 def test_size():
-    print("Running tau example transformation test...")
+    """Test the size production rule"""
+    print("\n=== Testing Size Production Rule ===")
+    
+    # Test tau example transformation
+    print("\nRunning tau example transformation test...")
     test_tau_example_transformation()
     print("All tau tests passed.")
 
