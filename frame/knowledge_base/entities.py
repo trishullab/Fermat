@@ -982,6 +982,7 @@ class ConceptType(Enum):
     RELATION = "relation"  # General n-ary relation
     FUNCTION = "function"  # Maps inputs to outputs
     PREDICATE = "predicate"  # Special case: returns boolean
+    CONSTANT = "constant"  # Represents a fixed mathematical object
 
 
 class ExampleStructure:

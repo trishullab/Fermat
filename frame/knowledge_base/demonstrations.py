@@ -59,13 +59,6 @@ from frame.knowledge_base.entities import (
 # Arithmetic/Number Theory Concepts & Conjectures
 # =============================================================================
 
-one = Concept(
-    name="one",
-    description="The number one",
-    symbolic_definition=lambda: Nat(1),
-    computational_implementation=lambda: 1,
-)
-
 addition = Concept(
     name="addition",
     description="Addition of natural numbers defined by repeated succession",
@@ -336,6 +329,7 @@ lcm = Concept(
         input_arity=2,
     ),
 )
+
 
 # TODO(George; 2/14): Reconsider example_structure for conjectures. Different conjectures may need different
 # example handling approaches. For instance, some conjectures might need counterexamples, others might
@@ -832,6 +826,7 @@ is_isomorphic = Concept(
             ),
         ),
     ),
+    computational_implementation=None,
     example_structure=ExampleStructure(
         concept_type=ConceptType.RELATION,
         component_types=(ExampleType.GROUP, ExampleType.GROUP),
