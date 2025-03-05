@@ -133,7 +133,10 @@ class MathEnv(gym.Env):
         print(f"\nTrying rule: {rule.name}")
         print(f"  Input entities: {input_entity_names}")
         print(f"  Parameters: {action_obj.params}")
-        
+
+        self.current_step += 1
+        done = self.current_step >= self.max_steps
+
         # Apply the rule
         try:
             # Apply the rule without verbose parameter
@@ -188,12 +191,6 @@ class MathEnv(gym.Env):
             # Compute reward
             reward = self._compute_reward([new_entity_id])
             
-            # Update step counter
-            self.current_step += 1
-            
-            # Check if done
-            done = self.current_step >= self.max_steps
-            
             # Update info with success data
             info['new_entities'] = [new_entity_id]
             info['rule_applied'] = rule.name
@@ -208,7 +205,7 @@ class MathEnv(gym.Env):
             # Return the unchanged graph with error information
             info['error'] = str(error_traceback)
             
-            return self.graph, 0.0, False, False, info
+            return self.graph, 0.0, done, False, info
     
     def _compute_valid_actions(self) -> List[ValidAction]:
         """
