@@ -1,0 +1,215 @@
+"""
+Run the succ_zero_experiment configuration for mathematical discovery using TheoryBuilder.
+
+This script runs an experiment starting with just the Zero and Successor concepts,
+using a random policy to select actions for a specified number of steps, and saves 
+the resulting knowledge graph along with the discovered concepts and conjectures.
+
+This version uses the TheoryBuilder class, which is the recommended way to run
+mathematical discovery experiments in the FRAME framework.
+"""
+
+import os
+import sys
+import logging
+from datetime import datetime
+
+print("Starting run_succ_zero_with_theory_builder.py")
+print(f"Python version: {sys.version}")
+print(f"Current directory: {os.getcwd()}")
+
+try:
+    import hydra
+    from omegaconf import OmegaConf
+    from frame.theory_builder import TheoryBuilder
+    from frame.knowledge_base.knowledge_graph import KnowledgeGraph
+    
+    print("All imports successful")
+except ImportError as e:
+    print(f"Import error: {e}")
+    sys.exit(1)
+
+def print_discovered_entities(graph):
+    """Print all discovered concepts and conjectures."""
+    concepts = graph.get_all_concepts()
+    conjectures = graph.get_all_conjectures()
+    
+    print("\n================================================================================")
+    print(f"DISCOVERED CONCEPTS ({len(concepts)}):")
+    print("================================================================================")
+    for i, concept_id in enumerate(concepts):
+        concept, _, _ = graph.get_node(concept_id)
+        print(f"{i+1}. {concept.name}: {concept.description}")
+        
+        # Handle both list and set types for examples
+        examples = concept.examples.get_examples() if hasattr(concept.examples, 'get_examples') else concept.examples
+        if examples:
+            # Convert to list if it's a set
+            examples_list = list(examples)[:5] if isinstance(examples, set) else examples[:5]
+            if hasattr(examples_list[0], 'value'):
+                print(f"   Examples: {[ex.value for ex in examples_list]}")
+            else:
+                print(f"   Examples: {examples_list}")
+        else:
+            print("   No examples available")
+            
+        # Print nonexamples if available
+        nonexamples = concept.examples.get_nonexamples() if hasattr(concept.examples, 'get_nonexamples') else None
+        if nonexamples and len(nonexamples) > 0:
+            # Convert to list if it's a set
+            nonexamples_list = list(nonexamples)[:5] if isinstance(nonexamples, set) else nonexamples[:5]
+            if hasattr(nonexamples_list[0], 'value'):
+                print(f"   Nonexamples: {[ex.value for ex in nonexamples_list]}")
+            else:
+                print(f"   Nonexamples: {nonexamples_list}")
+        else:
+            print("   No nonexamples available")
+        print()
+    
+    print("\n================================================================================")
+    print(f"DISCOVERED CONJECTURES ({len(conjectures)}):")
+    print("================================================================================")
+    for i, conjecture_id in enumerate(conjectures):
+        conjecture, _, _ = graph.get_node(conjecture_id)
+        print(f"{i+1}. {conjecture.name}: {conjecture.description}")
+        print(f"   {conjecture.statement}")
+        print()
+
+def check_for_duplicates(graph: KnowledgeGraph) -> None:
+    """
+    Check for duplicate concepts in the knowledge graph based on their examples.
+    
+    Args:
+        graph: The knowledge graph to check
+    """
+    concepts = graph.get_all_concepts()
+    concept_examples = {}
+    duplicate_count = 0
+    
+    print("\n" + "="*80)
+    print("CHECKING FOR DUPLICATE CONCEPTS:")
+    print("="*80)
+    
+    for concept_id in concepts:
+        concept, _, _ = graph.get_node(concept_id)
+        examples = concept.examples.get_examples()
+        
+        # Convert examples to a hashable representation
+        if examples:
+            examples_list = list(examples) if isinstance(examples, set) else examples
+            examples_tuple = tuple(sorted(str(ex.value) for ex in examples_list))
+            
+            if examples_tuple in concept_examples:
+                duplicate_count += 1
+                duplicate_concept, duplicate_id = concept_examples[examples_tuple]
+                print(f"Duplicate #{duplicate_count}: {concept.name} (ID: {concept_id}) has same examples as {duplicate_concept.name} (ID: {duplicate_id})")
+                print(f"  Examples: {[ex.value for ex in examples_list[:5]]}")
+                print(f"  Concept type: {concept.examples.example_structure.concept_type}")
+                print(f"  Input arity: {concept.examples.example_structure.input_arity}")
+                
+                # Print construction information if available
+                if hasattr(graph, 'nodes') and 'construction_step' in graph.nodes[concept_id]:
+                    construction = graph.nodes[concept_id]['construction_step']
+                    if construction:
+                        print(f"  Created by rule: {construction.rule.name}")
+                        print(f"  Input nodes: {construction.input_node_ids}")
+                        print(f"  Parameters: {construction.parameters}")
+                print()
+            else:
+                concept_examples[examples_tuple] = (concept, concept_id)
+    
+    print(f"Total unique example sets: {len(concept_examples)}")
+    print(f"Total concepts: {len(concepts)}")
+    print(f"Total duplicates found: {duplicate_count}")
+    print("="*80)
+
+@hydra.main(version_base=None, config_path="configs", config_name="succ_zero_experiment")
+def main(cfg):
+    """Run the succ_zero experiment using TheoryBuilder."""
+    print("Starting main function")
+    
+    # Get Hydra's output directory
+    output_dir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
+    
+    # Create logs directory using config path
+    logs_dir = os.path.join(output_dir, cfg.logging.dir)
+    os.makedirs(logs_dir, exist_ok=True)
+    
+    # Set up logging to both console and file
+    log_file = os.path.join(logs_dir, "experiment.log")
+    
+    # Configure root logger
+    logging.basicConfig(
+        level=cfg.logging.level,  # Use level from config
+        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        handlers=[
+            logging.FileHandler(log_file),
+            logging.StreamHandler()  # Add console handler
+        ]
+    )
+    
+    # Get the root logger
+    logger = logging.getLogger()
+    
+    logger.info(f"Starting succ_zero_experiment with TheoryBuilder")
+    logger.info(f"Output directory: {output_dir}")
+    logger.info(f"Log file: {log_file}")
+    
+    print(f"Output directory: {output_dir}")
+    print(f"Log file: {log_file}")
+    
+    try:
+        # Create TheoryBuilder instance
+        builder = TheoryBuilder(cfg)
+        
+        # Log initial entity count
+        initial_entity_count = len(builder.initial_graph.nodes)
+        logger.info(f"Initial entity count: {initial_entity_count}")
+        print(f"Initial entity count: {initial_entity_count}")
+        
+        # Run the experiment
+        logger.info("Starting experiment")
+        builder.run()
+        
+        # Get final knowledge graph
+        final_graph = builder.env.graph
+        
+        # Log final entity count and new entities created
+        final_entity_count = len(final_graph.nodes)
+        new_entities_created = final_entity_count - initial_entity_count
+        logger.info(f"Final entity count: {final_entity_count}")
+        logger.info(f"New entities created: {new_entities_created}")
+        print(f"Final entity count: {final_entity_count}")
+        print(f"New entities created: {new_entities_created}")
+        
+        # Check for duplicate concepts
+        logger.info("Checking for duplicate concepts")
+        check_for_duplicates(final_graph)
+        
+        # Print discovered entities
+        logger.info("Printing discovered entities")
+        print_discovered_entities(final_graph)
+        
+        # Save the knowledge graph
+        graph_path = os.path.join(output_dir, "final_knowledge_graph.pkl")
+        final_graph.save(graph_path)
+        logger.info(f"Knowledge graph saved to {graph_path}")
+        print(f"Knowledge graph saved to {graph_path}")
+        
+        logger.info("Experiment completed successfully!")
+        logger.info(f"Total entities discovered: {len(final_graph.nodes)}")
+        logger.info(f"Results saved to: {output_dir}")
+        print(f"\nExperiment completed successfully!")
+        print(f"Total entities discovered: {len(final_graph.nodes)}")
+        
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        logger.error(f"Error running experiment: {e}")
+        logger.error(error_traceback)
+        print(f"Error running experiment: {e}")
+        print(error_traceback)
+        sys.exit(1)
+
+if __name__ == "__main__":
+    main() 

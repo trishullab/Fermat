@@ -10,7 +10,7 @@ experiment:
   description: "Discover mathematical concepts starting from just successor and zero"
   num_episodes: 1
   seed: 42
-  max_steps: 40  # Run for 100 steps
+  max_steps: 40  # Run for 40 steps
 
 # Policy configuration
 policy:
@@ -37,9 +37,9 @@ interestingness:
 # Logging configuration
 logging:
   level: INFO
-  dir: ${hydra:runtime.output_dir}/logs
+  dir: logs  # Relative to output directory
   save_graph: True
-  checkpoint_frequency: 10  # Save checkpoints more frequently
+  checkpoint_frequency: 10
 
 # Output settings
 output:
@@ -48,7 +48,7 @@ output:
 
 hydra:
   run:
-    dir: outputs/${experiment.name}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    dir: outputs/${experiment.name}/${now:%Y-%m-%d}/${now:%H-%M-%S} 
   sweep:
     dir: multirun/${experiment.name}/${now:%Y-%m-%d}/${now:%H-%M-%S}
   job:
