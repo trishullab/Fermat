@@ -347,59 +347,59 @@ def test_map_iteration():
         # Test some computations
         test_cases = [(2, 3), (5, 0), (1, 4)]
         print("\nTesting computations:")
-        for a, b in test_cases:
-            result = add_concept.compute(a, b)
-            print(f"{a} + {b} = {result}")
-            add_concept.add_example((a, b, result))
+        for a, n in test_cases:
+            result = addition_concept.compute(a, n)
+            print(f"{a} + {n} = {result}")
     
-        # Test 2: addition -> multiplication
-        print("\n--- Testing addition -> multiplication ---")
-        print("\nChecking if rule can be applied to addition with zero...")
-        can_apply = map_iter.can_apply(add_concept, zero_concept)
-        print(f"Can apply: {can_apply}")
+    # Test applying the rule to addition + zero (should create multiplication)
+    print("\n--- Testing Binary Function Case: Addition + Zero -> Multiplication ---")
+    print("\nChecking if rule can be applied to addition + zero...")
+    can_apply_binary = map_iterate.can_apply(addition, zero_concept)
+    print(f"Can apply: {can_apply_binary}")
+    
+    if can_apply_binary:
+        print("\nApplying rule to create multiplication...")
+        multiplication_concept = map_iterate.apply(addition, zero_concept)
         
-        if can_apply:
-            print("\nApplying rule to create multiplication through iteration...")
-            multiply_concept = map_iter.apply(add_concept, zero_concept)
-            multiply_concept.name = "multiplication"
-            
-            # Test computations
-            test_cases = [(2, 3), (3, 4), (5, 0), (0, 5)]
-            print("\nTesting computations:")
-            for a, b in test_cases:
-                result = multiply_concept.compute(a, b)
-                print(f"{a} * {b} = {result}")
-                multiply_concept.add_example((a, b, result))
-            
-            # Test 3: multiplication -> power
-            print("\n--- Testing multiplication -> power ---")
-            print("\nChecking if rule can be applied to multiplication with one...")
-            can_apply = map_iter.can_apply(multiply_concept, one_concept)
-            print(f"Can apply: {can_apply}")
-            
-            if can_apply:
-                print("\nApplying rule to create power through iteration...")
-                power_concept = map_iter.apply(multiply_concept, one_concept)
-                power_concept.name = "power"
-                
-                # Test computations
-                test_cases = [(2, 3), (3, 2), (5, 0), (0, 5)]
-                print("\nTesting computations:")
-                for a, b in test_cases:
-                    result = power_concept.compute(a, b)
-                    print(f"{a}^{b} = {result}")
-                    power_concept.add_example((a, b, result))
-                
-                # Test symbolic expressions
-                print("\nTesting symbolic expressions:")
-                a, b = Var("a"), Var("b")
-                print(f"Addition: {add_concept.symbolic(a, b)}")
-                print(f"Multiplication: {multiply_concept.symbolic(a, b)}")
-                print(f"Power: {power_concept.symbolic(a, b)}")
-                
-                return add_concept, multiply_concept, power_concept
+        # Show transformed examples
+        print("\nTransformed examples:")
+        print(f"Examples: {[ex.value for ex in multiplication_concept.examples.get_examples()]}")
+        
+        # Test some computations
+        test_cases = [(2, 3), (5, 0), (4, 1)]
+        print("\nTesting computations:")
+        for a, n in test_cases:
+            result = multiplication_concept.compute(a, n)
+            print(f"{a} * {n} = {result}")
     
-    return None, None, None
+    # Test applying the rule to multiplication + one (should create power)
+    print("\n--- Testing Binary Function Case: Multiplication + One -> Power ---")
+    
+    # Create multiplication concept if not already created
+    if 'multiplication_concept' not in locals():
+        from frame.knowledge_base.demonstrations import multiplication
+        multiplication_concept = multiplication
+    
+    print("\nChecking if rule can be applied to multiplication + one...")
+    can_apply_power = map_iterate.can_apply(multiplication_concept, one_concept)
+    print(f"Can apply: {can_apply_power}")
+    
+    if can_apply_power:
+        print("\nApplying rule to create power...")
+        power_concept = map_iterate.apply(multiplication_concept, one_concept)
+        
+        # Show transformed examples
+        print("\nTransformed examples:")
+        print(f"Examples: {[ex.value for ex in power_concept.examples.get_examples()]}")
+        
+        # Test some computations
+        test_cases = [(2, 3), (5, 0), (3, 2)]
+        print("\nTesting computations:")
+        for a, n in test_cases:
+            result = power_concept.compute(a, n)
+            print(f"{a}^{n} = {result}")
+    
+    return addition_concept, multiplication_concept, power_concept
 
 if __name__ == "__main__":
     test_map_iteration() 

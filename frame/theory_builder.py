@@ -57,14 +57,13 @@ class TheoryBuilderConfig:
     log_dir: str
     checkpoint_frequency: int
 
-
 class TheoryBuilder:
     """Coordinates the process of mathematical discovery."""
     
     def __init__(self, cfg: DictConfig):
         """
         Initialize the theory builder.
-
+        
         Args:
             cfg: Hydra configuration
         """

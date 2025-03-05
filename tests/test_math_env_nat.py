@@ -14,7 +14,7 @@ from frame.environments.math_env import MathEnv, ValidAction
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, ConstructionStep, NodeType
 from frame.knowledge_base.entities import (
     Concept, Example, ExampleType, ExampleStructure, ConceptType,
-    Expression, PropVar, ConceptApplication, Succ, Nat, Conjecture
+    Expression, Var, ConceptApplication, Succ, Nat, Conjecture
 )
 from frame.knowledge_base.demonstrations import is_prime
 from frame.productions.concepts.map_iterate import MapIterateRule, create_successor_concept, one_concept, zero_concept
@@ -774,8 +774,10 @@ if __name__ == "__main__":
     from frame.productions.concepts.specialize import SpecializeRule
     from frame.productions.concepts.negate import NegateRule
     from frame.productions.concepts.compose import ComposeRule
-    from frame.productions.concepts.nonexistence import NonexistenceRule
-    from frame.productions.concepts.equivalence import EquivalenceRule
+    from frame.productions.concepts.size import SizeRule
+    from frame.productions.conjectures.implication import ImplicationRule
+    from frame.productions.conjectures.nonexistence import NonexistenceRule
+    from frame.productions.conjectures.equivalence import EquivalenceRule
     
     # Create fixtures manually
     graph = initial_graph()

@@ -27,30 +27,9 @@ The mapping must satisfy:
 from typing import List, Optional, Set, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression,
-    Lambda,
-    Var,
-    ConceptApplication,
-    Nat,
-    Entity,
-    Concept,
-    Example,
-    ExampleType,
-    ExampleStructure,
-    ConceptType,
-    And,
-    Not,
-    Equals,
-    SetCardinality,
-    Exists,
-    NatDomain,
-    Conjecture,
-    Implies,
-    And,
-    Exists,
-    Forall,
-    Fold,
-    Lambda
+    Expression, Var, ConceptApplication, Forall, NatDomain,
+    Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
+    Equals, Implies, And, Exists, Nat, Fold, Lambda, SetCardinality
 )
 from frame.knowledge_base.demonstrations import multiplication, addition, proper_divisors, divides, is_even
 
