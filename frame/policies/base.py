@@ -30,6 +30,18 @@ class Policy(ABC):
         """Set the random number generator for reproducibility."""
         self.rng = rng
     
+    def set_rules(self, rules: List) -> None:
+        """
+        Set the production rules available to the policy.
+        
+        This method should be implemented by subclasses that need to know
+        about the available production rules.
+        
+        Args:
+            rules: List of production rules
+        """
+        pass
+    
     @abstractmethod
     def select_action(self, 
                      graph: KnowledgeGraph, 
