@@ -34,7 +34,16 @@ class RandomPolicy(Policy):
         Args:
             production_rules: List of production rules
         """
-        self.production_rules = production_rules  
+        self.production_rules = production_rules
+        
+    def set_rules(self, rules):
+        """
+        Set the rules for the policy (compatibility method for TheoryBuilder).
+        
+        Args:
+            rules: List of production rules
+        """
+        self.production_rules = rules
     
     def select_action(self, 
                      graph: KnowledgeGraph, 
