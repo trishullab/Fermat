@@ -537,6 +537,9 @@ class KnowledgeGraph(nx.DiGraph):
                     dot.edge(u, v)
 
         if output_file:
+            # Strip .png extension if present to avoid double extension
+            if output_file.lower().endswith('.png'):
+                output_file = output_file[:-4]
             print(f"Rendering construction tree to: {output_file}")
             dot.render(output_file, view=False)
             print("Construction tree visualization complete")
@@ -631,8 +634,13 @@ class KnowledgeGraph(nx.DiGraph):
             dot.edge(u, v, label=label, fontsize="8")
 
         if output_file:
+            # Strip .png extension if present to avoid double extension
+            if output_file.lower().endswith('.png'):
+                output_file = output_file[:-4]
+            print(f"Rendering dependency graph to: {output_file}")
             dot.render(output_file, view=False)
-    
+            print("Dependency graph visualization complete")
+
     def visualize_concept_map(self, root_id: str, depth: int = 2, output_file: str = None):
         """
         Visualize a concept map centered around a specific entity.
@@ -725,26 +733,46 @@ class KnowledgeGraph(nx.DiGraph):
         Args:
             filepath: Path where the graph should be saved
         """
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        if not filepath.startswith("data/graphs/"):
-            filepath = f"data/graphs/{filepath}_{timestamp}"
-
         # Create the directory if it doesn't exist
         os.makedirs(os.path.dirname(filepath), exist_ok=True)
 
+        # Add .dill extension if not present
+        if not filepath.endswith(".dill"):
+            filepath = f"{filepath}.dill"
+
         # Save using dill
-        with open(filepath + ".dill", "wb") as f:
+        with open(filepath, "wb") as f:
             dill.dump(self, f)
 
     @classmethod
     def load(cls, filepath: str) -> "KnowledgeGraph":
         """Load the complete graph from a dill file."""
+        # Add .dill extension if not present
         if not filepath.endswith(".dill"):
-            filepath += ".dill"
+            filepath = f"{filepath}.dill"
 
         # Load using dill
         with open(filepath, "rb") as f:
             return dill.load(f)
+
+    def copy(self) -> 'KnowledgeGraph':
+        """Create a deep copy of the knowledge graph, including counter attributes."""
+        # Create a new instance
+        new_graph = KnowledgeGraph()
+        
+        # Copy nodes and edges using the parent class's copy method
+        for node, data in self.nodes(data=True):
+            new_graph.add_node(node, **data)
+        
+        for u, v, data in self.edges(data=True):
+            new_graph.add_edge(u, v, **data)
+        
+        # Copy counter attributes
+        new_graph._concept_counter = self._concept_counter
+        new_graph._conjecture_counter = self._conjecture_counter
+        new_graph._theorem_counter = self._theorem_counter
+        
+        return new_graph
 
     def get_all_concepts(self) -> List[str]:
         """Get all concept nodes in the graph."""
