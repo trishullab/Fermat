@@ -83,6 +83,15 @@ class SpecializeRule(ProductionRule):
         concept_type = concept.examples.example_structure.concept_type
         input_arity = concept.examples.example_structure.input_arity
         
+        # Value concepts must have some output
+        if len(value_concept.examples.example_structure.component_types) == 0:
+            return []
+            
+        # Value concept must be a zero-arity function (a constant) or a predicate
+        if value_concept.examples.example_structure.concept_type == ConceptType.FUNCTION:
+            if value_concept.examples.example_structure.input_arity != 0:
+                return []
+
         valid_parameterizations = []
         
         # Check each possible index for specialization
@@ -118,6 +127,7 @@ class SpecializeRule(ProductionRule):
         3. For input specialization: index must be < input_arity
         4. For output specialization: index must equal input_arity and concept must be a function
         5. Types must match at specialization point
+        6. Value concept must be a zero-arity function (a constant) or a predicate
         """
         if verbose:
             print("Checking requirements:")
@@ -131,6 +141,13 @@ class SpecializeRule(ProductionRule):
         if verbose:
             print(f"✓ First input is a concept: {concept.name}")
             print(f"✓ Second input is a concept: {value_concept.name}")
+        
+        # Check that value_concept is a zero-arity function (a constant) or a predicate
+        if value_concept.examples.example_structure.concept_type == ConceptType.FUNCTION:
+            if value_concept.examples.example_structure.input_arity != 0:
+                if verbose:
+                    print("❌ Failed: Value concept must be a zero-arity function (a constant)")
+                return False
         
         concept_type = concept.examples.example_structure.concept_type
         input_arity = concept.examples.example_structure.input_arity
@@ -239,10 +256,15 @@ class SpecializeRule(ProductionRule):
                 if not hasattr(value, 'compute') or value.compute is None:
                     # If no compute function, return None or a default value
                     return None
-                    
-                function_result = function.compute(*args)
-                value_result = value.compute()
-                return function_result == value_result
+                
+                try:
+                    function_result = function.compute(*args)
+                    value_result = value.compute()
+                    return function_result == value_result
+                except (TypeError, AttributeError):
+                    # Handle case where compute method exists but isn't callable
+                    # or returns a non-callable value
+                    return None
             
             # Create a predicate concept that checks if function output equals value
             new_concept = Concept(
@@ -260,8 +282,11 @@ class SpecializeRule(ProductionRule):
                 )
             )
             
-            # Transform examples for output specialization
-            self._transform_examples_output_specialization(new_concept, function, value)
+            if (not hasattr(value, 'compute') or value.compute is None) or (not hasattr(function, 'compute') or function.compute is None):
+                pass
+            else:
+                # Transform examples for output specialization
+                self._transform_examples_output_specialization(new_concept, function, value)
             
             return new_concept
         
@@ -277,34 +302,65 @@ class SpecializeRule(ProductionRule):
             if not hasattr(value_concept, 'compute') or value_concept.compute is None:
                 # If no compute function, return None or a default value
                 return None
+            
+            try:
+                # Get the value to insert
+                value = value_concept.compute()
                 
-            # Insert the value at the specified index
-            full_args = list(args)
-            value = value_concept.compute()
-            full_args.insert(index_to_specialize, value)
-            return concept.compute(*full_args)
+                # Special case for functions with no inputs after specialization
+                if input_arity == 0 and concept_type == ConceptType.FUNCTION:
+                    return concept.compute(value)
+                
+                # General case for functions with remaining inputs or predicates
+                full_args = list(args)
+                full_args.insert(index_to_specialize, value)
+                return concept.compute(*full_args)
+            except (TypeError, AttributeError):
+                # Handle case where compute method exists but isn't callable
+                # or returns a non-callable value
+                return None
         
         # Create new type tuple without the specialized argument
         component_types = list(concept.examples.example_structure.component_types)
         removed_type = component_types.pop(index_to_specialize)
         
-        # Create the new concept
-        new_concept = Concept(
-            name=f"specialized_{concept.name}_at_{index_to_specialize}_to_{value_concept.name}",
-            description=f"Specialization of {concept.name} with argument {index_to_specialize} fixed to {value_concept.name}",
-            symbolic_definition=lambda *args: ConceptApplication(
+        # Calculate the new input arity based on the concept type
+        if concept_type == ConceptType.FUNCTION:
+            # For functions, input_arity should be the original input_arity minus 1
+            # (since we removed one input)
+            input_arity = input_arity - 1
+        else:
+            # For predicates, input_arity is the same as the number of component types
+            input_arity = len(component_types)
+        
+        # Define the symbolic definition based on the specialization
+        if input_arity == 0 and concept_type == ConceptType.FUNCTION:
+            # Special case for functions with no inputs after specialization
+            symbolic_def = lambda *args: ConceptApplication(
+                concept,
+                value_concept.symbolic()
+            )
+        else:
+            # General case for functions with remaining inputs or predicates
+            symbolic_def = lambda *args: ConceptApplication(
                 concept,
                 *[
                     value_concept.symbolic() if i == index_to_specialize 
                     else args[i if i < index_to_specialize else i-1]
-                    for i in range(len(component_types) + 1)
+                    for i in range(concept.examples.example_structure.input_arity)
                 ]
-            ),
+            )
+        
+        # Create the new concept
+        new_concept = Concept(
+            name=f"specialized_{concept.name}_at_{index_to_specialize}_to_{value_concept.name}",
+            description=f"Specialization of {concept.name} with argument {index_to_specialize} fixed to {value_concept.name}",
+            symbolic_definition=symbolic_def,
             computational_implementation=specialized_compute,
             example_structure=ExampleStructure(
                 concept_type=concept_type,  # Preserve the original concept type
                 component_types=tuple(component_types),
-                input_arity=len(component_types)  # Keep all types except the specialized one
+                input_arity=input_arity
             )
         )
         
@@ -320,7 +376,17 @@ class SpecializeRule(ProductionRule):
         1. Filtering to keep only examples where the specified argument matches the value
         2. Removing the specialized argument from the remaining examples
         """
-        value = value_concept.compute()
+        try:
+            # Check if value_concept is a zero-arity function (a constant) or a predicate
+            if value_concept.examples.example_structure.concept_type == ConceptType.FUNCTION:
+                if value_concept.examples.example_structure.input_arity != 0:
+                    # Skip example transformation for non-zero arity functions
+                    return
+            
+            value = value_concept.compute()
+        except (TypeError, AttributeError):
+            # If value_concept.compute() raises an error, we can't transform examples
+            return
         
         # Transform positive examples
         for ex in concept.examples.get_examples():
@@ -331,41 +397,46 @@ class SpecializeRule(ProductionRule):
             if ex.value[index_to_specialize] != value:
                 continue
                 
-            # Create new example without the specialized argument
-            new_values = tuple(
-                v for i, v in enumerate(ex.value) 
-                if i != index_to_specialize
-            )
+            # Create a new example with the specialized argument removed
+            new_args = list(ex.value)
+            new_args.pop(index_to_specialize)
             
-            try:
-                new_concept.add_example(new_values)
-            except ValueError:
-                continue
+            # Add the new example to the new concept
+            if new_args:  # If there are still arguments left
+                new_concept.add_example(tuple(new_args))
+            else:  # If no arguments left, add a simple True example
+                new_concept.add_example(True)
                 
-        # Similarly transform nonexamples
-        for ex in concept.examples.get_nonexamples():
-            if not isinstance(ex.value, tuple):
-                continue
+        # Transform negative examples (if available)
+        if hasattr(concept.examples, 'get_nonexamples'):
+            for ex in concept.examples.get_nonexamples():
+                if not isinstance(ex.value, tuple):
+                    continue
+                    
+                # Check if this example has the right value at the specified index
+                if ex.value[index_to_specialize] != value:
+                    continue
+                    
+                # Create a new example with the specialized argument removed
+                new_args = list(ex.value)
+                new_args.pop(index_to_specialize)
                 
-            if ex.value[index_to_specialize] != value:
-                continue
-                
-            new_values = tuple(
-                v for i, v in enumerate(ex.value) 
-                if i != index_to_specialize
-            )
-            
-            try:
-                new_concept.add_nonexample(new_values)
-            except ValueError:
-                continue
+                # Add the new example to the new concept
+                if new_args:  # If there are still arguments left
+                    new_concept.add_nonexample(tuple(new_args))
+                else:  # If no arguments left, add a simple False example
+                    new_concept.add_nonexample(False)
     
     def _transform_examples_output_specialization(self, new_concept: Entity, function: Entity, value: Entity):
         """
         Transform examples for output specialization by:
         1. Converting function examples to predicate examples based on whether the output equals the value
         """
-        value_result = value.compute()
+        try:
+            value_result = value.compute()
+        except (TypeError, AttributeError):
+            # If value.compute() raises an error, we can't transform examples
+            return
         
         # Process all examples
         for ex in function.examples.get_examples():
@@ -491,8 +562,39 @@ def test_specialize():
         print("\nZ3 translation:")
         print(symbolic_expr.to_z3())
         
-        return has_one_proper_divisor
-    return None
+    # Test specializing successor with zero
+    print("\n=== Testing Specializing Successor with Zero ===")
+    
+    # Create successor and zero concepts
+    from frame.productions.concepts.map_iterate import create_successor_concept, zero_concept
+    successor = create_successor_concept()
+    zero = zero_concept
+    
+    print(f"Successor concept: {successor.name}, type: {successor.examples.example_structure.concept_type}, arity: {successor.examples.example_structure.input_arity}")
+    print(f"Zero concept: {zero.name}, type: {zero.examples.example_structure.concept_type}, arity: {zero.examples.example_structure.input_arity}")
+    
+    # Test get_valid_parameterizations
+    valid_params = specialize.get_valid_parameterizations(successor, zero)
+    print(f"\nValid parameterizations for successor and zero: {valid_params}")
+    
+    # Check if rule can be applied
+    can_apply = specialize.can_apply(successor, zero, index_to_specialize=0)
+    print(f"\nCan apply specialize rule to successor and zero: {can_apply}")
+    
+    if can_apply:
+        # Apply the rule to create "one" concept
+        one = specialize.apply(successor, zero, index_to_specialize=0)
+        
+        print(f"\nCreated concept: {one.name}")
+        print(f"Type: {one.examples.example_structure.concept_type}")
+        print(f"Input arity: {one.examples.example_structure.input_arity}")
+        print(f"Component types: {one.examples.example_structure.component_types}")
+        
+        # Test computation
+        result = one.compute()
+        print(f"\nComputation result: {result}")
+
+    return has_one_proper_divisor if 'has_one_proper_divisor' in locals() else None
 
 if __name__ == "__main__":
     test_specialize() 
