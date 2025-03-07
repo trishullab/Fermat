@@ -12,6 +12,9 @@ from gymnasium import spaces
 import numpy as np
 from dataclasses import dataclass
 from datetime import datetime
+import logging
+import traceback
+import copy
 
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType, ConstructionStep
 from frame.productions.base import ProductionRule
@@ -19,6 +22,9 @@ from frame.interestingness.base import Interestingness
 from frame.knowledge_base.entities import Concept, Conjecture, Theorem, ConceptType
 from frame.productions.concepts.compose import ComposeRule
 from frame.interestingness.base import InterestingnessScore
+
+# Define logger at the top of the file
+logger = logging.getLogger(__name__)
 
 @dataclass
 class ValidAction:
@@ -81,6 +87,13 @@ class MathEnv(gym.Env):
         if self.enumerate_actions:
             self.valid_actions = self._compute_valid_actions()
             self.action_space = spaces.Discrete(len(self.valid_actions))
+            
+            # Log the number of valid actions
+            logger.info(f"Initial valid actions count: {len(self.valid_actions)}")
+            
+            # Debug validation of initial actions
+            # TODO(George; 3/6): This is just for debugging and should be removed once the issue is fixed.
+            self._debug_validate_all_actions()
         else:
             self.valid_actions = []
         
@@ -129,10 +142,10 @@ class MathEnv(gym.Env):
         info['rule_attempted'] = rule.name
         info['input_entities'] = action_obj.input_nodes
             
-        # Print debugging information
-        print(f"\nTrying rule: {rule.name}")
-        print(f"  Input entities: {input_entity_names}")
-        print(f"  Parameters: {action_obj.params}")
+        # Log the rule being attempted
+        logger.info(f"Trying rule: {rule.name}")
+        logger.info(f"  Input entities: {input_entity_names}")
+        logger.info(f"  Parameters: {action_obj.params}")
 
         self.current_step += 1
         done = self.current_step >= self.max_steps
@@ -142,9 +155,10 @@ class MathEnv(gym.Env):
             # Apply the rule without verbose parameter
             new_entity = rule.apply(*input_entities, **action_obj.params)
             
-            # Print success information
-            print(f"  ✓ Rule application successful!")
-            print(f"  New entity: {new_entity.name if hasattr(new_entity, 'name') else str(new_entity)}")
+            # Log success information
+            entity_name = new_entity.name if hasattr(new_entity, 'name') else str(new_entity)
+            logger.info(f"  ✓ Rule application successful!")
+            logger.info(f"  New entity: {entity_name}")
             
             # Add the new entity to the graph with construction information
             construction_step = ConstructionStep(
@@ -170,11 +184,18 @@ class MathEnv(gym.Env):
             # Update valid actions based on the new entity
             try:
                 self._update_valid_actions([new_entity_id])
-            except AttributeError as e:
-                import traceback
+                
+                # Debug validation of all actions
+                # TODO(George; 3/6): This is just for debugging and should be removed once the issue is fixed.
+                self._debug_validate_all_actions()
+            except Exception as e:
                 error_traceback = traceback.format_exc()
-                print(f" ❌ Error updating actions: {e}") # TODO(George; 3/4): Remove this.
-                raise e
+                logger.error(f"Error updating actions: {e}")
+                logger.error(error_traceback)
+                logger.error(f"Error occurred while updating actions for new entity: {entity_name}")
+                # Continue execution instead of raising the exception
+                # This allows the step to complete even if there was an error updating actions
+                pass
             
             # Remove the action from valid_actions to prevent applying it again
             if isinstance(action, int):
@@ -195,13 +216,17 @@ class MathEnv(gym.Env):
             info['new_entities'] = [new_entity_id]
             info['rule_applied'] = rule.name
             
+            # Log the number of valid actions after the step
+            logger.info(f"Valid actions after step: {len(self.valid_actions)}")
+            
             # Return observation, reward, done, truncated, info
             return self.graph, reward, done, False, info
             
         except Exception as e:
             # If rule application fails, return the current state with zero reward
-            import traceback
-            error_traceback = traceback.format_exc()            
+            error_traceback = traceback.format_exc()
+            logger.error(f"Rule application failed: {e}")
+            logger.error(error_traceback)
             # Return the unchanged graph with error information
             info['error'] = str(error_traceback)
             
@@ -246,72 +271,94 @@ class MathEnv(gym.Env):
     def _generate_actions_for_input_types(self, rule_idx, rule, input_types, 
                                   all_concepts, all_conjectures, valid_actions):
         """
-        Generate valid actions for a specific input type specification of a rule.
+        Generate valid actions for a rule with the given input types.
         
         Args:
-            rule_idx: Index of the rule in the production_rules list
-            rule: The production rule
-            input_types: A specific input type specification from the rule
-            all_concepts: List of all concept IDs in the graph
-            all_conjectures: List of all conjecture IDs in the graph
+            rule_idx: Index of the rule
+            rule: The rule object
+            input_types: Input types specification for the rule
+            all_concepts: List of all concept IDs
+            all_conjectures: List of all conjecture IDs
             valid_actions: List to append valid actions to
-            
-        Returns:
-            None (modifies valid_actions in place)
         """
-        # Create a list of lists, where each inner list contains tuples of (entity, entity_id)
-        input_entities_by_type = []
-        
-        for i, (entity_type, concept_type) in enumerate(input_types):
-            entities = []
+        try:
+            # Create a list of lists, where each inner list contains tuples of (entity, entity_id)
+            input_entities_by_type = []
             
-            if entity_type == Concept:
-                # Filter concepts based on their type
-                for concept_id in all_concepts:
-                    entity, node_type, _ = self.graph.get_node(concept_id)
-                    if not isinstance(entity, Concept):
+            # Collect all entities matching each input type
+            for entity_type, concept_type in input_types:
+                entities = []
+                
+                if entity_type == Concept:
+                    # Filter concepts based on their type
+                    for concept_id in all_concepts:
+                        entity, node_type, _ = self.graph.get_node(concept_id)
+                        if not isinstance(entity, Concept):
+                            continue
+                            
+                        actual_type = entity.examples.example_structure.concept_type
+                        
+                        # Check if the concept matches the required type
+                        if concept_type is None or actual_type == concept_type or (
+                            isinstance(concept_type, list) and actual_type in concept_type
+                        ):
+                            entities.append((entity, concept_id))
+                
+                elif entity_type == Conjecture:
+                    # Add all conjectures (no filtering by type)
+                    for conjecture_id in all_conjectures:
+                        entity, node_type, _ = self.graph.get_node(conjecture_id)
+                        if isinstance(entity, Conjecture):
+                            entities.append((entity, conjecture_id))
+                
+                input_entities_by_type.append(entities)
+            
+            # Generate all combinations of input entities
+            try:
+                combinations = self._generate_input_combinations(input_entities_by_type)
+            except Exception as e:
+                logger.error(f"Error generating input combinations for rule {rule.name}: {e}")
+                return
+            
+            # Check each combination to see if it's valid
+            for input_entity_pairs in combinations:
+                # Extract entities and their IDs
+                input_entities = [pair[0] for pair in input_entity_pairs]
+                input_ids = [pair[1] for pair in input_entity_pairs]
+                
+                # Get valid parameterizations for this combination
+                try:
+                    parameterizations = rule.get_valid_parameterizations(*input_entities)
+                except Exception as e:
+                    input_entity_names = [entity.name if hasattr(entity, 'name') else str(entity) for entity in input_entities]
+                    logger.error(f"Error getting valid parameterizations for rule {rule.name} with inputs {input_entity_names}: {e}")
+                    continue
+                
+                for params in parameterizations:
+                    # Check if the rule can be applied with these inputs and parameters
+                    can_apply_params = copy.deepcopy(params)
+                    
+                    # Pass verbose=False to can_apply to suppress debug prints during action enumeration
+                    try:
+                        can_apply_result = rule.can_apply(*input_entities, **can_apply_params, verbose=False)
+                    except Exception as e:
+                        input_entity_names = [entity.name if hasattr(entity, 'name') else str(entity) for entity in input_entities]
+                        logger.error(f"Error checking if rule {rule.name} can be applied with inputs {input_entity_names} and params {params}: {e}")
                         continue
                         
-                    actual_type = entity.examples.example_structure.concept_type
-                    
-                    # Check if the concept matches the required type
-                    if concept_type is None or actual_type == concept_type or (
-                        isinstance(concept_type, list) and actual_type in concept_type
-                    ):
-                        entities.append((entity, concept_id))
-            
-            elif entity_type == Conjecture:
-                # Add all conjectures (no filtering by type)
-                for conjecture_id in all_conjectures:
-                    entity, node_type, _ = self.graph.get_node(conjecture_id)
-                    if isinstance(entity, Conjecture):
-                        entities.append((entity, conjecture_id))
-            
-            input_entities_by_type.append(entities)
-        
-        # Generate all combinations of input entities
-        for input_entity_pairs in self._generate_input_combinations(input_entities_by_type):
-            # Extract entities and their IDs
-            input_entities = [pair[0] for pair in input_entity_pairs]
-            input_ids = [pair[1] for pair in input_entity_pairs]
-            
-            # Get valid parameterizations for this combination
-            parameterizations = rule.get_valid_parameterizations(*input_entities)
-            
-            for params in parameterizations:
-                # Check if the rule can be applied with these inputs and parameters
-                can_apply_params = params.copy()
-                
-                # Pass verbose=False to can_apply to suppress debug prints during action enumeration
-                if rule.can_apply(*input_entities, **can_apply_params, verbose=False):
-                    # Create a valid action
-                    valid_actions.append(
-                        ValidAction(
-                            rule_idx=rule_idx,
-                            input_nodes=input_ids,
-                            params=params
+                    if can_apply_result:
+                        # Create a valid action
+                        valid_actions.append(
+                            ValidAction(
+                                rule_idx=rule_idx,
+                                input_nodes=input_ids,
+                                params=params
+                            )
                         )
-                    )
+        except Exception as e:
+            error_traceback = traceback.format_exc()
+            logger.error(f"Error in _generate_actions_for_input_types for rule {rule.name}: {e}")
+            logger.error(error_traceback)
     
     def _generate_input_combinations(self, input_entities_by_type):
         """
@@ -361,6 +408,9 @@ class MathEnv(gym.Env):
         if not new_entities:
             return
             
+        # First validate existing actions to ensure they're still valid
+        self._validate_existing_actions()
+        
         # Get all entities from the graph
         all_concepts = self.graph.get_all_concepts()
         all_conjectures = self.graph.get_all_conjectures()
@@ -397,90 +447,112 @@ class MathEnv(gym.Env):
             all_concepts: List of all concept IDs
             all_conjectures: List of all conjecture IDs
         """
-        # Get the entity object for the new entity
-        new_entity, new_node_type, _ = self.graph.get_node(new_entity_id)
-        
-        # Create a list of lists, where each inner list contains tuples of (entity, entity_id)
-        input_entities_by_type = []
-        
-        # Flag to check if the new entity is compatible with any input type
-        new_entity_is_compatible = False
-        
-        # Collect all entities matching each input type
-        for entity_type, concept_type in input_types:
-            entities = []
+        try:
+            # Get the entity object for the new entity
+            new_entity, new_node_type, _ = self.graph.get_node(new_entity_id)
             
-            if entity_type == Concept and new_node_type == NodeType.CONCEPT:
-                # Get all concepts of the required type
-                for concept_id in all_concepts:
-                    entity, node_type, _ = self.graph.get_node(concept_id)
-                    if not isinstance(entity, Concept):
+            # Create a list of lists, where each inner list contains tuples of (entity, entity_id)
+            input_entities_by_type = []
+            
+            # Flag to check if the new entity is compatible with any input type
+            new_entity_is_compatible = False
+            
+            # Collect all entities matching each input type
+            for entity_type, concept_type in input_types:
+                entities = []
+                
+                if entity_type == Concept and new_node_type == NodeType.CONCEPT:
+                    # Get all concepts of the required type
+                    for concept_id in all_concepts:
+                        entity, node_type, _ = self.graph.get_node(concept_id)
+                        if not isinstance(entity, Concept):
+                            continue
+                            
+                        # Check if concept matches required type
+                        actual_type = entity.examples.example_structure.concept_type
+                        if concept_type is None or actual_type == concept_type or (
+                            isinstance(concept_type, list) and actual_type in concept_type
+                        ):
+                            entities.append((entity, concept_id))
+                            
+                            # Check if new entity is compatible with this position
+                            if concept_id == new_entity_id:
+                                new_entity_is_compatible = True
+                
+                elif entity_type == Conjecture and new_node_type == NodeType.CONJECTURE:
+                    # Get all conjectures
+                    for conjecture_id in all_conjectures:
+                        entity, node_type, _ = self.graph.get_node(conjecture_id)
+                        if isinstance(entity, Conjecture):
+                            entities.append((entity, conjecture_id))
+                            
+                            # Check if new entity is compatible with this position
+                            if conjecture_id == new_entity_id:
+                                new_entity_is_compatible = True
+                
+                input_entities_by_type.append(entities)
+            
+            # If the new entity isn't compatible with any input type, we can skip this rule
+            if not new_entity_is_compatible:
+                return
+                
+            # Generate all combinations of inputs
+            try:
+                combinations = self._generate_input_combinations(input_entities_by_type)
+            except Exception as e:
+                logger.error(f"Error generating input combinations for rule {rule.name}: {e}")
+                return
+            
+            # Check each combination to see if it involves the new entity and is valid
+            for combo in combinations:
+                # Extract entities and their IDs
+                input_entities = [pair[0] for pair in combo]
+                input_ids = [pair[1] for pair in combo]
+                
+                # Skip combinations that don't include the new entity
+                if new_entity_id not in input_ids:
+                    continue
+                
+                # Get valid parameterizations for this combination
+                try:
+                    parameterizations = rule.get_valid_parameterizations(*input_entities)
+                except Exception as e:
+                    input_entity_names = [entity.name if hasattr(entity, 'name') else str(entity) for entity in input_entities]
+                    logger.error(f"Error getting valid parameterizations for rule {rule.name} with inputs {input_entity_names}: {e}")
+                    continue
+                
+                for params in parameterizations:
+                    # Check if the rule can be applied with these inputs and parameters
+                    # Use deep copy instead of shallow copy for nested dictionaries
+                    can_apply_params = copy.deepcopy(params)
+                    
+                    # Pass verbose=False to can_apply to suppress debug prints during action enumeration
+                    try:
+                        can_apply_result = rule.can_apply(*input_entities, **can_apply_params, verbose=False)
+                    except Exception as e:
+                        input_entity_names = [entity.name if hasattr(entity, 'name') else str(entity) for entity in input_entities]
+                        logger.error(f"Error checking if rule {rule.name} can be applied with inputs {input_entity_names} and params {params}: {e}")
                         continue
                         
-                    # Check if concept matches required type
-                    actual_type = entity.examples.example_structure.concept_type
-                    if concept_type is None or actual_type == concept_type or (
-                        isinstance(concept_type, list) and actual_type in concept_type
-                    ):
-                        entities.append((entity, concept_id))
+                    if can_apply_result:
+                        # Create a new valid action
+                        new_action = ValidAction(rule_idx, input_ids, params)
                         
-                        # Check if new entity is compatible with this position
-                        if concept_id == new_entity_id:
-                            new_entity_is_compatible = True
-            
-            elif entity_type == Conjecture and new_node_type == NodeType.CONJECTURE:
-                # Get all conjectures
-                for conjecture_id in all_conjectures:
-                    entity, node_type, _ = self.graph.get_node(conjecture_id)
-                    if isinstance(entity, Conjecture):
-                        entities.append((entity, conjecture_id))
-                        
-                        # Check if new entity is compatible with this position
-                        if conjecture_id == new_entity_id:
-                            new_entity_is_compatible = True
-            
-            input_entities_by_type.append(entities)
-        
-        # If the new entity isn't compatible with any input type, we can skip this rule
-        if not new_entity_is_compatible:
-            return
-            
-        # Generate all combinations of inputs
-        combinations = self._generate_input_combinations(input_entities_by_type)
-        
-        # Check each combination to see if it involves the new entity and is valid
-        for combo in combinations:
-            # Extract entities and their IDs
-            input_entities = [pair[0] for pair in combo]
-            input_ids = [pair[1] for pair in combo]
-            
-            # Skip combinations that don't include the new entity
-            if new_entity_id not in input_ids:
-                continue
-                
-            # Get valid parameterizations for this combination
-            parameterizations = rule.get_valid_parameterizations(*input_entities)
-            
-            for params in parameterizations:
-                # Check if the rule can be applied with these inputs and parameters
-                can_apply_params = params.copy()
-                
-                # Pass verbose=False to can_apply to suppress debug prints during action enumeration
-                if rule.can_apply(*input_entities, **can_apply_params, verbose=False):
-                    # Create a new valid action
-                    new_action = ValidAction(rule_idx, input_ids, params)
-                    
-                    # Check for duplicates before adding
-                    is_duplicate = False
-                    for existing_action in self.valid_actions:
-                        if (existing_action.rule_idx == new_action.rule_idx and
-                            existing_action.input_nodes == new_action.input_nodes and
-                            existing_action.params == new_action.params):
-                            is_duplicate = True
-                            break
-                            
-                    if not is_duplicate:
-                        self.valid_actions.append(new_action)
+                        # Check for duplicates before adding
+                        is_duplicate = False
+                        for existing_action in self.valid_actions:
+                            if (existing_action.rule_idx == new_action.rule_idx and
+                                existing_action.input_nodes == new_action.input_nodes and
+                                existing_action.params == new_action.params):
+                                is_duplicate = True
+                                break
+                                
+                        if not is_duplicate:
+                            self.valid_actions.append(new_action)
+        except Exception as e:
+            error_traceback = traceback.format_exc()
+            logger.error(f"Error in _check_rule_with_new_entity for rule {rule.name} with new entity {new_entity_id}: {e}")
+            logger.error(error_traceback)
     
     def _compute_reward(self, new_entities: List[str]) -> float:
         """Compute reward based on interestingness of new entities."""
@@ -508,12 +580,122 @@ class MathEnv(gym.Env):
     
     def render(self, mode='human'):
         """Render the current state."""
-        print(f"\nCurrent State (Step {self.current_step}):")
-        print(f"Number of valid actions: {len(self.valid_actions)}")
-        print(f"Number of concepts: {len(self.graph.get_all_concepts())}")
-        print(f"Number of conjectures: {len(self.graph.get_all_conjectures())}")
-        print(f"Number of theorems: {len(self.graph.get_all_theorems())}")
+        logger.info(f"\nCurrent State (Step {self.current_step}):")
+        logger.info(f"Number of valid actions: {len(self.valid_actions)}")
+        logger.info(f"Number of concepts: {len(self.graph.get_all_concepts())}")
+        logger.info(f"Number of conjectures: {len(self.graph.get_all_conjectures())}")
+        logger.info(f"Number of theorems: {len(self.graph.get_all_theorems())}")
     
     def close(self):
         """Clean up environment resources."""
         pass 
+
+    def _debug_validate_all_actions(self) -> None:
+        """
+        Debug method to validate all actions in the valid_actions list.
+        
+        This method checks each action in the valid_actions list to ensure
+        that the rule can still be applied with the given inputs and parameters.
+        It prints warnings for any actions that are no longer valid but doesn't
+        remove them.
+        
+        # TODO(George; 3/6): This is just for debugging and should be removed once the issue is fixed.
+        """
+        if not self.enumerate_actions or not self.valid_actions:
+            return
+            
+        invalid_actions = []
+        
+        for i, action in enumerate(self.valid_actions):
+            # Get the rule and inputs
+            rule = self.rules[action.rule_idx]
+            
+            # Get the actual entity objects for the input nodes
+            input_entities = []
+            input_entity_names = []
+            entity_ids_found = True
+            
+            try:
+                for node_id in action.input_nodes:
+                    entity, _, _ = self.graph.get_node(node_id)
+                    input_entities.append(entity)
+                    input_entity_names.append(entity.name if hasattr(entity, 'name') else str(entity))
+                
+                # Check if the rule can still be applied
+                # Use deep copy instead of shallow copy for nested dictionaries
+                can_apply_params = copy.deepcopy(action.params)
+                
+                try:
+                    can_apply_result = rule.can_apply(*input_entities, **can_apply_params, verbose=False)
+                    
+                    if not can_apply_result:
+                        invalid_actions.append((i, rule.name, input_entity_names, action.params))
+                except Exception as e:
+                    logger.error(f"Error checking if action {i} is valid: {e}")
+                    invalid_actions.append((i, rule.name, input_entity_names, action.params))
+            except Exception as e:
+                logger.error(f"Error getting entity for action {i}: {e}")
+                invalid_actions.append((i, rule.name, action.input_nodes, action.params))
+                
+        # Log warnings for invalid actions
+        if invalid_actions:
+            logger.warning(f"Found {len(invalid_actions)} invalid actions in valid_actions list:")
+            for i, rule_name, inputs, params in invalid_actions:
+                logger.warning(f"  - Action {i}: Rule: {rule_name}, Inputs: {inputs}, Params: {params}")
+
+    def _validate_existing_actions(self) -> None:
+        """
+        Validate all existing actions to ensure they're still valid.
+        
+        This method checks each action in the valid_actions list to ensure
+        that the rule can still be applied with the given inputs and parameters.
+        If an action is no longer valid, it is removed from the list.
+        """
+        if not self.enumerate_actions or not self.valid_actions:
+            return
+            
+        valid_actions = []
+        invalid_actions = []
+        
+        for i, action in enumerate(self.valid_actions):
+            # Get the rule and inputs
+            rule = self.rules[action.rule_idx]
+            
+            # Get the actual entity objects for the input nodes
+            input_entities = []
+            input_entity_names = []
+            try:
+                for node_id in action.input_nodes:
+                    entity, _, _ = self.graph.get_node(node_id)
+                    input_entities.append(entity)
+                    input_entity_names.append(entity.name if hasattr(entity, 'name') else str(entity))
+                    
+                # Check if the rule can still be applied
+                # Use deep copy instead of shallow copy for nested dictionaries
+                can_apply_params = copy.deepcopy(action.params)
+                
+                try:
+                    can_apply_result = rule.can_apply(*input_entities, **can_apply_params, verbose=False)
+                    
+                    if can_apply_result:
+                        valid_actions.append(action)
+                    else:
+                        invalid_actions.append((i, rule.name, input_entity_names, action.params))
+                except Exception as e:
+                    logger.error(f"Error checking if action {i} is valid: {e}")
+                    invalid_actions.append((i, rule.name, input_entity_names, action.params))
+            except Exception as e:
+                logger.error(f"Error getting entity for action {i}: {e}")
+                invalid_actions.append((i, rule.name, action.input_nodes, action.params))
+        
+        # Log information about removed actions
+        if invalid_actions:
+            logger.info(f"Removed {len(invalid_actions)} invalid actions from valid_actions list")
+            for i, rule_name, inputs, params in invalid_actions:
+                logger.info(f"  - Removed action {i}: Rule: {rule_name}, Inputs: {inputs}, Params: {params}")
+                
+        # Update the valid_actions list
+        self.valid_actions = valid_actions
+        
+        # Update action space
+        self.action_space = spaces.Discrete(len(self.valid_actions)) 
