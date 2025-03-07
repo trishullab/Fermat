@@ -460,7 +460,12 @@ class KnowledgeGraph(nx.DiGraph):
         return name[:-4] if name.endswith("Rule") else name
 
     def visualize_construction_tree(self, output_file: str = None):
-        """Visualize the construction tree using NetworkX's layout algorithms."""
+        """Visualize the construction tree using NetworkX's layout algorithms.
+        
+        This visualization shows how entities are constructed from other entities,
+        with edges representing construction relationships and labels showing the
+        production rules used.
+        """
         if output_file:
             print(f"\nGenerating construction tree visualization: {output_file}")
 
@@ -543,103 +548,6 @@ class KnowledgeGraph(nx.DiGraph):
             print(f"Rendering construction tree to: {output_file}")
             dot.render(output_file, view=False)
             print("Construction tree visualization complete")
-
-    def visualize_dependency_graph(self, output_file: str = None):
-        """
-        Visualize the dependency graph showing how entities depend on each other.
-        
-        This shows a more compact view than the construction tree, focusing on
-        which entities are used by which other entities.
-        """
-        if output_file:
-            print(f"\nGenerating dependency graph visualization: {output_file}")
-
-        dot = Digraph(comment="Dependency Graph", format="png")
-        dot.attr(rankdir="TB")
-
-        # Create legend subgraph with vertical layout
-        with dot.subgraph(name="cluster_legend") as legend:
-            legend.attr(label="Legend", rankdir="TB")
-            colors = {
-                NodeType.CONCEPT: "lightblue",
-                NodeType.CONJECTURE: "lightgreen",
-                NodeType.THEOREM: "lightpink",
-            }
-            # Create a vertical chain of legend nodes
-            prev_node = None
-            for node_type, color in colors.items():
-                curr_node = f"legend_{node_type.name}"
-                legend.node(
-                    curr_node,
-                    node_type.name,
-                    style="filled",
-                    fillcolor=color,
-                    width="0.75",
-                    height="0.5",
-                    fontsize="10",
-                )
-                if prev_node:
-                    legend.edge(prev_node, curr_node, style="invis")
-                prev_node = curr_node
-            # Add root node legend entry at the bottom
-            root_node = "legend_root"
-            legend.node(
-                root_node,
-                "Root Node\n(No inputs)",
-                style="filled,dashed",
-                fillcolor="white",
-                width="0.75",
-                height="0.5",
-                fontsize="10",
-            )
-            if prev_node:
-                legend.edge(prev_node, root_node, style="invis")
-            legend.attr(rank="same")
-
-        # Use NetworkX's layout algorithm
-        pos = nx.spring_layout(self)
-
-        # Add nodes with positions and colors
-        for node_id, (x, y) in pos.items():
-            node_data = self.nodes[node_id]
-            # Check if it's a root node (no incoming edges)
-            is_root = self.in_degree(node_id) == 0
-            style = "filled,dashed" if is_root else "filled"
-            dot.node(
-                node_id,
-                node_data["entity"].name,
-                style=style,
-                fillcolor=colors[node_data["node_type"]],
-                pos=f"{x*100},{y*100}!",
-            )
-
-        # Add edges with only rule names
-        for u, v, data in self.edges(data=True):
-            # Get the construction step that created the target node
-            target_data = self.nodes[v]
-            label = ""
-
-            # Only add rule name if construction step and rule exist
-            if (
-                "construction_step" in target_data
-                and target_data["construction_step"] is not None
-            ):
-                construction_step = target_data["construction_step"]
-                if (
-                    hasattr(construction_step, "rule")
-                    and construction_step.rule is not None
-                ):
-                    label = self._get_rule_name(construction_step.rule)
-
-            dot.edge(u, v, label=label, fontsize="8")
-
-        if output_file:
-            # Strip .png extension if present to avoid double extension
-            if output_file.lower().endswith('.png'):
-                output_file = output_file[:-4]
-            print(f"Rendering dependency graph to: {output_file}")
-            dot.render(output_file, view=False)
-            print("Dependency graph visualization complete")
 
     def visualize_concept_map(self, root_id: str, depth: int = 2, output_file: str = None):
         """

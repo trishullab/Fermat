@@ -210,12 +210,6 @@ def main(cfg):
             final_graph.visualize_construction_tree(output_file=construction_tree_path)
             logger.info(f"Construction tree visualization saved to {construction_tree_path}")
             print(f"Construction tree visualization saved to {construction_tree_path}")
-            
-            # Dependency graph visualization
-            dependency_graph_path = os.path.join(viz_dir, f"dependency_graph_{timestamp}.png")
-            final_graph.visualize_dependency_graph(output_file=dependency_graph_path)
-            logger.info(f"Dependency graph visualization saved to {dependency_graph_path}")
-            print(f"Dependency graph visualization saved to {dependency_graph_path}")
         except Exception as viz_error:
             logger.warning(f"Error generating visualizations: {viz_error}")
             print(f"Error generating visualizations: {viz_error}")
