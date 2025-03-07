@@ -292,12 +292,11 @@ class SpecializeRule(ProductionRule):
         
         # Handle input specialization case (original behavior)
         def specialized_compute(*args):
-            """Helper function to compute with specialized argument"""
-            # Check if the concept has a compute function
-            if not hasattr(concept, 'compute') or concept.compute is None:
-                # If no compute function, return None or a default value
-                return None
-            
+            """
+            Compute function for the specialized concept.
+            For functions, returns the computed value.
+            For predicates, returns True/False.
+            """
             # Check if the value concept has a compute function
             if not hasattr(value_concept, 'compute') or value_concept.compute is None:
                 # If no compute function, return None or a default value
@@ -307,15 +306,22 @@ class SpecializeRule(ProductionRule):
                 # Get the value to insert
                 value = value_concept.compute()
                 
-                # Special case for functions with no inputs after specialization
-                if input_arity == 0 and concept_type == ConceptType.FUNCTION:
-                    return concept.compute(value)
-                
-                # General case for functions with remaining inputs or predicates
+                # Create full argument list by inserting the value at the right position
                 full_args = list(args)
                 full_args.insert(index_to_specialize, value)
-                return concept.compute(*full_args)
-            except (TypeError, AttributeError):
+                
+                # For predicates, we need to handle the order of arguments correctly
+                if concept_type == ConceptType.PREDICATE:
+                    # The compute function should return True/False
+                    result = concept.compute(*full_args)
+                    # For predicates, ensure we return a boolean value
+                    return bool(result)
+                else:
+                    # For functions, just pass through the computed value
+                    return concept.compute(*full_args)
+            except Exception as e:
+                # Log the error for debugging
+                print(f"Error in specialized_compute: {str(e)}")
                 # Handle case where compute method exists but isn't callable
                 # or returns a non-callable value
                 return None
@@ -369,12 +375,12 @@ class SpecializeRule(ProductionRule):
         
         return new_concept
         
-    def _transform_examples_input_specialization(self, new_concept: Entity, concept: Entity, 
-                          value_concept: Entity, index_to_specialize: int):
+    def _transform_examples_input_specialization(self, new_concept: Entity, concept: Entity, value_concept: Entity, index_to_specialize: int):
         """
         Transform examples for input specialization by:
         1. Filtering to keep only examples where the specified argument matches the value
         2. Removing the specialized argument from the remaining examples
+        3. Verifying that the examples are valid for the new concept
         """
         try:
             # Check if value_concept is a zero-arity function (a constant) or a predicate
@@ -384,48 +390,113 @@ class SpecializeRule(ProductionRule):
                     return
             
             value = value_concept.compute()
+            print(f"Specializing with value: {value}")
         except (TypeError, AttributeError):
             # If value_concept.compute() raises an error, we can't transform examples
             return
         
+        # Check if the concept is a predicate
+        is_predicate = concept.examples.example_structure.concept_type == ConceptType.PREDICATE
+        print(f"Is predicate: {is_predicate}")
+        
         # Transform positive examples
+        print("Transforming positive examples:")
         for ex in concept.examples.get_examples():
             if not isinstance(ex.value, tuple):
                 continue
                 
+            print(f"  Example: {ex.value}")
+            
             # Check if this example has the right value at the specified index
             if ex.value[index_to_specialize] != value:
+                print(f"    Skipping: value at index {index_to_specialize} is {ex.value[index_to_specialize]}, not {value}")
                 continue
                 
             # Create a new example with the specialized argument removed
             new_args = list(ex.value)
             new_args.pop(index_to_specialize)
+            print(f"    New args: {tuple(new_args)}")
             
             # Add the new example to the new concept
             if new_args:  # If there are still arguments left
-                new_concept.add_example(tuple(new_args))
+                try:
+                    # Try to compute the result for the new example
+                    result = new_concept.compute(*new_args)
+                    print(f"    Compute result: {result}")
+                    
+                    # Only add as a positive example if the result is True
+                    if result:
+                        print(f"    Adding as positive example: {tuple(new_args)}")
+                        new_concept.add_example(tuple(new_args))
+                    else:
+                        print(f"    Adding as negative example: {tuple(new_args)}")
+                        new_concept.add_nonexample(tuple(new_args))
+                except Exception as e:
+                    print(f"    Error computing: {str(e)}")
+                    continue
             else:  # If no arguments left, add a simple True example
-                new_concept.add_example(True)
+                try:
+                    result = new_concept.compute()
+                    print(f"    Compute result (no args): {result}")
+                    if result:
+                        print(f"    Adding as positive example: True")
+                        new_concept.add_example(True)
+                    else:
+                        print(f"    Adding as negative example: False")
+                        new_concept.add_nonexample(False)
+                except Exception as e:
+                    print(f"    Error computing (no args): {str(e)}")
+                    continue
                 
         # Transform negative examples (if available)
         if hasattr(concept.examples, 'get_nonexamples'):
+            print("Transforming negative examples:")
             for ex in concept.examples.get_nonexamples():
                 if not isinstance(ex.value, tuple):
                     continue
                     
+                print(f"  Nonexample: {ex.value}")
+                
                 # Check if this example has the right value at the specified index
                 if ex.value[index_to_specialize] != value:
+                    print(f"    Skipping: value at index {index_to_specialize} is {ex.value[index_to_specialize]}, not {value}")
                     continue
                     
                 # Create a new example with the specialized argument removed
                 new_args = list(ex.value)
                 new_args.pop(index_to_specialize)
+                print(f"    New args: {tuple(new_args)}")
                 
                 # Add the new example to the new concept
                 if new_args:  # If there are still arguments left
-                    new_concept.add_nonexample(tuple(new_args))
+                    try:
+                        # Try to compute the result for the new example
+                        result = new_concept.compute(*new_args)
+                        print(f"    Compute result: {result}")
+                        
+                        # Only add as a negative example if the result is False
+                        if not result:
+                            print(f"    Adding as negative example: {tuple(new_args)}")
+                            new_concept.add_nonexample(tuple(new_args))
+                        else:
+                            print(f"    Adding as positive example: {tuple(new_args)}")
+                            new_concept.add_example(tuple(new_args))
+                    except Exception as e:
+                        print(f"    Error computing: {str(e)}")
+                        continue
                 else:  # If no arguments left, add a simple False example
-                    new_concept.add_nonexample(False)
+                    try:
+                        result = new_concept.compute()
+                        print(f"    Compute result (no args): {result}")
+                        if not result:
+                            print(f"    Adding as negative example: False")
+                            new_concept.add_nonexample(False)
+                        else:
+                            print(f"    Adding as positive example: True")
+                            new_concept.add_example(True)
+                    except Exception as e:
+                        print(f"    Error computing (no args): {str(e)}")
+                        continue
     
     def _transform_examples_output_specialization(self, new_concept: Entity, function: Entity, value: Entity):
         """

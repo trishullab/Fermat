@@ -98,8 +98,7 @@ class NegateRule(ProductionRule):
         concept = inputs[0]
         
         # Check if the concept has a computational implementation
-        has_compute = hasattr(concept, 'computational_implementation') and concept.computational_implementation is not None
-        
+        has_compute = hasattr(concept, 'compute')
         computational_implementation = None
         if has_compute:
             def negate_compute(*args):
@@ -205,7 +204,8 @@ def test_negate():
     if can_apply:
         print("\nApplying rule to create is_odd...")
         is_odd = negate.apply(is_even)
-        
+        # add computational implementation for is_odd
+
         # Show transformed examples
         print("\nTransformed examples:")
         print(f"Examples: {[ex.value for ex in is_odd.examples.get_examples()]}")
