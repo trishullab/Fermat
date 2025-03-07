@@ -69,12 +69,14 @@ class MapIterateRule(ProductionRule):
         1. Single input concept
         2. Input concept must be a unary function
         3. Types must be numeric
+        4. Output arity must be 1
         
         Requirements for binary function:
         1. Two input concepts: function and accumulator
         2. First input must be a binary function
         3. Second input must be a constant (arity 0)
         4. Types must be numeric
+        5. Output arity must be 1
         
         Args:
             *inputs: Input entities to check
@@ -149,8 +151,15 @@ class MapIterateRule(ProductionRule):
                 print("❌ Failed: Function must map numeric domain to numeric domain")
             return False
             
+        # Check that output arity is 1
+        output_arity = len(component_types) - input_arity
+        if output_arity != 1:
+            if verbose:
+                print(f"❌ Failed: Function must have output arity of 1, but got {output_arity}")
+            return False
+            
         if verbose:
-            print(f"✓ Valid {'binary' if input_arity == 2 else 'unary'} function domain -> domain")
+            print(f"✓ Valid {'binary' if input_arity == 2 else 'unary'} function domain -> domain with output arity 1")
         return True
 
     def apply(self, *inputs: Entity) -> Entity:
