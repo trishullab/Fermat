@@ -483,17 +483,105 @@ class ComposeRule(ProductionRule):
     ) -> Concept:
         """Implement function composition."""
         inner_in_arity = inner.examples.example_structure.input_arity
+        inner_out_arity = len(inner.examples.example_structure.component_types) - inner_in_arity
         outer_in_arity = outer.examples.example_structure.input_arity
+        outer_out_arity = len(outer.examples.example_structure.component_types) - outer_in_arity
+        
+        # Special handling for zero-arity inner function
+        if inner_in_arity == 0:
+            def symbolic_definition(*args):
+                """Build function composition with zero-arity inner function"""
+                # For zero-arity inner function, we directly use its result
+                inner_result = inner.symbolic_definition()
+                
+                # Build outer function arguments
+                outer_args = [None] * outer_in_arity
+                for out_idx, in_idx in output_to_input_map.items():
+                    if out_idx < inner_out_arity:
+                        outer_args[in_idx] = f"{inner_result}[{out_idx}]"
+                
+                # Fill remaining arguments from additional parameters
+                param_idx = 0
+                for i in range(outer_in_arity):
+                    if i not in output_to_input_map.values():
+                        outer_args[i] = args[param_idx]
+                        param_idx += 1
+                
+                outer_args_str = ", ".join([f"{arg}" for arg in outer_args])
+                return f"{outer.symbolic_definition()}({outer_args_str})"
+                
+            def compute(*args):
+                """Compute composition with zero-arity inner function"""
+                # Check if inner and outer concepts have compute methods
+                if not hasattr(inner, 'compute') or inner.compute is None:
+                    return None
+                if not hasattr(outer, 'compute') or outer.compute is None:
+                    return None
+                    
+                try:
+                    # Apply inner function (zero-arity)
+                    inner_result = inner.compute()
+                    if not isinstance(inner_result, tuple):
+                        inner_result = (inner_result,)
+                    
+                    # Build outer function arguments
+                    outer_args = [None] * outer_in_arity
+                    for out_idx, in_idx in output_to_input_map.items():
+                        if out_idx < len(inner_result):
+                            outer_args[in_idx] = inner_result[out_idx]
+                        else:
+                            # Output index out of range
+                            return None
+                    
+                    # Fill remaining arguments from additional parameters
+                    for i in range(outer_in_arity):
+                        if i not in output_to_input_map.values():
+                            if i - len(output_to_input_map) < len(args):
+                                outer_args[i] = args[i - len(output_to_input_map)]
+                            else:
+                                # Not enough arguments provided
+                                return None
+                    
+                    return outer.compute(*outer_args)
+                except (TypeError, AttributeError, IndexError):
+                    # Handle case where compute method exists but isn't callable
+                    # or there's an index error
+                    return None
+                    
+            # Calculate new types
+            new_types = []
+            for i in range(outer_in_arity):
+                if i not in output_to_input_map.values():
+                    new_types.append(outer.examples.example_structure.component_types[i])
+            
+            # Add output types from outer function
+            output_types = list(outer.examples.example_structure.component_types[outer_in_arity:])
+            
+            new_concept = Concept(
+                name=f"compose_{inner.name}_{outer.name}",
+                description=f"Function composition of {inner.name} and {outer.name}",
+                symbolic_definition=symbolic_definition,
+                computational_implementation=compute,
+                example_structure=ExampleStructure(
+                    concept_type=ConceptType.FUNCTION,
+                    component_types=tuple(new_types + output_types),
+                    input_arity=len(new_types)
+                )
+            )
+            
+            self._transform_function_examples(new_concept, outer, inner, output_to_input_map)
+            return new_concept
         
         def symbolic_definition(*args):
-            """Build function composition g(f(...))"""
-            # First apply inner function
-            inner_result = ConceptApplication(inner, *args[:inner_in_arity])
+            """Build function composition"""
+            # Split args into parts for inner function and remaining outer inputs
+            inner_args = args[:inner_in_arity]
+            inner_args_str = ", ".join([f"{arg}" for arg in inner_args])
             
             # Build outer function arguments
             outer_args = [None] * outer_in_arity
             for out_idx, in_idx in output_to_input_map.items():
-                outer_args[in_idx] = inner_result[out_idx]
+                outer_args[in_idx] = f"{inner.symbolic_definition()}({inner_args_str})[{out_idx}]"
             
             # Fill remaining arguments from additional parameters
             param_start = inner_in_arity
@@ -502,34 +590,52 @@ class ComposeRule(ProductionRule):
                     outer_args[i] = args[param_start]
                     param_start += 1
             
-            return ConceptApplication(outer, *outer_args)
+            outer_args_str = ", ".join([f"{arg}" for arg in outer_args])
+            return f"{outer.symbolic_definition()}({outer_args_str})"
 
         def compute(*args):
-            """Compute composition by applying functions in sequence"""
+            """Compute composition"""
             # Check if inner and outer concepts have compute methods
             if not hasattr(inner, 'compute') or inner.compute is None:
                 return None
             if not hasattr(outer, 'compute') or outer.compute is None:
                 return None
                 
-            # Apply inner function
-            inner_result = inner.compute(*args[:inner_in_arity])
-            if not isinstance(inner_result, tuple):
-                inner_result = (inner_result,)
-            
-            # Build outer function arguments
-            outer_args = [None] * outer_in_arity
-            for out_idx, in_idx in output_to_input_map.items():
-                outer_args[in_idx] = inner_result[out_idx]
-            
-            # Fill remaining arguments from additional parameters
-            param_start = inner_in_arity
-            for i in range(outer_in_arity):
-                if i not in output_to_input_map.values():
-                    outer_args[i] = args[param_start]
-                    param_start += 1
-            
-            return outer.compute(*outer_args)
+            # Ensure we have enough arguments
+            if len(args) < (inner_in_arity + outer_in_arity - len(output_to_input_map)):
+                return None
+                
+            try:
+                # Apply inner function
+                inner_result = inner.compute(*args[:inner_in_arity])
+                if not isinstance(inner_result, tuple):
+                    inner_result = (inner_result,)
+                
+                # Build outer function arguments
+                outer_args = [None] * outer_in_arity
+                for out_idx, in_idx in output_to_input_map.items():
+                    if out_idx < len(inner_result):
+                        outer_args[in_idx] = inner_result[out_idx]
+                    else:
+                        # Output index out of range
+                        return None
+                
+                # Fill remaining arguments from additional parameters
+                param_start = inner_in_arity
+                for i in range(outer_in_arity):
+                    if i not in output_to_input_map.values():
+                        if param_start < len(args):
+                            outer_args[i] = args[param_start]
+                            param_start += 1
+                        else:
+                            # Not enough arguments provided
+                            return None
+                
+                return outer.compute(*outer_args)
+            except (TypeError, AttributeError, IndexError):
+                # Handle case where compute method exists but isn't callable
+                # or there's an index error
+                return None
 
         # Calculate new types
         inner_types = inner.examples.example_structure.component_types
@@ -556,7 +662,7 @@ class ComposeRule(ProductionRule):
             )
         )
         
-        self._transform_function_examples(new_concept, inner, outer, output_to_input_map)
+        self._transform_function_examples(new_concept, outer, inner, output_to_input_map)
         return new_concept
 
     def _compose_predicates(
@@ -565,6 +671,69 @@ class ComposeRule(ProductionRule):
         """Implement predicate composition."""
         arity1 = pred1.examples.example_structure.input_arity
         arity2 = pred2.examples.example_structure.input_arity
+        
+        # Special handling for zero-arity predicates
+        if arity1 == 0 or arity2 == 0:
+            # If either predicate has zero arity, shared_vars should be empty
+            if shared_vars:
+                raise ValueError("Cannot have shared variables with zero-arity predicates")
+                
+            def symbolic_definition(*args):
+                """Build conjunction of predicates where one has zero arity"""
+                if arity1 == 0 and arity2 == 0:
+                    # Both predicates have zero arity
+                    return f"({pred1.symbolic_definition()} ∧ {pred2.symbolic_definition()})"
+                elif arity1 == 0:
+                    # Only pred1 has zero arity
+                    pred2_args = ", ".join([f"{args[i]}" for i in range(arity2)])
+                    return f"({pred1.symbolic_definition()} ∧ {pred2.symbolic_definition()}({pred2_args}))"
+                else:
+                    # Only pred2 has zero arity
+                    pred1_args = ", ".join([f"{args[i]}" for i in range(arity1)])
+                    return f"({pred1.symbolic_definition()}({pred1_args}) ∧ {pred2.symbolic_definition()})"
+                    
+            def compute(*args):
+                """Compute conjunction of predicates where one has zero arity"""
+                try:
+                    if arity1 == 0 and arity2 == 0:
+                        # Both predicates have zero arity
+                        result1 = pred1.compute()
+                        result2 = pred2.compute()
+                    elif arity1 == 0:
+                        # Only pred1 has zero arity
+                        result1 = pred1.compute()
+                        result2 = pred2.compute(*args)
+                    else:
+                        # Only pred2 has zero arity
+                        result1 = pred1.compute(*args)
+                        result2 = pred2.compute()
+                        
+                    return result1 and result2
+                except (TypeError, AttributeError):
+                    # Handle case where compute method exists but isn't callable
+                    return None
+                    
+            # Calculate new types for zero-arity case
+            new_types = []
+            if arity1 > 0:
+                new_types.extend(pred1.examples.example_structure.component_types[:arity1])
+            elif arity2 > 0:
+                new_types.extend(pred2.examples.example_structure.component_types[:arity2])
+                
+            new_concept = Concept(
+                name=f"compose_{pred1.name}_{pred2.name}",
+                description=f"Predicate composition of {pred1.name} and {pred2.name}",
+                symbolic_definition=symbolic_definition,
+                computational_implementation=compute,
+                example_structure=ExampleStructure(
+                    concept_type=ConceptType.PREDICATE,
+                    component_types=tuple(new_types),
+                    input_arity=max(arity1, arity2)
+                )
+            )
+            
+            self._transform_predicate_examples(new_concept, pred1, pred2, shared_vars)
+            return new_concept
         
         def symbolic_definition(*args):
             """Build conjunction of predicates with shared variables"""
@@ -596,10 +765,11 @@ class ComposeRule(ProductionRule):
                     args2[i] = args[arg_idx]
                     arg_idx += 1
             
-            return And(
-                ConceptApplication(pred1, *args1),
-                ConceptApplication(pred2, *args2)
-            )
+            # Format arguments for each predicate
+            pred1_args = ", ".join([f"{arg}" for arg in args1])
+            pred2_args = ", ".join([f"{arg}" for arg in args2])
+            
+            return f"({pred1.symbolic_definition()}({pred1_args}) ∧ {pred2.symbolic_definition()}({pred2_args}))"
 
         def compute(*args):
             """Compute conjunction of predicates"""
@@ -613,6 +783,10 @@ class ComposeRule(ProductionRule):
             args1 = [None] * arity1
             args2 = [None] * arity2
             
+            # Ensure we have enough arguments
+            if len(args) < (arity1 + arity2 - len(shared_vars)):
+                return None
+                
             used_args = set()
             arg_idx = 0
             
@@ -636,7 +810,15 @@ class ComposeRule(ProductionRule):
                     args2[i] = args[arg_idx]
                     arg_idx += 1
             
-            return pred1.compute(*args1) and pred2.compute(*args2)
+            # Safely compute both predicates
+            try:
+                result1 = pred1.compute(*args1)
+                result2 = pred2.compute(*args2)
+                return result1 and result2
+            except (TypeError, AttributeError):
+                # Handle case where compute method exists but isn't callable
+                # or returns a non-callable value
+                return None
 
         # Calculate new types
         types1 = pred1.examples.example_structure.component_types
@@ -685,17 +867,98 @@ class ComposeRule(ProductionRule):
     ) -> Concept:
         """Implement function-to-predicate composition."""
         func_in_arity = func.examples.example_structure.input_arity
+        func_out_arity = len(func.examples.example_structure.component_types) - func_in_arity
         pred_in_arity = pred.examples.example_structure.input_arity
         
+        # Special handling for zero-arity functions
+        if func_in_arity == 0:
+            def symbolic_definition(*args):
+                """Build predicate from zero-arity function and predicate"""
+                # For zero-arity function, we directly use its result
+                func_result = func.symbolic_definition()
+                
+                # Build predicate arguments
+                pred_args = [None] * pred_in_arity
+                for out_idx, in_idx in output_to_input_map.items():
+                    if out_idx < func_out_arity:
+                        pred_args[in_idx] = f"{func_result}[{out_idx}]"
+                
+                # Fill remaining arguments from additional parameters
+                param_idx = 0
+                for i in range(pred_in_arity):
+                    if i not in output_to_input_map.values():
+                        pred_args[i] = args[param_idx]
+                        param_idx += 1
+                
+                pred_args_str = ", ".join([f"{arg}" for arg in pred_args])
+                return f"{pred.symbolic_definition()}({pred_args_str})"
+                
+            def compute(*args):
+                """Compute by applying zero-arity function then predicate"""
+                # Check if function and predicate have compute methods
+                if not hasattr(func, 'compute') or func.compute is None:
+                    return None
+                if not hasattr(pred, 'compute') or pred.compute is None:
+                    return None
+                    
+                try:
+                    # Apply zero-arity function
+                    func_result = func.compute()
+                    if not isinstance(func_result, tuple):
+                        func_result = (func_result,)
+                    
+                    # Build predicate arguments
+                    pred_args = [None] * pred_in_arity
+                    for out_idx, in_idx in output_to_input_map.items():
+                        if out_idx < len(func_result):
+                            pred_args[in_idx] = func_result[out_idx]
+                    
+                    # Fill remaining arguments from additional parameters
+                    for i in range(pred_in_arity):
+                        if i not in output_to_input_map.values():
+                            if i - len(output_to_input_map) < len(args):
+                                pred_args[i] = args[i - len(output_to_input_map)]
+                            else:
+                                # Not enough arguments provided
+                                return None
+                    
+                    return pred.compute(*pred_args)
+                except (TypeError, AttributeError, IndexError):
+                    # Handle case where compute method exists but isn't callable
+                    # or there's an index error
+                    return None
+                    
+            # Calculate new types
+            new_types = []
+            for i in range(pred_in_arity):
+                if i not in output_to_input_map.values():
+                    new_types.append(pred.examples.example_structure.component_types[i])
+            
+            new_concept = Concept(
+                name=f"compose_{func.name}_{pred.name}",
+                description=f"Function-to-predicate composition of {func.name} and {pred.name}",
+                symbolic_definition=symbolic_definition,
+                computational_implementation=compute,
+                example_structure=ExampleStructure(
+                    concept_type=ConceptType.PREDICATE,
+                    component_types=tuple(new_types),
+                    input_arity=len(new_types)
+                )
+            )
+            
+            self._transform_function_to_predicate_examples(new_concept, func, pred, output_to_input_map)
+            return new_concept
+        
         def symbolic_definition(*args):
-            """Build predicate application to function outputs"""
-            # First apply function
-            func_result = ConceptApplication(func, *args[:func_in_arity])
+            """Build predicate from function application"""
+            # Split args into parts for function and remaining predicate inputs
+            func_args = args[:func_in_arity]
+            func_args_str = ", ".join([f"{arg}" for arg in func_args])
             
             # Build predicate arguments
             pred_args = [None] * pred_in_arity
             for out_idx, in_idx in output_to_input_map.items():
-                pred_args[in_idx] = func_result[out_idx]
+                pred_args[in_idx] = f"{func.symbolic_definition()}({func_args_str})[{out_idx}]"
             
             # Fill remaining arguments from additional parameters
             param_start = func_in_arity
@@ -704,7 +967,8 @@ class ComposeRule(ProductionRule):
                     pred_args[i] = args[param_start]
                     param_start += 1
             
-            return ConceptApplication(pred, *pred_args)
+            pred_args_str = ", ".join([f"{arg}" for arg in pred_args])
+            return f"{pred.symbolic_definition()}({pred_args_str})"
 
         def compute(*args):
             """Compute by applying function then predicate"""
@@ -714,24 +978,41 @@ class ComposeRule(ProductionRule):
             if not hasattr(pred, 'compute') or pred.compute is None:
                 return None
                 
-            # Apply function
-            func_result = func.compute(*args[:func_in_arity])
-            if not isinstance(func_result, tuple):
-                func_result = (func_result,)
-            
-            # Build predicate arguments
-            pred_args = [None] * pred_in_arity
-            for out_idx, in_idx in output_to_input_map.items():
-                pred_args[in_idx] = func_result[out_idx]
-            
-            # Fill remaining arguments from additional parameters
-            param_start = func_in_arity
-            for i in range(pred_in_arity):
-                if i not in output_to_input_map.values():
-                    pred_args[i] = args[param_start]
-                    param_start += 1
-            
-            return pred.compute(*pred_args)
+            # Ensure we have enough arguments
+            if len(args) < (func_in_arity + pred_in_arity - len(output_to_input_map)):
+                return None
+                
+            try:
+                # Apply function
+                func_result = func.compute(*args[:func_in_arity])
+                if not isinstance(func_result, tuple):
+                    func_result = (func_result,)
+                
+                # Build predicate arguments
+                pred_args = [None] * pred_in_arity
+                for out_idx, in_idx in output_to_input_map.items():
+                    if out_idx < len(func_result):
+                        pred_args[in_idx] = func_result[out_idx]
+                    else:
+                        # Output index out of range
+                        return None
+                
+                # Fill remaining arguments from additional parameters
+                param_start = func_in_arity
+                for i in range(pred_in_arity):
+                    if i not in output_to_input_map.values():
+                        if param_start < len(args):
+                            pred_args[i] = args[param_start]
+                            param_start += 1
+                        else:
+                            # Not enough arguments provided
+                            return None
+                
+                return pred.compute(*pred_args)
+            except (TypeError, AttributeError, IndexError):
+                # Handle case where compute method exists but isn't callable
+                # or there's an index error
+                return None
 
         # Calculate new types
         func_types = func.examples.example_structure.component_types
