@@ -37,14 +37,13 @@ interestingness:
 # Logging configuration
 logging:
   level: INFO
-  dir: logs  # Relative to output directory
-  save_graph: True
   checkpoint_frequency: 10
 
 # Output settings
 output:
   print_concepts: True  # Print all discovered concepts at the end
   print_graph: True     # Print the final knowledge graph
+  save_visualizations: True  # Save visualizations of the knowledge graph
 
 hydra:
   run:
