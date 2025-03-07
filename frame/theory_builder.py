@@ -54,7 +54,6 @@ class TheoryBuilderConfig:
     max_steps: int
     num_episodes: int
     seed: int
-    log_dir: str
     checkpoint_frequency: int
 
 class TheoryBuilder:
@@ -68,15 +67,6 @@ class TheoryBuilder:
             cfg: Hydra configuration
         """
         self.config = self._process_config(cfg)
-        self.log_dir = self.config.log_dir
-        os.makedirs(self.log_dir, exist_ok=True)
-        
-        # Setup logging
-        logging.basicConfig(
-            filename=os.path.join(self.log_dir, 'theory_builder.log'),
-            level=logging.INFO,
-            format='%(asctime)s - %(message)s'
-        )
         
         # Initialize policy first to determine if we need action enumeration
         self.policy = hydra.utils.instantiate(cfg.policy)
@@ -298,7 +288,6 @@ class TheoryBuilder:
             max_steps=cfg.experiment.max_steps,
             num_episodes=cfg.experiment.num_episodes,
             seed=cfg.experiment.seed,
-            log_dir=cfg.logging.dir,
             checkpoint_frequency=cfg.logging.checkpoint_frequency
         )
         
@@ -309,12 +298,30 @@ class TheoryBuilder:
             
     def _save_checkpoint(self, step: int) -> None:
         """Save current state as checkpoint."""
+        # Get Hydra's output directory
+        output_dir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
+        
+        # Create checkpoints directory if it doesn't exist
+        checkpoints_dir = os.path.join(output_dir, "data", "checkpoints")
+        os.makedirs(checkpoints_dir, exist_ok=True)
+        
+        # Save the current graph
+        timestamp = self._get_timestamp()
         checkpoint_path = os.path.join(
-            self.log_dir,
-            f"checkpoint_step_{step}.pkl"
+            checkpoints_dir,
+            f"checkpoint_step_{step}_{timestamp}.pkl"
         )
-        # TODO: Implement checkpoint saving
-        pass
+        
+        try:
+            self.env.graph.save(checkpoint_path)
+            logging.info(f"Checkpoint saved to {checkpoint_path}")
+        except Exception as e:
+            logging.error(f"Failed to save checkpoint: {e}")
+            
+    def _get_timestamp(self) -> str:
+        """Get current timestamp string."""
+        from datetime import datetime
+        return datetime.now().strftime("%Y%m%d_%H%M%S")
 
 @hydra.main(version_base=None, config_path="configs", config_name="theory_discovery")
 def main(cfg: DictConfig) -> None:

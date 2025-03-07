@@ -72,8 +72,6 @@ def print_discovered_entities(graph):
     for i, conjecture_id in enumerate(conjectures):
         conjecture, _, _ = graph.get_node(conjecture_id)
         print(f"{i+1}. {conjecture.name}: {conjecture.description}")
-        print(f"   {conjecture.statement}")
-        print()
 
 def check_for_duplicates(graph: KnowledgeGraph) -> None:
     """
@@ -131,12 +129,20 @@ def main(cfg):
     # Get Hydra's output directory
     output_dir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
     
-    # Create logs directory using config path
-    logs_dir = os.path.join(output_dir, cfg.logging.dir)
-    os.makedirs(logs_dir, exist_ok=True)
+    # Create data directory for outputs
+    data_dir = os.path.join(output_dir, "data")
+    os.makedirs(data_dir, exist_ok=True)
+    
+    # Create graphs directory inside data
+    graphs_dir = os.path.join(data_dir, "graphs")
+    os.makedirs(graphs_dir, exist_ok=True)
+    
+    # Create visualizations directory inside data
+    viz_dir = os.path.join(data_dir, "visualizations")
+    os.makedirs(viz_dir, exist_ok=True)
     
     # Set up logging to both console and file
-    log_file = os.path.join(logs_dir, "experiment.log")
+    log_file = os.path.join(output_dir, "run_succ_zero_with_theory_builder.log")
     
     # Configure root logger
     logging.basicConfig(
@@ -191,10 +197,28 @@ def main(cfg):
         print_discovered_entities(final_graph)
         
         # Save the knowledge graph
-        graph_path = os.path.join(output_dir, "final_knowledge_graph.pkl")
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        graph_path = os.path.join(graphs_dir, f"final_knowledge_graph_{timestamp}.pkl")
         final_graph.save(graph_path)
         logger.info(f"Knowledge graph saved to {graph_path}")
         print(f"Knowledge graph saved to {graph_path}")
+        
+        # Generate and save visualizations
+        try:
+            # Construction tree visualization
+            construction_tree_path = os.path.join(viz_dir, f"construction_tree_{timestamp}.png")
+            final_graph.visualize_construction_tree(output_file=construction_tree_path)
+            logger.info(f"Construction tree visualization saved to {construction_tree_path}")
+            print(f"Construction tree visualization saved to {construction_tree_path}")
+            
+            # Dependency graph visualization
+            dependency_graph_path = os.path.join(viz_dir, f"dependency_graph_{timestamp}.png")
+            final_graph.visualize_dependency_graph(output_file=dependency_graph_path)
+            logger.info(f"Dependency graph visualization saved to {dependency_graph_path}")
+            print(f"Dependency graph visualization saved to {dependency_graph_path}")
+        except Exception as viz_error:
+            logger.warning(f"Error generating visualizations: {viz_error}")
+            print(f"Error generating visualizations: {viz_error}")
         
         logger.info("Experiment completed successfully!")
         logger.info(f"Total entities discovered: {len(final_graph.nodes)}")
