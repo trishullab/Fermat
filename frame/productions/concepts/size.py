@@ -83,6 +83,9 @@ class SizeRule(ProductionRule):
         comp_types = concept.examples.example_structure.component_types
         input_arity = concept.examples.example_structure.input_arity
         
+        if len(comp_types) == 0: # Requires at least one component type (otherwise this is not a valid concept) TODO(George; 3/7): This needs to be modified when we add Constants everywhere.
+            return []
+
         # Case 1: Set concept (output type is SET)
         if comp_types[-1] == ExampleType.SET:
             return [{}]  # No parameters needed for set concepts
