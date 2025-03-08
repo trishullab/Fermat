@@ -187,6 +187,9 @@ def test_constant():
     """Test the constant production rule"""
     print("\n=== Testing Constant Production Rule ===")
 
+    # Import multiplication from demonstrations
+    from frame.knowledge_base.demonstrations import multiplication
+
     # Create a simple constant concept (number 5)
     five = Concept(
         name="five",
@@ -205,7 +208,7 @@ def test_constant():
     square = Concept(
         name="square",
         description="Square of a number",
-        symbolic_definition=lambda x: x * x,
+        symbolic_definition=lambda x: ConceptApplication(multiplication, x, x),
         computational_implementation=lambda x: x * x,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,

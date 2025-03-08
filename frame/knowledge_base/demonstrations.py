@@ -601,7 +601,7 @@ group_order_2 = Concept(
         "symbolic_definition"
     ](),  # for groups computational definition is the same as symbolic definition
     example_structure=ExampleStructure(
-        concept_type=ConceptType.FUNCTION,
+        concept_type=ConceptType.CONSTANT,  # Changed from FUNCTION to CONSTANT
         component_types=(ExampleType.GROUP,),
         input_arity=0,
     ),
@@ -626,7 +626,7 @@ group_order_3 = Concept(
     ),
     computational_implementation=lambda: group_order_3["symbolic_definition"](),
     example_structure=ExampleStructure(
-        concept_type=ConceptType.FUNCTION,
+        concept_type=ConceptType.CONSTANT,
         component_types=(ExampleType.GROUP,),
         input_arity=0,
     ),
@@ -665,7 +665,7 @@ klein_group = Concept(
     ),
     computational_implementation=lambda: klein_group["symbolic_definition"](),
     example_structure=ExampleStructure(
-        concept_type=ConceptType.FUNCTION,
+        concept_type=ConceptType.CONSTANT,
         component_types=(ExampleType.GROUP,),
         input_arity=0,
     ),
@@ -688,7 +688,7 @@ cyclic_group_order_4 = Concept(
     ),
     computational_implementation=lambda: cyclic_group_order_4["symbolic_definition"](),
     example_structure=ExampleStructure(
-        concept_type=ConceptType.FUNCTION,
+        concept_type=ConceptType.CONSTANT,
         component_types=(ExampleType.GROUP,),
         input_arity=0,
     ),
