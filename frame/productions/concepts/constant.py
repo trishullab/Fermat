@@ -6,7 +6,7 @@ A constant concept represents a fixed mathematical object. This rule can create 
 2. Taking an example from a concept and creating a constant concept from it
 """
 
-from typing import Optional, Any, Tuple
+from typing import Optional, Any, Tuple, List, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Entity,
@@ -26,14 +26,58 @@ class ConstantRule(ProductionRule):
     2. By converting an example into a constant concept
     """
 
-    def __init__(self):
+    def __init__(self, verbose: bool = False):
         super().__init__(
             name="constant",
             description="Creates a new constant concept either by applying a function to an existing constant or by converting an example",
             type="Concept",
         )
+        self.verbose = verbose
 
-    def can_apply(self, *inputs: Entity, example: Optional[Example] = None) -> bool:
+    def get_input_types(
+        self,
+    ) -> List[
+        List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]
+    ]:
+        """Return the expected input types for this rule.
+
+        The constant rule has two valid input patterns:
+        1. A constant concept and a function concept
+        2. Any concept with an example parameter
+        """
+        return [
+            # Case 1: Function application to constant
+            [(Concept, ConceptType.CONSTANT), (Concept, ConceptType.FUNCTION)],
+            # Case 2: Create from example (any concept type)
+            [(Concept, None)],  # Example parameter handled separately
+        ]
+
+    def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
+        """Return valid parameterizations for creating constants from the given inputs.
+
+        For function application (2 inputs), no additional parameters needed.
+        For example-based creation (1 input), generate parameterizations for each valid example.
+        """
+        if len(inputs) == 2:
+            # Function application case - no parameters needed
+            return [{}]
+
+        elif len(inputs) == 1 and isinstance(inputs[0], Concept):
+            # Example-based case - generate parameterizations for each example
+            concept = inputs[0]
+            parameterizations = []
+
+            # Add parameterizations for examples
+            for example in concept.examples.get_examples():
+                parameterizations.append({"example": example})
+
+            return parameterizations
+
+        return []
+
+    def can_apply(
+        self, *inputs: Entity, example: Optional[Example] = None, verbose: bool = True
+    ) -> bool:
         """
         Check if this rule can be applied to the inputs.
 
@@ -46,50 +90,90 @@ class ConstantRule(ProductionRule):
         2. One input: example from any concept
            - Example must be valid for its concept
         """
+        if verbose:
+            print("\nChecking if ConstantRule can be applied:")
+            print(f"Number of inputs: {len(inputs)}")
+            print(f"Example provided: {example is not None}")
+
         if example is not None:
             # Case 2: Creating from example
-            if len(inputs) != 1 or not isinstance(inputs[0], Concept):
-                print("❌ Failed: Must provide exactly one concept when using example")
+            if len(inputs) != 1:
+                if verbose:
+                    print(
+                        "❌ Failed: Must provide exactly one concept when using example"
+                    )
+                return False
+
+            if not isinstance(inputs[0], Concept):
+                if verbose:
+                    print("❌ Failed: Input must be a concept")
                 return False
 
             concept = inputs[0]
+            if verbose:
+                print(f"✓ Input is a concept: {concept.name}")
+
             if not concept.examples.example_structure.validate_example(example.value):
-                print("❌ Failed: Example is not valid for the concept")
+                if verbose:
+                    print(
+                        f"❌ Failed: Example {example.value} is not valid for concept {concept.name}"
+                    )
                 return False
 
+            if verbose:
+                print("✓ Example is valid for the concept")
             return True
 
         else:
             # Case 1: Function application to constant
             if len(inputs) != 2:
-                print("❌ Failed: Must provide constant concept and function concept")
+                if verbose:
+                    print(
+                        "❌ Failed: Must provide constant concept and function concept"
+                    )
                 return False
 
             if not all(isinstance(inp, Concept) for inp in inputs):
-                print("❌ Failed: All inputs must be concepts")
+                if verbose:
+                    print("❌ Failed: All inputs must be concepts")
                 return False
 
             constant, func = inputs
+            if verbose:
+                print(f"Checking constant concept: {constant.name}")
+                print(f"Checking function concept: {func.name}")
 
             # Check types
             if constant.examples.example_structure.concept_type != ConceptType.CONSTANT:
-                print("❌ Failed: First concept must be a constant")
+                if verbose:
+                    print(
+                        f"❌ Failed: First concept must be a constant, got {constant.examples.example_structure.concept_type}"
+                    )
                 return False
 
             if func.examples.example_structure.concept_type != ConceptType.FUNCTION:
-                print("❌ Failed: Second concept must be a function")
+                if verbose:
+                    print(
+                        f"❌ Failed: Second concept must be a function, got {func.examples.example_structure.concept_type}"
+                    )
                 return False
+
+            if verbose:
+                print("✓ Concept types are valid")
 
             # Check type compatibility
             constant_type = constant.examples.example_structure.component_types[0]
             func_input_type = func.examples.example_structure.component_types[0]
 
             if constant_type != func_input_type:
-                print(
-                    f"❌ Failed: Type mismatch - constant type {constant_type} does not match function input type {func_input_type}"
-                )
+                if verbose:
+                    print(
+                        f"❌ Failed: Type mismatch - constant type {constant_type} does not match function input type {func_input_type}"
+                    )
                 return False
 
+            if verbose:
+                print("✓ Types are compatible")
             return True
 
     def apply(self, *inputs: Entity, example: Optional[Example] = None) -> Entity:
@@ -100,7 +184,7 @@ class ConstantRule(ProductionRule):
         1. Apply function to constant: creates new constant of function's output type
         2. Convert example to constant: creates constant matching example's type
         """
-        if not self.can_apply(*inputs, example=example):
+        if not self.can_apply(*inputs, example=example, verbose=self.verbose):
             raise ValueError("Cannot apply Constant rule to these inputs")
 
         if example is not None:
@@ -114,73 +198,110 @@ class ConstantRule(ProductionRule):
 
     def _create_from_example(self, concept: Concept, example: Example) -> Concept:
         """Create a constant concept from an example"""
+        if self.verbose:
+            print(
+                f"\nCreating constant from example {example.value} of concept {concept.name}"
+            )
+
         value = example.value
 
         # If the example is a single value (not a tuple), wrap it
         if not isinstance(value, tuple):
             value = (value,)
 
-        # Get the type of the example
-        if concept.examples.example_structure.concept_type == ConceptType.FUNCTION:
-            # For functions, use the output type
-            output_type = concept.examples.example_structure.component_types[-1]
-            component_types = (output_type,)
-        else:
-            # For other concepts, use all types
-            component_types = concept.examples.example_structure.component_types[-1:]
+        try:
+            # Get the type of the example
+            if concept.examples.example_structure.concept_type == ConceptType.FUNCTION:
+                # For functions, use the output type
+                output_type = concept.examples.example_structure.component_types[-1]
+                component_types = (output_type,)
+                if self.verbose:
+                    print(f"Using function output type: {output_type}")
+            else:
+                # For other concepts, use all types
+                component_types = concept.examples.example_structure.component_types[
+                    -1:
+                ]
+                if self.verbose:
+                    print(f"Using concept types: {component_types}")
 
-        def constant_compute():
-            return value[
-                -1
-            ]  # Return the last value (output for functions, value for others)
+            def constant_compute():
+                return value[
+                    -1
+                ]  # Return the last value (output for functions, value for others)
 
-        new_concept = Concept(
-            name=f"constant_{concept.name}_{value[-1]}",
-            description=f"Constant value {value[-1]} derived from {concept.name}",
-            symbolic_definition=lambda: value[-1],
-            computational_implementation=constant_compute,
-            example_structure=ExampleStructure(
-                concept_type=ConceptType.CONSTANT,
-                component_types=component_types,
-                input_arity=0,
-            ),
-        )
+            new_concept = Concept(
+                name=f"constant_{concept.name}_{value[-1]}",
+                description=f"Constant value {value[-1]} derived from {concept.name}",
+                symbolic_definition=lambda: value[-1],
+                computational_implementation=constant_compute,
+                example_structure=ExampleStructure(
+                    concept_type=ConceptType.CONSTANT,
+                    component_types=component_types,
+                    input_arity=0,
+                ),
+            )
 
-        # Add the value as an example
-        new_concept.add_example(value[-1:])
+            # Add the value as an example
+            new_concept.add_example(value[-1:])
 
-        return new_concept
+            if self.verbose:
+                print(f"✓ Successfully created constant concept: {new_concept.name}")
+
+            return new_concept
+
+        except Exception as e:
+            if self.verbose:
+                print(f"❌ Failed to create constant concept: {str(e)}")
+            raise
 
     def _apply_function_to_constant(self, constant: Concept, func: Concept) -> Concept:
         """Create a new constant by applying a function to an existing constant"""
+        if self.verbose:
+            print(f"\nApplying function {func.name} to constant {constant.name}")
 
-        def constant_compute():
-            const_val = constant.compute()
-            return func.compute(const_val)
-
-        # Get output type from function
-        output_type = func.examples.example_structure.component_types[-1]
-
-        new_concept = Concept(
-            name=f"{func.name}_of_{constant.name}",
-            description=f"Constant obtained by applying {func.name} to {constant.name}",
-            symbolic_definition=lambda: ConceptApplication(func, constant()),
-            computational_implementation=constant_compute,
-            example_structure=ExampleStructure(
-                concept_type=ConceptType.CONSTANT,
-                component_types=(output_type,),
-                input_arity=0,
-            ),
-        )
-
-        # Try to compute and add as example
         try:
-            result = constant_compute()
-            new_concept.add_example((result,))
-        except Exception:
-            print(f"❌ Failed to compute result for {new_concept.name}")
 
-        return new_concept
+            def constant_compute():
+                const_val = constant.compute()
+                return func.compute(const_val)
+
+            # Get output type from function
+            output_type = func.examples.example_structure.component_types[-1]
+            if self.verbose:
+                print(f"Function output type: {output_type}")
+
+            new_concept = Concept(
+                name=f"{func.name}_of_{constant.name}",
+                description=f"Constant obtained by applying {func.name} to {constant.name}",
+                symbolic_definition=lambda: ConceptApplication(func, constant()),
+                computational_implementation=constant_compute,
+                example_structure=ExampleStructure(
+                    concept_type=ConceptType.CONSTANT,
+                    component_types=(output_type,),
+                    input_arity=0,
+                ),
+            )
+
+            # Try to compute and add as example
+            try:
+                result = constant_compute()
+                new_concept.add_example((result,))
+                if self.verbose:
+                    print(f"✓ Successfully computed result: {result}")
+            except Exception as e:
+                if self.verbose:
+                    print(f"❌ Failed to compute result: {str(e)}")
+
+            if self.verbose:
+                print(f"✓ Successfully created constant concept: {new_concept.name}")
+
+            return new_concept
+
+        except Exception as e:
+            if self.verbose:
+                print(f"❌ Failed to create constant concept: {str(e)}")
+            raise
 
 
 def test_constant():

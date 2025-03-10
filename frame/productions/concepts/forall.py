@@ -1,4 +1,5 @@
-from typing import Optional, Any, Tuple, List
+from typing import Optional, Any, Tuple, List, Set, Dict, Type, Union
+import itertools
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
@@ -38,7 +39,7 @@ class ForallRule(ProductionRule):
     If no domain is specified, default domains are inferred from types.
     """
 
-    def __init__(self):
+    def __init__(self, verbose=False):
         super().__init__(
             name="forall",
             description=(
@@ -51,12 +52,69 @@ class ForallRule(ProductionRule):
             ),
             type="Concept",
         )
+        self.verbose = verbose
+
+    def get_input_types(
+        self,
+    ) -> List[
+        List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]
+    ]:
+        """Return the valid input types for this production rule."""
+        return [
+            [(Concept, ConceptType.PREDICATE)],  # Single predicate case
+            [
+                (Concept, ConceptType.PREDICATE),
+                (Concept, ConceptType.PREDICATE),
+            ],  # Two predicates case
+        ]
+
+    def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
+        """Generate valid parameter combinations for the given inputs."""
+        if not inputs:
+            return []
+
+        valid_parameterizations = []
+
+        # Case 1: Single predicate
+        if len(inputs) == 1:
+            concept = inputs[0]
+            arity = concept.examples.example_structure.input_arity
+
+            # Generate all possible combinations of indices to quantify
+            # We can quantify over any subset of indices except all of them
+            for size in range(1, arity):  # Can't quantify over all indices
+                for indices in itertools.combinations(range(arity), size):
+                    # For each set of indices, we can use default domains or specify them
+                    valid_parameterizations.append(
+                        {
+                            "indices": list(indices),
+                            "domains": None,  # Use default domains
+                        }
+                    )
+
+        # Case 2: Two predicates
+        elif len(inputs) == 2:
+            primary, secondary = inputs
+            primary_arity = primary.examples.example_structure.input_arity
+            secondary_arity = secondary.examples.example_structure.input_arity
+
+            # For two predicates, number of indices must match secondary arity
+            # and indices must be valid for primary concept
+            for indices in itertools.combinations(
+                range(primary_arity), secondary_arity
+            ):
+                valid_parameterizations.append(
+                    {"indices": list(indices), "domains": None}  # Use default domains
+                )
+
+        return valid_parameterizations
 
     def can_apply(
         self,
         *inputs: Entity,
         indices: List[int],
         domains: Optional[List[Entity]] = None,
+        verbose: bool = True,
     ) -> bool:
         """
         Check if this rule can be applied to the inputs.
@@ -75,6 +133,38 @@ class ForallRule(ProductionRule):
         2. At least one index to quantify over
         3. Not all indices can be quantified (must have at least one unquantified)
         """
+        if verbose:
+            print("\nChecking if ForallRule can be applied:")
+            print(f"Number of inputs: {len(inputs)}")
+            print(f"Indices to quantify: {indices}")
+            print(f"Domains provided: {domains is not None}")
+
+        # Validate input types
+        valid_types = self.get_input_types()
+        if len(inputs) == 1:
+            if (
+                not isinstance(inputs[0], Concept)
+                or inputs[0].examples.example_structure.concept_type
+                != ConceptType.PREDICATE
+            ):
+                if verbose:
+                    print("❌ Single input must be a predicate concept")
+                return False
+        elif len(inputs) == 2:
+            if not all(
+                isinstance(inp, Concept)
+                and inp.examples.example_structure.concept_type == ConceptType.PREDICATE
+                for inp in inputs
+            ):
+                if verbose:
+                    print("❌ Both inputs must be predicate concepts")
+                return False
+        else:
+            if verbose:
+                print("❌ ForallRule requires either one or two input concepts")
+            return False
+
+        # Rest of the existing can_apply logic...
         if len(inputs) == 1:
             # Case 2: Single predicate
             concept = inputs[0]
@@ -365,26 +455,123 @@ class ForallRule(ProductionRule):
     ):
         """
         Transform examples from the primary concept into examples for the forall concept.
+        More robust example transformation with better error handling and logging.
         """
         indices = new_concept._indices
         kept_indices = new_concept._kept_indices
         is_implication = getattr(new_concept, "_is_implication", True)
 
+        if self.verbose:
+            print("\nTransforming examples:")
+            print(f"Indices to quantify: {indices}")
+            print(f"Indices to keep: {kept_indices}")
+            print(f"Is implication: {is_implication}")
+
         for ex in primary.examples.get_examples():
             if not isinstance(ex.value, tuple):
+                if self.verbose:
+                    print(f"Skipping non-tuple example: {ex.value}")
                 continue
 
             # Keep only unquantified indices
             new_value = tuple(ex.value[i] for i in kept_indices)
 
             try:
-                # Compute whether the forall condition holds
-                if new_concept.compute(*new_value):
+                # For implications, we need to check if the forall condition holds
+                # by verifying all possible values for quantified variables
+                if is_implication:
+                    # Get domain sizes for quantified variables
+                    domain_sizes = [10] * len(
+                        indices
+                    )  # Use reasonable finite domain for testing
+                    result = self._check_forall_implication(
+                        new_concept,
+                        primary,
+                        secondary,
+                        new_value,
+                        indices,
+                        domain_sizes,
+                    )
+                else:
+                    # For single predicate case, directly check if condition holds
+                    result = self._check_forall_single(
+                        new_concept, primary, new_value, indices
+                    )
+
+                if result:
+                    if self.verbose:
+                        print(f"Adding example: {new_value}")
                     new_concept.add_example(new_value)
                 else:
+                    if self.verbose:
+                        print(f"Adding nonexample: {new_value}")
                     new_concept.add_nonexample(new_value)
+
             except Exception as e:
-                print(f"Failed to transform example: {str(e)}")
+                if self.verbose:
+                    print(f"Failed to transform example {new_value}: {str(e)}")
+
+    def _check_forall_implication(
+        self,
+        new_concept: Entity,
+        primary: Entity,
+        secondary: Entity,
+        args: Tuple[Any, ...],
+        indices: List[int],
+        domain_sizes: List[int],
+    ) -> bool:
+        """Helper method to check if forall implication holds for given arguments."""
+
+        def check_values(idx: int, current_values: Dict[int, int]) -> bool:
+            if idx == len(indices):
+                # Base case: check implication with current values
+                primary_args = list(args)
+                for i, val in current_values.items():
+                    primary_args[i] = val
+                if not primary.compute(*primary_args):
+                    return True  # Vacuously true if antecedent is false
+                secondary_args = [current_values[i] for i in indices]
+                return secondary.compute(*secondary_args)
+
+            # Recursive case: try all values for current index
+            for val in range(domain_sizes[idx]):
+                current_values[indices[idx]] = val
+                if not check_values(idx + 1, current_values):
+                    return False
+            return True
+
+        return check_values(0, {})
+
+    def _check_forall_single(
+        self,
+        new_concept: Entity,
+        concept: Entity,
+        args: Tuple[Any, ...],
+        indices: List[int],
+    ) -> bool:
+        """Helper method to check if forall condition holds for single predicate case."""
+        try:
+            return new_concept.compute(*args)
+        except Exception:
+            # Fall back to checking a finite domain if computation fails
+            domain_sizes = [10] * len(indices)
+
+            def check_values(idx: int, current_values: Dict[int, int]) -> bool:
+                if idx == len(indices):
+                    # Base case: check predicate with current values
+                    all_args = list(args)
+                    for i, val in current_values.items():
+                        all_args[i] = val
+                    return concept.compute(*all_args)
+
+                # Recursive case: try all values for current index
+                for val in range(domain_sizes[idx]):
+                    current_values[indices[idx]] = val
+                    if not check_values(idx + 1, current_values):
+                        return False
+                return True
+
+            return check_values(0, {})
 
 
 def test_forall_two_predicates():
@@ -629,7 +816,7 @@ def test_forall_single_predicate_group():
     )
 
     # Create some simple example groups
-    from frame.knowledge_base.groups import Z2, Z3, S3
+    from frame.knowledge_base.demonstrations import Z2, Z3, S3
 
     # Add examples for commutes
     # Z2 is abelian, all elements commute
