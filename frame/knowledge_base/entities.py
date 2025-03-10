@@ -607,6 +607,78 @@ class NatDomain(Expression):
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Int"  # Z3 doesn't have built-in naturals, we use integers
+    
+
+class GroupDomain(Expression):
+    """Represents the domain/type of groups"""
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "Group" 
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "Unimplemented"
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "Unimplemented"
+
+class GroupElementDomain(Expression):
+    """Represents the domain/type of group elements"""
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "G"  # In Lean, groups are typically defined over a type 'G'
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "group_element"  # A clear Prolog atom for group elements
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        # In Z3, group elements can be modeled as an uninterpreted sort 'G'
+        return "G"
+
+
+class TupleDomain(SetDomain):
+    """
+    Represents a product domain for a tuple of quantified variables.
+    For example, in Lean: D1 × D2 × ...
+    """
+
+    def __init__(self, domains: "Union[List[Entity], Tuple[Entity, ...]]"):
+        # Convert to tuple to communicate immutability
+        self.domains = tuple(domains)
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
+        return " × ".join(d.to_lean4(optimize, ctx) for d in self.domains)
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
+        return f"tuple_domain({', '.join(d.to_prolog(optimize, ctx) for d in self.domains)})"
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
+        return f"(tuple {' '.join(d.to_z3(optimize, ctx) for d in self.domains)})"
+
+
+class TupleExpr(Expression):
+    """
+    Represents a tuple of expressions.
+    For example: (x₁, x₂, ..., xₙ)
+    """
+    
+    def __init__(self, elements: "Union[List[Expression], Tuple[Expression, ...]]"):
+        # Convert to tuple to communicate immutability
+        self.elements = tuple(elements)
+        
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        # In Lean4, tuples are represented using parentheses and commas
+        elements_str = ", ".join(e.to_lean4(optimize, ctx) for e in self.elements)
+        return f"({elements_str})"
+        
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        # In Prolog, tuples are represented using parentheses and commas
+        elements_str = ", ".join(e.to_prolog(optimize, ctx) for e in self.elements)
+        return f"({elements_str})"
+        
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        # In Z3, tuples are constructed using mk-tuple
+        elements_str = " ".join(e.to_z3(optimize, ctx) for e in self.elements)
+        return f"(mk-tuple {elements_str})"
 
 
 # =============================================================================

@@ -14,7 +14,7 @@ from frame.knowledge_base.entities import (
     Expression, Var, ConceptApplication, Forall, NatDomain,
     Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
     Equals, Implies, Not, And, Exists, Nat, Fold, Lambda,
-    In, Set as SetExpr, TupleDomain, 
+    In, Set as SetExpr, TupleDomain, TupleExpr,
 )
 from frame.knowledge_base.demonstrations import (
     is_prime, is_even
@@ -124,7 +124,7 @@ class ApplicabilityRule(ProductionRule):
         tuple_domain = TupleDomain([NatDomain() for _ in range(arity)])
 
         # Convert each tuple in valid_set to a tuple of Nat expressions
-        valid_tuples = [tuple([Nat(x) for x in t]) for t in valid_set]
+        valid_tuples = [TupleExpr([Nat(x) for x in t]) for t in valid_set]
         valid_set_expr = SetExpr(tuple_domain, elements=valid_tuples)
         
         # Build the applicability expression
@@ -133,10 +133,10 @@ class ApplicabilityRule(ProductionRule):
             appl_expr = And(
                 Implies( # (P → in_set)
                     ConceptApplication(concept, *vars), 
-                    In(tuple(vars), valid_set_expr),  # Use tuple(vars)
+                    In(TupleExpr(vars), valid_set_expr),  # Use ExprTuple
                 ),
                 Implies( # (in_set → P)
-                    In(tuple(vars), valid_set_expr),  # Use tuple(vars)
+                    In(TupleExpr(vars), valid_set_expr),  # Use ExprTuple
                     ConceptApplication(concept, *vars),
                 ),
             )
@@ -145,10 +145,10 @@ class ApplicabilityRule(ProductionRule):
             appl_expr = And(
                 Implies(
                     Equals(ConceptApplication(concept, *vars), Nat(target_value)),
-                    In(tuple(vars), valid_set_expr),  # Use tuple(vars)
+                    In(TupleExpr(vars), valid_set_expr),  # Use ExprTuple
                 ),
                 Implies(
-                    In(tuple(vars), valid_set_expr),  # Use tuple(vars)
+                    In(TupleExpr(vars), valid_set_expr),  # Use ExprTuple
                     Equals(ConceptApplication(concept, *vars), Nat(target_value)),
                 ),
             )
@@ -259,12 +259,12 @@ def test_applicability():
         print("\nSymbolic form of conjecture:")
         symbolic_expr = appl_even_prime.symbolic()
         
-        # print("\nLean4 translation:")
-        # print(symbolic_expr.to_lean4())
-        # print("\nProlog translation:")
-        # print(symbolic_expr.to_prolog())
-        # print("\nZ3 translation:")
-        # print(symbolic_expr.to_z3())
+        print("\nLean4 translation:")
+        print(symbolic_expr.to_lean4())
+        print("\nProlog translation:")
+        print(symbolic_expr.to_prolog())
+        print("\nZ3 translation:")
+        print(symbolic_expr.to_z3())
 
     # Test 2: Pairs of numbers that sum to 4
     print("\n--- Testing Sum Equals 4 (Binary Predicate) ---")
@@ -288,12 +288,12 @@ def test_applicability():
         print("\nSymbolic form of conjecture:")
         symbolic_expr = appl_sum_equals_4.symbolic()
 
-        # print("\nLean4 translation:")
-        # print(symbolic_expr.to_lean4())
-        # print("\nProlog translation:")
-        # print(symbolic_expr.to_prolog())
-        # print("\nZ3 translation:")
-        # print(symbolic_expr.to_z3())
+        print("\nLean4 translation:")
+        print(symbolic_expr.to_lean4())
+        print("\nProlog translation:")
+        print(symbolic_expr.to_prolog())
+        print("\nZ3 translation:")
+        print(symbolic_expr.to_z3())
 
         return appl_even_prime, appl_sum_equals_4
 
