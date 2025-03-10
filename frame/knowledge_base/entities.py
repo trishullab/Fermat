@@ -1269,6 +1269,8 @@ class ExampleStructure:
             return hasattr(value, "carrier")
         elif example_type == ExampleType.FUNCTION:
             return callable(value)
+        elif example_type == ExampleType.CONSTANT:
+            return isinstance(value, tuple) and len(value) == 1
         elif example_type == ExampleType.GROUPELEMENT:
             return True
         return False
@@ -1462,6 +1464,21 @@ class ExampleCollection:
                             raise ValueError(
                                 f"Nonexample verification failed: {inputs} -> {actual_outputs} == {expected_outputs}"
                             )
+
+                    # For constants, verify that the output matches the example value
+                    elif (
+                        self.example_structure.concept_type == ConceptType.CONSTANT
+                        and example.is_example
+                    ):
+                        actual_value = verify_fn()
+                        expected_value = example.value[
+                            0
+                        ]  # Constants have single values
+                        if actual_value != expected_value:
+                            raise ValueError(
+                                f"Example verification failed: {example.value} (got {actual_value}, expected {expected_value})"
+                            )
+
                     # For predicates, verify boolean output
                     elif example.is_example and not verify_fn(*inputs):
                         raise ValueError(
@@ -1732,38 +1749,46 @@ class Entity:
         """
         if not isinstance(other, Entity):
             return NotImplemented
-            
+
         # Must be same subclass type
         if type(self) != type(other):
             return False
-            
+
         # For concepts, check concept type (function vs predicate)
         if isinstance(self, Concept):
-            if not hasattr(self.examples, 'example_structure') or not hasattr(other.examples, 'example_structure'):
+            if not hasattr(self.examples, "example_structure") or not hasattr(
+                other.examples, "example_structure"
+            ):
                 return False
-                
+
             # Check concept types match (function vs predicate)
-            if self.examples.example_structure.concept_type != other.examples.example_structure.concept_type:
+            if (
+                self.examples.example_structure.concept_type
+                != other.examples.example_structure.concept_type
+            ):
                 return False
-                
+
             # Check arities match if they exist
-            if hasattr(self.examples.example_structure, 'input_arity'):
-                if self.examples.example_structure.input_arity != other.examples.example_structure.input_arity:
+            if hasattr(self.examples.example_structure, "input_arity"):
+                if (
+                    self.examples.example_structure.input_arity
+                    != other.examples.example_structure.input_arity
+                ):
                     return False
-            
+
         # Compare symbolic definitions
-        if hasattr(self, '_symbolic') and hasattr(other, '_symbolic'):
+        if hasattr(self, "_symbolic") and hasattr(other, "_symbolic"):
             try:
                 # Get function signatures
                 self_sig = self._symbolic.__code__.co_argcount
                 other_sig = other._symbolic.__code__.co_argcount
-                
+
                 if self_sig != other_sig:
                     return False
-                    
+
                 # Create dummy arguments for testing symbolic equality
                 dummy_args = tuple(0 for _ in range(self_sig))
-                
+
                 # Compare symbolic expressions with dummy arguments
                 self_expr = self.symbolic(*dummy_args)
                 other_expr = other.symbolic(*dummy_args)
@@ -1771,9 +1796,9 @@ class Entity:
             except Exception:
                 # If any error occurs during comparison, consider entities different
                 return False
-                
+
         return False
-        
+
     def __hash__(self) -> int:
         """
         Make Entity hashable based on name and type.
