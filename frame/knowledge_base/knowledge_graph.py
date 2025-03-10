@@ -16,12 +16,16 @@ import os
 import json
 import pickle
 import dill
+import logging
 
-from frame.knowledge_base.entities import Entity, Concept, Conjecture, Theorem, Example
+from frame.knowledge_base.entities import (
+    Entity, Concept, Conjecture, Theorem, Example
+)
 from frame.productions.base import ProductionRule
 from frame.provers.base_prover import ProofResult
 from frame.provers.proof import Proof
 
+logger = logging.getLogger(__name__)
 
 class NodeType(Enum):
     CONCEPT = "concept"
@@ -73,11 +77,57 @@ class KnowledgeGraph(nx.DiGraph):
         counter = getattr(self, f"_{prefix}_counter")
         setattr(self, f"_{prefix}_counter", counter + 1)
         return f"{prefix}_{counter}"
+    
+    def _find_duplicate_entity(self, entity: Entity) -> Optional[str]:
+        """
+        Check if an entity already exists in the graph.
+        Returns the node ID of the duplicate if found, None otherwise.
+        """
+        # Get all nodes of the same type
+        node_type = NodeType.CONCEPT if isinstance(entity, Concept) else \
+                   NodeType.CONJECTURE if isinstance(entity, Conjecture) else \
+                   NodeType.THEOREM if isinstance(entity, Theorem) else None
+                   
+        if node_type is None:
+            return None
+            
+        # Check each node of the same type
+        for node_id, node_data in self.nodes(data=True):
+            if node_data['node_type'] == node_type:
+                if node_data['entity'] == entity:
+                    return node_id
+        return None
 
-    def add_concept(
-        self, concept: Concept, construction_step: Optional[ConstructionStep] = None
-    ) -> str:
-        """Add a concept to the knowledge graph."""
+    def _has_edge_type(self, source: str, target: str, relation: RelationType) -> bool:
+        """Check if an edge of the given type already exists between the nodes."""
+        if not self.has_edge(source, target):
+            return False
+        
+        # Get all edge data between source and target
+        edge_data_dict = self.get_edge_data(source, target)
+        
+        # Check each edge data
+        for d in edge_data_dict.values():
+            # Handle case where d is a RelationType directly
+            if isinstance(d, RelationType):
+                if d == relation:
+                    return True
+            # Handle case where d is a dictionary with 'relation' key
+            elif isinstance(d, dict) and 'relation' in d:
+                if d['relation'] == relation:
+                    return True
+        
+        return False
+
+    def add_concept(self, concept: Concept, construction_step: Optional[ConstructionStep] = None) -> str:
+        """Add a concept to the knowledge graph if it doesn't already exist."""
+        # Check if concept already exists
+        existing_id = self._find_duplicate_entity(concept)
+        if existing_id is not None:
+            logger.warning(f"Concept {concept.name} already exists with ID {existing_id}")
+            return existing_id
+
+        # If concept doesn't exist, add it normally
         node_id = self._generate_node_id("concept")
         super().add_node(
             node_id,
@@ -91,13 +141,16 @@ class KnowledgeGraph(nx.DiGraph):
                 self.add_construction_edge(input_id, node_id)
 
         return node_id
-
-    def add_conjecture(
-        self,
-        conjecture: Conjecture,
-        construction_step: Optional[ConstructionStep] = None,
-    ) -> str:
-        """Add a conjecture to the knowledge graph."""
+    
+    def add_conjecture(self, conjecture: Conjecture, construction_step: Optional[ConstructionStep] = None) -> str:
+        """Add a conjecture to the knowledge graph if it doesn't already exist."""
+        # Check if conjecture already exists
+        existing_id = self._find_duplicate_entity(conjecture)
+        if existing_id is not None:
+            logger.warning(f"Conjecture already exists with ID {existing_id}")
+            return existing_id
+            
+        # If conjecture doesn't exist, add it normally
         node_id = self._generate_node_id("conjecture")
         super().add_node(
             node_id,
@@ -111,11 +164,16 @@ class KnowledgeGraph(nx.DiGraph):
                 self.add_construction_edge(input_id, node_id)
 
         return node_id
-
-    def add_theorem(
-        self, theorem: Theorem, construction_step: Optional[ConstructionStep] = None
-    ) -> str:
-        """Add a theorem to the knowledge graph."""
+    
+    def add_theorem(self, theorem: Theorem, construction_step: Optional[ConstructionStep] = None) -> str:
+        """Add a theorem to the knowledge graph if it doesn't already exist."""
+        # Check if theorem already exists
+        existing_id = self._find_duplicate_entity(theorem)
+        if existing_id is not None:
+            logger.warning(f"Theorem already exists with ID {existing_id}")
+            return existing_id
+            
+        # If theorem doesn't exist, add it normally
         node_id = self._generate_node_id("theorem")
         super().add_node(
             node_id,
@@ -130,9 +188,7 @@ class KnowledgeGraph(nx.DiGraph):
 
         return node_id
 
-    def get_node(
-        self, node_id: str
-    ) -> Tuple[Entity, NodeType, Optional[ConstructionStep]]:
+    def get_node(self, node_id: str) -> Tuple[Entity, NodeType, Optional[ConstructionStep]]:
         """Get a node's data from the graph."""
         if node_id not in self:
             raise ValueError(f"Node {node_id} not found in graph")
@@ -146,12 +202,14 @@ class KnowledgeGraph(nx.DiGraph):
 
     # Edge and relationship methods
     def add_relationship(self, source: str, target: str, relation: RelationType):
-        """Add a relationship edge between two entities."""
+        """Add a relationship edge between two entities if it doesn't already exist."""
         if source not in self or target not in self:
             raise ValueError("Both source and target must exist in the graph")
-
-        super().add_edge(source, target, relation=relation)
-
+            
+        # Check if edge of this type already exists
+        if not self._has_edge_type(source, target, relation):
+            super().add_edge(source, target, relation=relation)
+    
     def add_construction_edge(self, source: str, target: str):
         """Add a construction edge indicating one entity was used to construct another.
         The edge goes from the input (source) to the output (target)."""
@@ -402,10 +460,13 @@ class KnowledgeGraph(nx.DiGraph):
         return name[:-4] if name.endswith("Rule") else name
 
     def visualize_construction_tree(self, output_file: str = None):
-        """Visualize the construction tree using NetworkX's layout algorithms."""
+        """Visualize the construction tree using NetworkX's layout algorithms.
+        
+        This visualization shows how entities are constructed from other entities,
+        with edges representing construction relationships and labels showing the
+        production rules used.
+        """
         if output_file:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_file = f"data/visualizations/{output_file}_{timestamp}"
             print(f"\nGenerating construction tree visualization: {output_file}")
 
         dot = Digraph(comment="Construction Tree", format="png")
@@ -481,110 +542,28 @@ class KnowledgeGraph(nx.DiGraph):
                     dot.edge(u, v)
 
         if output_file:
+            # Strip .png extension if present to avoid double extension
+            if output_file.lower().endswith('.png'):
+                output_file = output_file[:-4]
             print(f"Rendering construction tree to: {output_file}")
             dot.render(output_file, view=False)
             print("Construction tree visualization complete")
 
-    def visualize_dependency_graph(self, output_file: str = None):
-        """Visualize all relationships between entities."""
+    def visualize_concept_map(self, root_id: str, depth: int = 2, output_file: str = None):
+        """
+        Visualize a concept map centered around a specific entity.
+        
+        Args:
+            root_id: ID of the central entity
+            depth: How many steps to traverse from the root
+            output_file: Path to save the visualization
+        """
         if output_file:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_file = f"data/visualizations/{output_file}_{timestamp}"
-            print(f"\nGenerating dependency graph visualization: {output_file}")
-
-        dot = Digraph(comment="Dependency Graph", format="png")
-        dot.attr(rankdir="TB")
-
-        # Create legend subgraph with vertical layout
-        with dot.subgraph(name="cluster_legend") as legend:
-            legend.attr(label="Legend", rankdir="TB")
-            colors = {
-                NodeType.CONCEPT: "lightblue",
-                NodeType.CONJECTURE: "lightgreen",
-                NodeType.THEOREM: "lightpink",
-            }
-            # Create a vertical chain of legend nodes
-            prev_node = None
-            for node_type, color in colors.items():
-                curr_node = f"legend_{node_type.name}"
-                legend.node(
-                    curr_node,
-                    node_type.name,
-                    style="filled",
-                    fillcolor=color,
-                    width="0.75",
-                    height="0.5",
-                    fontsize="10",
-                )
-                if prev_node:
-                    legend.edge(prev_node, curr_node, style="invis")
-                prev_node = curr_node
-            # Add root node legend entry at the bottom
-            root_node = "legend_root"
-            legend.node(
-                root_node,
-                "Root Node\n(No inputs)",
-                style="filled,dashed",
-                fillcolor="white",
-                width="0.75",
-                height="0.5",
-                fontsize="10",
-            )
-            if prev_node:
-                legend.edge(prev_node, root_node, style="invis")
-            legend.attr(rank="same")
-
-        # Use NetworkX's layout algorithm
-        pos = nx.spring_layout(self)
-
-        # Add nodes with positions and colors
-        for node_id, (x, y) in pos.items():
-            node_data = self.nodes[node_id]
-            # Check if it's a root node (no incoming edges)
-            is_root = self.in_degree(node_id) == 0
-            style = "filled,dashed" if is_root else "filled"
-            dot.node(
-                node_id,
-                node_data["entity"].name,
-                style=style,
-                fillcolor=colors[node_data["node_type"]],
-                pos=f"{x*100},{y*100}!",
-            )
-
-        # Add edges with only rule names
-        for u, v, data in self.edges(data=True):
-            # Get the construction step that created the target node
-            target_data = self.nodes[v]
-            label = ""
-
-            # Only add rule name if construction step and rule exist
-            if (
-                "construction_step" in target_data
-                and target_data["construction_step"] is not None
-            ):
-                construction_step = target_data["construction_step"]
-                if (
-                    hasattr(construction_step, "rule")
-                    and construction_step.rule is not None
-                ):
-                    label = self._get_rule_name(construction_step.rule)
-
-            dot.edge(u, v, label=label, fontsize="8")
-
-        if output_file:
-            print(f"Rendering dependency graph to: {output_file}")
-            dot.render(output_file, view=False)
-            print("Dependency graph visualization complete")
-
-    def visualize_concept_map(
-        self, root_id: str, depth: int = 2, output_file: str = None
-    ):
-        """Create a concept map visualization starting from a given root node."""
-        if output_file:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_file = f"data/visualizations/{output_file}_{timestamp}"
-
-        dot = Digraph(comment="Concept Map", format="png")
+            print(f"\nGenerating concept map visualization for {root_id}: {output_file}")
+        
+        dot = Digraph(comment=f'Concept Map for {root_id}', format='png')
+        dot.attr(rankdir='TB')
+        
         visited = set()
 
         def add_related_nodes(node_id: str, current_depth: int):
@@ -658,27 +637,50 @@ class KnowledgeGraph(nx.DiGraph):
 
         This saves the complete graph structure including all concepts and their implementations.
         Dill is used instead of pickle because it can handle local lambda functions.
+        
+        Args:
+            filepath: Path where the graph should be saved
         """
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        if not filepath.startswith("data/graphs/"):
-            filepath = f"data/graphs/{filepath}_{timestamp}"
-
         # Create the directory if it doesn't exist
         os.makedirs(os.path.dirname(filepath), exist_ok=True)
 
+        # Add .dill extension if not present
+        if not filepath.endswith(".dill"):
+            filepath = f"{filepath}.dill"
+
         # Save using dill
-        with open(filepath + ".dill", "wb") as f:
+        with open(filepath, "wb") as f:
             dill.dump(self, f)
 
     @classmethod
     def load(cls, filepath: str) -> "KnowledgeGraph":
         """Load the complete graph from a dill file."""
+        # Add .dill extension if not present
         if not filepath.endswith(".dill"):
-            filepath += ".dill"
+            filepath = f"{filepath}.dill"
 
         # Load using dill
         with open(filepath, "rb") as f:
             return dill.load(f)
+
+    def copy(self) -> 'KnowledgeGraph':
+        """Create a deep copy of the knowledge graph, including counter attributes."""
+        # Create a new instance
+        new_graph = KnowledgeGraph()
+        
+        # Copy nodes and edges using the parent class's copy method
+        for node, data in self.nodes(data=True):
+            new_graph.add_node(node, **data)
+        
+        for u, v, data in self.edges(data=True):
+            new_graph.add_edge(u, v, **data)
+        
+        # Copy counter attributes
+        new_graph._concept_counter = self._concept_counter
+        new_graph._conjecture_counter = self._conjecture_counter
+        new_graph._theorem_counter = self._theorem_counter
+        
+        return new_graph
 
     def get_all_concepts(self) -> List[str]:
         """Get all concept nodes in the graph."""

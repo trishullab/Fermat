@@ -1,266 +1,330 @@
-from typing import List, Optional, Any, Dict
-from pathlib import Path
-import pickle
-import signal
-import sys
-from datetime import datetime
+"""Theory builder for mathematical discovery.
+
+This module coordinates the process of mathematical discovery by:
+1. Setting up the environment with an initial knowledge graph
+2. Using a policy to guide the discovery process
+3. Tracking and logging discoveries and their interestingness
+"""
+
+import os
+import logging
+from typing import Dict, Any, Optional, List
+from dataclasses import dataclass
 import hydra
 from omegaconf import DictConfig
+import numpy as np
 
+from frame.environments.math_env import MathEnv
+from frame.policies.base import Policy
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph
-from frame.concept_synthesizer.concept_maker import (
-    BaseConceptMaker,
-    PatternBasedConceptMaker,
+from frame.interestingness.base import Interestingness
+from frame.knowledge_base.demonstrations import Zero, Succ
+
+# Import production rules
+from frame.productions.concepts import (
+    MapIterateRule, ComposeRule, NegateRule, ExistsRule,
+    MatchRule, SpecializeRule, SizeRule
 )
-from frame.conjecturer.conjecturer import BaseConjecturer, PatternBasedConjecturer
-from frame.provers.base_prover import BaseProver
-from frame.provers.llm_prover import LLMProver
-from frame.provers.z3_prover import Z3Prover
-from frame.measures.interestingness import Interestingness, Utility, Novelty, Difficulty
-from frame.utils.logging import TheoryLogger
+from frame.productions.conjectures import (
+    EquivalenceRule, ImplicationRule, NonexistenceRule
+)
 
+# Map rule names to their classes
+CONCEPT_RULES = {
+    'MapIterateRule': MapIterateRule,
+    'ComposeRule': ComposeRule,
+    'NegateRule': NegateRule,
+    'ExistsRule': ExistsRule,
+    'MatchRule': MatchRule,
+    'SpecializeRule': SpecializeRule,
+    'SizeRule': SizeRule
+}
 
-@hydra.main(version_base=None, config_path="configs", config_name="config")
-def main(cfg: DictConfig):
-    builder = TheoryBuilder(cfg)
-    builder.explore()
+CONJECTURE_RULES = {
+    'EquivalenceRule': EquivalenceRule,
+    'ImplicationRule': ImplicationRule,
+    'NonexistenceRule': NonexistenceRule
+}
 
+@dataclass
+class TheoryBuilderConfig:
+    """Configuration for theory building experiments."""
+    policy_type: str
+    policy_params: Dict[str, Any]
+    max_steps: int
+    num_episodes: int
+    seed: int
+    checkpoint_frequency: int
 
 class TheoryBuilder:
-    """Coordinates the mathematical theory exploration process."""
-
-    def __init__(
-        self,
-        config: DictConfig,
-        checkpoint_dir: Optional[str] = None,
-        log_dir: Optional[str] = None,
-    ):
+    """Coordinates the process of mathematical discovery."""
+    
+    def __init__(self, cfg: DictConfig):
         """
         Initialize the theory builder.
-
+        
         Args:
-            config: Hydra configuration object
-            checkpoint_dir: Directory for saving checkpoints
-            log_dir: Directory for saving logs
+            cfg: Hydra configuration
         """
-        # Store configuration
-        self.config = config
-
-        # Set up logging
-        self.logger = TheoryLogger(name="theory_builder", log_dir=log_dir)
-
-        # Set up checkpoint directory
-        if checkpoint_dir is None:
-            checkpoint_dir = Path(__file__).parent.parent / "checkpoints"
-        self.checkpoint_dir = Path(checkpoint_dir)
-        self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
-
-        # Initialize knowledge base
-        self.knowledge_graph = KnowledgeGraph()
-
+        self.config = self._process_config(cfg)
+        
+        # Initialize policy first to determine if we need action enumeration
+        self.policy = hydra.utils.instantiate(cfg.policy)
+        
         # Initialize components
-        self.concept_maker = PatternBasedConceptMaker(
-            self.knowledge_graph, []  # TODO: Add rules
+        self.initial_graph = self._create_initial_graph()
+        self.env = MathEnv(
+            initial_graph=self.initial_graph,
+            production_rules=self._get_production_rules(cfg),
+            interestingness_measures=self._get_interestingness_measures(),
+            max_steps=self.config.max_steps,
+            enumerate_actions=self.policy.requires_enumeration  # Set based on policy requirement
         )
-
-        self.conjecturer = PatternBasedConjecturer(self.knowledge_graph)
-
-        self.provers = [LLMProver(), Z3Prover()]
-
-        self.interestingness_measures = [
-            Utility(self.knowledge_graph),
-            Novelty(self.knowledge_graph),
-            Difficulty(self.knowledge_graph),
-        ]
-
-        # Set up graceful shutdown
-        signal.signal(signal.SIGINT, self._handle_interrupt)
-        signal.signal(signal.SIGTERM, self._handle_interrupt)
-
-        # Exploration state
-        self.iteration = 0
-        self.running = False
-
-    def explore(
-        self,
-        seed_concepts: Optional[List[str]] = None,
-        max_iterations: Optional[int] = None,
-    ) -> None:
+        
+        # Set rules and interestingness measures for the policy
+        if hasattr(self.policy, 'set_rules'):
+            self.policy.set_rules(self.env.rules)
+        if hasattr(self.policy, 'set_interestingness_measures'):
+            self.policy.set_interestingness_measures(self.env.measures)
+        
+        # Set random seeds
+        np.random.seed(self.config.seed)
+        self.policy.set_rng(np.random.RandomState(self.config.seed))
+        
+    def _get_production_rules(self, cfg: DictConfig):
         """
-        Run the theory exploration process.
-
+        Get production rules based on configuration.
+        
         Args:
-            seed_concepts: List of concept IDs to start from
-            max_iterations: Maximum number of iterations
+            cfg: Configuration containing production rules specification
+            
+        Returns:
+            List of instantiated production rule objects
         """
-        if max_iterations is None:
-            max_iterations = self.config.exploration.max_iterations
-
-        self.running = True
-        self.logger.info("Starting theory exploration")
-
+        rules = []
+        
+        # Check if production_rules is directly in cfg or in cfg.theory_building
+        if hasattr(cfg, 'production_rules'):
+            production_rules_cfg = cfg.production_rules
+        elif hasattr(cfg, 'theory_building') and hasattr(cfg.theory_building, 'production_rules'):
+            production_rules_cfg = cfg.theory_building.production_rules
+        else:
+            logging.warning("No production rules found in configuration")
+            return rules
+        
+        # Add concept rules
+        for rule_name in production_rules_cfg.concepts:
+            if rule_name in CONCEPT_RULES:
+                rules.append(CONCEPT_RULES[rule_name]())
+            else:
+                logging.warning(f"Unknown concept rule: {rule_name}")
+                
+        # Add conjecture rules
+        for rule_name in production_rules_cfg.conjectures:
+            if rule_name in CONJECTURE_RULES:
+                rules.append(CONJECTURE_RULES[rule_name]())
+            else:
+                logging.warning(f"Unknown conjecture rule: {rule_name}")
+                
+        return rules
+        
+    def _get_interestingness_measures(self):
+        """Get interestingness measures based on config."""
+        # TODO: Create measures based on config
+        return []
+        
+    def run(self) -> None:
+        """Run the theory building process for specified number of episodes."""
+        for episode in range(self.config.num_episodes):
+            logging.info(f"Starting episode {episode}")
+            self._run_episode()
+            
+    def _run_episode(self) -> None:
+        """Run a single episode of theory building."""
+        graph, _ = self.env.reset()
+        done = False
+        truncated = False
+        episode_reward = 0
+        step = 0
+        
+        # Counters for statistics
+        successful_steps = 0
+        failed_steps = 0
+        no_new_entity_steps = 0
+        
+        # Log initial valid actions count
+        if self.env.enumerate_actions:
+            logging.info(f"Initial valid actions count: {len(self.env.valid_actions)}")
+            print(f"Initial valid actions count: {len(self.env.valid_actions)}")
+        
+        while not (done or truncated):
+            # Select and take action
+            if self.policy.requires_enumeration:
+                # Policy requires enumerated valid actions
+                action = self.policy.select_action(graph, self.env.valid_actions)
+            else:
+                # Policy can generate actions directly from the graph
+                action = self.policy.select_action(graph)
+                
+            if action is None:
+                logging.info("No valid actions available")
+                print("No valid actions available")
+                break
+                
+            # Log the action being taken
+            if isinstance(action, int):
+                # Action is an index into valid_actions
+                action_obj = self.env.valid_actions[action]
+                rule_name = self.env.rules[action_obj.rule_idx].name
+                input_nodes = action_obj.input_nodes
+                params = action_obj.params
+                
+                # Get entity names for better logging
+                input_entity_names = []
+                for node_id in input_nodes:
+                    entity, _, _ = graph.get_node(node_id)
+                    input_entity_names.append(entity.name if hasattr(entity, 'name') else str(entity))
+                
+                logging.info(f"Step {step+1}: Taking action - Rule: {rule_name}, Inputs: {input_entity_names}, Params: {params}")
+            else:
+                # Action is a ValidAction object
+                rule_name = self.env.rules[action.rule_idx].name
+                input_nodes = action.input_nodes
+                params = action.params
+                
+                # Get entity names for better logging
+                input_entity_names = []
+                for node_id in input_nodes:
+                    entity, _, _ = graph.get_node(node_id)
+                    input_entity_names.append(entity.name if hasattr(entity, 'name') else str(entity))
+                
+                logging.info(f"Step {step+1}: Taking action - Rule: {rule_name}, Inputs: {input_entity_names}, Params: {params}")
+                
+            next_graph, reward, done, truncated, info = self.env.step(action)
+            
+            # Update policy and track results
+            self.policy.update(graph, action, reward, next_graph, done)
+            episode_reward += reward
+            
+            # Log results
+            if info.get("new_entities"):
+                for entity_id in info["new_entities"]:
+                    entity = next_graph.get_node(entity_id)[0]
+                    logging.info(f"Step {step+1}: Discovered new entity: {entity.name}")
+                successful_steps += 1
+            elif info.get("error"):
+                logging.info(f"Step {step+1}: Rule application failed: {info['error']}")
+                failed_steps += 1
+            else:
+                logging.info(f"Step {step+1}: No new entities discovered (rule may have failed)")
+                no_new_entity_steps += 1
+            
+            # Log discoveries
+            if 'new_entities' in info and info['new_entities']:
+                self._log_discoveries(info['new_entities'], step)
+            
+            # Log valid actions count after step
+            if self.env.enumerate_actions:
+                logging.info(f"Valid actions after step {step+1}: {len(self.env.valid_actions)}")
+                print(f"Valid actions after step {step+1}: {len(self.env.valid_actions)}")
+            
+            # Save checkpoint if needed
+            if step % self.config.checkpoint_frequency == 0:
+                self._save_checkpoint(step)
+            
+            graph = next_graph
+            step += 1
+            
+        # Log summary statistics
+        initial_entity_count = len(self.initial_graph.nodes)
+        final_entity_count = len(graph.nodes)
+        new_entities_created = final_entity_count - initial_entity_count
+        
+        logging.info(f"Episode finished with reward: {episode_reward}")
+        logging.info(f"Total steps taken: {step}")
+        logging.info(f"Successful steps: {successful_steps}")
+        logging.info(f"Failed steps: {failed_steps}")
+        logging.info(f"Steps with no new entities: {no_new_entity_steps}")
+        logging.info(f"Initial entity count: {initial_entity_count}")
+        logging.info(f"Final entity count: {final_entity_count}")
+        logging.info(f"New entities created: {new_entities_created}")
+        
+        print(f"\nEpisode finished with reward: {episode_reward}")
+        print(f"Total steps taken: {step}")
+        print(f"Successful steps: {successful_steps}")
+        print(f"Failed steps: {failed_steps}")
+        print(f"Steps with no new entities: {no_new_entity_steps}")
+        print(f"Initial entity count: {initial_entity_count}")
+        print(f"Final entity count: {final_entity_count}")
+        print(f"New entities created: {new_entities_created}")
+        
+    # TODO(George; 3/4): Make this depend on the configuration files.
+    def _create_initial_graph(self) -> KnowledgeGraph:
+        """Create the initial knowledge graph with Zero and Succ."""
+        graph = KnowledgeGraph()
+        
+        # Import the concept creation functions
+        from frame.productions.concepts.map_iterate import create_successor_concept, zero_concept
+        
+        # Add Zero and Succ concepts properly
+        zero = zero_concept
+        successor = create_successor_concept()
+        
+        # Ensure the concepts have the required node_type attribute
+        graph.add_concept(zero)
+        graph.add_concept(successor)
+        
+        # Log debug information about the concepts
+        logging.info(f"Added Zero concept: {zero.name}, type: {zero.examples.example_structure.concept_type}, arity: {zero.examples.example_structure.input_arity}")
+        logging.info(f"Added Successor concept: {successor.name}, type: {successor.examples.example_structure.concept_type}, arity: {successor.examples.example_structure.input_arity}")
+        
+        return graph
+        
+    def _process_config(self, cfg: DictConfig) -> TheoryBuilderConfig:
+        """Process Hydra config into internal config."""
+        return TheoryBuilderConfig(
+            policy_type=cfg.policy.type,
+            policy_params=cfg.policy.params,
+            max_steps=cfg.experiment.max_steps,
+            num_episodes=cfg.experiment.num_episodes,
+            seed=cfg.experiment.seed,
+            checkpoint_frequency=cfg.logging.checkpoint_frequency
+        )
+        
+    def _log_discoveries(self, new_entities: list, step: int) -> None:
+        """Log information about new discoveries."""
+        for entity in new_entities:
+            logging.info(f"Step {step}: Discovered new entity: {entity}")
+            
+    def _save_checkpoint(self, step: int) -> None:
+        """Save current state as checkpoint."""
+        # Get Hydra's output directory
+        output_dir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
+        
+        # Create checkpoints directory if it doesn't exist
+        checkpoints_dir = os.path.join(output_dir, "data", "checkpoints")
+        os.makedirs(checkpoints_dir, exist_ok=True)
+        
+        # Save the current graph
+        timestamp = self._get_timestamp()
+        checkpoint_path = os.path.join(
+            checkpoints_dir,
+            f"checkpoint_step_{step}_{timestamp}.pkl"
+        )
+        
         try:
-            while self.running and self.iteration < max_iterations:
-                self.logger.info(f"Starting iteration {self.iteration}")
-
-                # Generate new concepts
-                new_concepts = self._generate_concepts(seed_concepts)
-                self.logger.info(f"Generated {len(new_concepts)} new concepts")
-
-                # Generate conjectures
-                conjectures = self._generate_conjectures(new_concepts)
-                self.logger.info(f"Generated {len(conjectures)} conjectures")
-
-                # Try to prove conjectures
-                for conjecture in conjectures:
-                    self._attempt_proof(conjecture)
-
-                # Checkpoint if needed
-                if self.iteration % self.config.exploration.checkpoint_frequency == 0:
-                    self._save_checkpoint()
-
-                self.iteration += 1
-
+            self.env.graph.save(checkpoint_path)
+            logging.info(f"Checkpoint saved to {checkpoint_path}")
         except Exception as e:
-            self.logger.error(f"Error during exploration: {e}")
-            self._save_checkpoint()
-            raise
+            logging.error(f"Failed to save checkpoint: {e}")
+            
+    def _get_timestamp(self) -> str:
+        """Get current timestamp string."""
+        from datetime import datetime
+        return datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    def _generate_concepts(
-        self, seed_concepts: Optional[List[str]] = None
-    ) -> List[str]:
-        """Generate new concepts and add them to the knowledge graph."""
-        concepts = self.concept_maker.generate_concepts(
-            seed_concepts or [],
-            max_concepts=self.config.concept_synthesis.max_concepts_per_iteration,
-        )
-
-        # Filter by interestingness
-        interesting_concepts = []
-        for concept in concepts:
-            scores = [
-                measure.score_concept(concept.concept)
-                for measure in self.interestingness_measures
-            ]
-            avg_score = sum(s.score for s in scores) / len(scores)
-
-            if avg_score >= self.config.exploration.min_interestingness_score:
-                concept_id = self.knowledge_graph.add_concept(concept.concept)
-                interesting_concepts.append(concept_id)
-
-                self.logger.log_concept(
-                    concept_id,
-                    concept.concept.name,
-                    {"score": avg_score, **concept.metadata},
-                )
-
-        return interesting_concepts
-
-    def _generate_conjectures(self, concept_ids: List[str]) -> List[str]:
-        """Generate conjectures about the given concepts."""
-        conjectures = self.conjecturer.generate_conjectures(
-            concept_ids,
-            max_conjectures=self.config.conjecturer.max_conjectures_per_iteration,
-        )
-
-        # Filter by interestingness
-        interesting_conjectures = []
-        for conjecture in conjectures:
-            scores = [
-                measure.score_conjecture(conjecture.conjecture)
-                for measure in self.interestingness_measures
-            ]
-            avg_score = sum(s.score for s in scores) / len(scores)
-
-            if avg_score >= self.config.exploration.min_interestingness_score:
-                conjecture_id = self.knowledge_graph.add_conjecture(
-                    conjecture.conjecture, conjecture.related_concepts
-                )
-                interesting_conjectures.append(conjecture_id)
-
-                self.logger.log_conjecture(
-                    conjecture_id,
-                    str(conjecture.conjecture.statement),
-                    {"score": avg_score, **conjecture.metadata},
-                )
-
-        return interesting_conjectures
-
-    def _attempt_proof(self, conjecture_id: str) -> None:
-        """Try to prove a conjecture using available provers."""
-        conjecture = self.knowledge_graph.graph.nodes[conjecture_id]["data"]
-
-        for prover in self.provers:
-            for _ in range(self.config.prover.max_proof_attempts):
-                result = prover.prove(conjecture.statement)
-
-                self.logger.log_proof_attempt(
-                    conjecture_id,
-                    prover.__class__.__name__,
-                    result.is_proven,
-                    {"confidence": result.confidence},
-                )
-
-                if result.is_proven:
-                    self.knowledge_graph.update_conjecture_status(
-                        conjecture_id, "proven", proof=result.proof_object
-                    )
-                    return
-                elif result.counterexample is not None:
-                    self.knowledge_graph.update_conjecture_status(
-                        conjecture_id, "disproven", counterexample=result.counterexample
-                    )
-                    return
-
-    def _save_checkpoint(self) -> None:
-        """Save current state to checkpoint."""
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        checkpoint_path = self.checkpoint_dir / f"checkpoint_{timestamp}.pkl"
-
-        state = {
-            "knowledge_graph": self.knowledge_graph,
-            "iteration": self.iteration,
-            "config": self.config,
-        }
-
-        with open(checkpoint_path, "wb") as f:
-            pickle.dump(state, f)
-
-        self.logger.log_checkpoint(
-            str(checkpoint_path),
-            {
-                "iteration": self.iteration,
-                "num_concepts": len(
-                    [
-                        n
-                        for n in self.knowledge_graph.graph.nodes()
-                        if n.startswith("concept_")
-                    ]
-                ),
-                "num_conjectures": len(
-                    [
-                        n
-                        for n in self.knowledge_graph.graph.nodes()
-                        if n.startswith("conjecture_")
-                    ]
-                ),
-            },
-        )
-
-    def load_checkpoint(self, checkpoint_path: str) -> None:
-        """Load state from checkpoint."""
-        with open(checkpoint_path, "rb") as f:
-            state = pickle.load(f)
-
-        self.knowledge_graph = state["knowledge_graph"]
-        self.iteration = state["iteration"]
-        self.config = state["config"]
-
-        self.logger.info(f"Loaded checkpoint from {checkpoint_path}")
-
-    def _handle_interrupt(self, signum, frame):
-        """Handle interrupt signal by saving checkpoint and stopping."""
-        self.logger.info("Received interrupt signal")
-        self.running = False
-        self._save_checkpoint()
-        sys.exit(0)
+@hydra.main(version_base=None, config_path="configs", config_name="theory_discovery")
+def main(cfg: DictConfig) -> None:
+    """Run theory building process."""
+    builder = TheoryBuilder(cfg)
+    builder.run()
