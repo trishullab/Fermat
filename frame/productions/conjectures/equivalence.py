@@ -2,7 +2,7 @@
 This module implements the Equivalence production rule for generating conjectures about concept equivalence.
 """
 
-from typing import List, Optional, Set, Tuple, Any
+from typing import List, Optional, Set, Tuple, Any, Dict, Type
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression, Var, ConceptApplication, Forall, NatDomain,
@@ -34,7 +34,37 @@ class EquivalenceRule(ProductionRule):
             type="Conjecture"
         )
     
-    def can_apply(self, *inputs: Entity) -> bool:
+    def get_input_types(self) -> List[List[Tuple[Type, Any]]]:
+        """
+        Returns the valid input types for this production rule.
+        
+        Returns:
+            A list of lists, where each inner list represents a valid combination of input types.
+            Each element in the inner list is a tuple of (type, subtype).
+        """
+        return [
+            [(Concept, ConceptType.PREDICATE), (Concept, ConceptType.PREDICATE)],
+            [(Concept, ConceptType.FUNCTION), (Concept, ConceptType.FUNCTION)]
+        ]
+    
+    def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
+        """
+        Get valid parameterizations for creating an equivalence conjecture.
+        
+        Args:
+            *inputs: Two concepts (predicates or functions) to create an equivalence between
+            
+        Returns:
+            List of valid parameter dictionaries (empty dict for this rule as it requires no additional parameters)
+        """
+        # Check if the rule can be applied to these inputs
+        if not self.can_apply(*inputs, verbose=False):
+            return []
+            
+        # Equivalence rule doesn't require any additional parameters
+        return [{}]
+
+    def can_apply(self, *inputs: Entity, verbose: bool = True) -> bool:
         """
         Check if this rule can be applied to the inputs.
         
@@ -43,31 +73,49 @@ class EquivalenceRule(ProductionRule):
         2. Both must be either functions or predicates
         3. Must have same arity and matching types
         4. Examples and nonexamples must be consistent between concepts
+        5. The two concepts must be different (not the same concept)
+        
+        Args:
+            *inputs: Input entities to check
+            verbose: Whether to print debug information
         """
-        print("Checking requirements:")
+        if verbose:
+            print("Checking requirements:")
         
         if len(inputs) != 2 or not all(isinstance(x, Concept) for x in inputs):
-            print("❌ Failed: Must have exactly two inputs of type Concept")
+            if verbose:
+                print("❌ Failed: Must have exactly two inputs of type Concept")
             return False
             
         concept1, concept2 = inputs
-        print(f"✓ Inputs are concepts: {concept1.name}, {concept2.name}")
+        
+        # Check that the concepts are not the same
+        if concept1.name == concept2.name:
+            if verbose:
+                print("❌ Failed: Cannot create equivalence between the same concept")
+            return False
+            
+        if verbose:
+            print(f"✓ Inputs are concepts: {concept1.name}, {concept2.name}")
         
         # Check that both are the same type (function or predicate)
         if (concept1.examples.example_structure.concept_type != 
             concept2.examples.example_structure.concept_type):
-            print("❌ Failed: Both concepts must be the same type (function or predicate)")
+            if verbose:
+                print("❌ Failed: Both concepts must be the same type (function or predicate)")
             return False
             
         # Check arities match
         if (concept1.examples.example_structure.input_arity != 
             concept2.examples.example_structure.input_arity):
-            print("❌ Failed: Concepts must have the same arity")
+            if verbose:
+                print("❌ Failed: Concepts must have the same arity")
             return False
             
         # Check types match
         if concept1.examples.example_structure.component_types != concept2.examples.example_structure.component_types:
-            print("❌ Failed: Concepts must have matching types")
+            if verbose:
+                print("❌ Failed: Concepts must have matching types")
             return False
 
         # Note(George; 2/15): This is written assuming the tables are not populated with precisely the same inputs
@@ -90,17 +138,20 @@ class EquivalenceRule(ProductionRule):
         
         # Check for contradictions
         if examples1.intersection(nonexamples2) or examples2.intersection(nonexamples1):
-            print("❌ Failed: Concepts have contradicting examples/nonexamples")
+            if verbose:
+                print("❌ Failed: Concepts have contradicting examples/nonexamples")
             return False
             
         # Ensure there are some shared examples or nonexamples
         if not (common_examples or common_nonexamples):
-            print("❌ Failed: Concepts have no common examples or nonexamples")
+            if verbose:
+                print("❌ Failed: Concepts have no common examples or nonexamples")
             return False
                 
-        print("✓ Valid concepts for equivalence")
+        if verbose:
+            print("✓ Valid concepts for equivalence")
         return True
-    
+
     def apply(self, *inputs: Entity) -> Entity:
         """
         Apply the equivalence rule to create a new conjecture.
@@ -111,7 +162,7 @@ class EquivalenceRule(ProductionRule):
         For predicates P, Q: A₁ × ... × Aₙ → Bool:
         ∀x₁...xₙ. P(x₁,...,xₙ) ↔ Q(x₁,...,xₙ)
         """
-        if not self.can_apply(*inputs):
+        if not self.can_apply(*inputs, verbose=False):
             raise ValueError("Cannot apply Equivalence to these inputs")
             
         concept1, concept2 = inputs
@@ -314,6 +365,17 @@ def test_equivalence():
     
     # Create and apply Equivalence
     equivalence = EquivalenceRule()
+    
+    # Test get_input_types
+    print("\nTesting get_input_types:")
+    input_types = equivalence.get_input_types()
+    print(f"Valid input types: {input_types}")
+    
+    # Test get_valid_parameterizations
+    print("\nTesting get_valid_parameterizations:")
+    valid_params = equivalence.get_valid_parameterizations(even_perfect, mersenne_form)
+    print(f"Valid parameterizations: {valid_params}")
+    
     print("\nChecking if rule can be applied to even_perfect and mersenne_form...")
     can_apply = equivalence.can_apply(even_perfect, mersenne_form)
     print(f"Can apply: {can_apply}")

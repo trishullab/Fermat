@@ -6,7 +6,8 @@ For example:
 - Applying MatchRule with indices [0,1] produces square(n) = n * n
 """
 
-from typing import List, Optional, Set, Tuple, Any
+from typing import List, Optional, Set, Tuple, Any, Dict, Type, Union
+from itertools import combinations
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression, Var, ConceptApplication,
@@ -36,7 +37,72 @@ class MatchRule(ProductionRule):
             type="Concept"
         )
     
-    def can_apply(self, *inputs: Entity, indices_to_match: List[int]) -> bool:
+    def get_input_types(self) -> List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]:
+        """
+        Get the types of inputs this rule expects.
+        
+        Returns:
+            List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]: 
+                A list containing a single tuple for the concept (function or predicate)
+        """
+        return [(Concept, [ConceptType.FUNCTION, ConceptType.PREDICATE])]
+    
+    def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
+        """
+        Get valid parameterizations for matching arguments in the given concept.
+        
+        Args:
+            *inputs: A single concept (function or predicate) with multiple arguments
+            
+        Returns:
+            List of valid parameter dictionaries, each containing:
+            - indices_to_match: List of indices to make equal
+            
+        Note:
+            If there are more than 100 valid parameterizations, returns the 100 with
+            the smallest number of indices to match (more specific matches).
+        """
+        # Check if the inputs match the expected input types
+        if not self.check_input_types(*inputs):
+            return []
+        
+        concept = inputs[0]
+        
+        try:
+            # Get input arity from example structure
+            arity = concept.examples.example_structure.input_arity
+            if arity <= 1:
+                return []  # Concept must take multiple arguments
+            
+            # Get component types
+            component_types = concept.examples.example_structure.component_types
+            
+            # Generate all possible combinations of indices to match
+            valid_parameterizations = []
+            
+            # For each possible size of indices to match (from 2 to arity)
+            for size in range(2, arity + 1):
+                # Generate all combinations of that size
+                for indices in combinations(range(arity), size):
+                    indices = list(indices)
+                    
+                    # Check that all indices have the same type
+                    base_type = component_types[indices[0]]
+                    if all(component_types[i] == base_type for i in indices):
+                        valid_parameterizations.append({"indices_to_match": indices})
+            
+            # Limit the number of parameterizations to 100
+            if len(valid_parameterizations) > 100:
+                # Sort by the size of indices_to_match (smaller is better - more specific matches)
+                valid_parameterizations.sort(key=lambda p: len(p["indices_to_match"]))
+                valid_parameterizations = valid_parameterizations[:100]
+                
+            return valid_parameterizations
+            
+        except AttributeError:
+            return []  # Concept doesn't have the required attributes
+    
+    def can_apply(self, *inputs: Entity, indices_to_match: List[int], verbose: bool = True) -> bool:
         """
         Check if this rule can be applied to the inputs.
         
@@ -45,48 +111,63 @@ class MatchRule(ProductionRule):
         2. Input concept must take multiple arguments
         3. Indices to match must be valid for the concept's arity
         4. At least two indices must be specified to match
+        
+        Args:
+            *inputs: Input entities to check
+            indices_to_match: List of indices to match
+            verbose: Whether to print debug information
         """
-        print("Checking requirements:")
+        if verbose:
+            print("Checking requirements:")
         
         if len(inputs) != 1 or not isinstance(inputs[0], Concept):
-            print("❌ Failed: Must have exactly one input of type Concept")
+            if verbose:
+                print("❌ Failed: Must have exactly one input of type Concept")
             return False
             
         concept = inputs[0]
-        print(f"✓ Input is a concept: {concept.name}")
+        if verbose:
+            print(f"✓ Input is a concept: {concept.name}")
         
         try:
             # Get input arity from example structure
             arity = concept.examples.example_structure.input_arity
             if arity <= 1:
-                print("❌ Failed: Concept must take multiple arguments")
+                if verbose:
+                    print("❌ Failed: Concept must take multiple arguments")
                 return False
                 
-            print(f"✓ Concept takes {arity} arguments")
+            if verbose:
+                print(f"✓ Concept takes {arity} arguments")
             
             # Validate indices to match
             if len(indices_to_match) < 2:
-                print("❌ Failed: Must specify at least two indices to match")
+                if verbose:
+                    print("❌ Failed: Must specify at least two indices to match")
                 return False
                 
             if max(indices_to_match) >= arity:
-                print("❌ Failed: Indices to match exceed concept arity")
+                if verbose:
+                    print("❌ Failed: Indices to match exceed concept arity")
                 return False
                 
             # Check that all indices have the same type
             component_types = concept.examples.example_structure.component_types
             base_type = component_types[indices_to_match[0]]
             if not all(component_types[i] == base_type for i in indices_to_match):
-                print("❌ Failed: All matched arguments must have the same type")
+                if verbose:
+                    print("❌ Failed: All matched arguments must have the same type")
                 return False
                 
-            print(f"✓ Valid indices to match: {indices_to_match}")
+            if verbose:
+                print(f"✓ Valid indices to match: {indices_to_match}")
             return True
             
         except AttributeError as e:
-            print(f"❌ Failed: {str(e)}")
+            if verbose:
+                print(f"❌ Failed: {str(e)}")
             return False
-    
+
     def apply(self, *inputs: Entity, indices_to_match: List[int]) -> Entity:
         """
         Apply the match rule to create a new concept.
@@ -256,8 +337,20 @@ def test_match():
     print(f"Examples: {[ex.value for ex in multiply.examples.get_examples()]}")
     print(f"Nonexamples: {[ex.value for ex in multiply.examples.get_nonexamples()]}")
     
-    # Create and apply Match
+    # Create Match rule
     match = MatchRule()
+    
+    # Test get_input_types
+    print("\nTesting get_input_types:")
+    input_types = match.get_input_types()
+    print(f"Expected input types: {input_types}")
+    
+    # Test get_valid_parameterizations
+    print("\nTesting get_valid_parameterizations:")
+    valid_params = match.get_valid_parameterizations(multiply)
+    print(f"Valid parameterizations for multiply: {valid_params}")
+    
+    # Create and apply Match
     print("\nChecking if rule can be applied to multiply...")
     can_apply = match.can_apply(multiply, indices_to_match=[0, 1])  # Match both arguments
     print(f"Can apply: {can_apply}")
@@ -321,6 +414,12 @@ def test_match():
     print(f"Examples: {[ex.value for ex in multiply3.examples.get_examples()]}")
     print(f"Nonexamples: {[ex.value for ex in multiply3.examples.get_nonexamples()]}")
     
+    # Test get_valid_parameterizations for ternary multiplication
+    print("\nTesting get_valid_parameterizations for multiply3:")
+    valid_params3 = match.get_valid_parameterizations(multiply3)
+    print(f"Valid parameterizations for multiply3: {valid_params3}")
+    print(f"Number of valid parameterizations: {len(valid_params3)}")
+    
     # Test matching first two arguments
     print("\nTesting matching first two arguments (a=b)...")
     can_apply = match.can_apply(multiply3, indices_to_match=[0, 1])
@@ -368,6 +467,28 @@ def test_match():
         print(symbolic_expr.to_prolog())
         print("\nZ3 translation:")
         print(symbolic_expr.to_z3())
+    
+    # Create a concept with many arguments to test parameterization limit
+    print("\n--- Testing Concept with Many Arguments ---")
+    many_args = Concept(
+        name="many_args",
+        description="A function with many arguments",
+        symbolic_definition=lambda a, b, c, d, e, f, g: ConceptApplication(many_args, a, b, c, d, e, f, g),
+        computational_implementation=lambda a, b, c, d, e, f, g: a + b + c + d + e + f + g,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC,) * 8,  # 7 inputs + 1 output
+            input_arity=7
+        )
+    )
+    
+    # Test get_valid_parameterizations for many arguments
+    print("\nTesting get_valid_parameterizations for many_args:")
+    valid_params_many = match.get_valid_parameterizations(many_args)
+    print(f"Number of valid parameterizations: {len(valid_params_many)}")
+    print("First 5 parameterizations (should be smallest):")
+    for i, param in enumerate(valid_params_many[:5]):
+        print(f"  {i+1}. {param}")
     
     return square, square_times, cube
 

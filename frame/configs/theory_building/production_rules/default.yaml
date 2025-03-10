@@ -1,0 +1,15 @@
+# Default configuration including all available production rules
+
+concepts:
+  - MapIterateRule
+  - ComposeRule
+  - NegateRule
+  - ExistsRule
+  - MatchRule
+  - SpecializeRule
+  - SizeRule
+
+conjectures:
+  - EquivalenceRule
+  - ImplicationRule
+  - NonexistenceRule 

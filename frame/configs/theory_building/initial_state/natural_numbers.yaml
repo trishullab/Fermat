@@ -1,0 +1,12 @@
+defaults:
+  - /knowledge_base/graph@_here_: base  # Inherit from base graph config if it exists
+
+_target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
+name: "natural_numbers"
+description: "Initial knowledge graph with Zero and Successor function"
+
+# Import settings
+import_from: "frame.demonstrations"
+concepts:
+  - "Zero"
+  - "Succ" 

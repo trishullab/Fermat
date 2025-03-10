@@ -1,0 +1,30 @@
+defaults:
+  - _self_
+  - policy@policy: random
+  - initial_state@initial_state: natural_numbers
+  - interestingness@interestingness: default  # Reuse existing interestingness configs
+  - override hydra/job_logging: colorlog
+  - override hydra/hydra_logging: colorlog
+
+# Environment configuration
+environment:
+  max_steps: 1000
+  production_rules:
+    # Use existing production rules from frame.productions
+    concepts: ${production_rules.concepts}
+    conjectures: ${production_rules.conjectures}
+
+# Experiment configuration
+experiment:
+  num_episodes: 10
+  seed: 42
+  log_dir: ${hydra:runtime.output_dir}
+  checkpoint_frequency: 100
+
+hydra:
+  run:
+    dir: outputs/theory_building/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  sweep:
+    dir: multirun/theory_building/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  job:
+    chdir: True 

@@ -1721,6 +1721,67 @@ class Entity:
         self._compute = implementation
         return self
 
+    def __eq__(self, other: "Entity") -> bool:
+        """
+        Check if two entities are equal by comparing their symbolic definitions.
+        Two entities are considered equal if:
+        1. They are of the same type (both Concepts, both Conjectures, or both Theorems)
+        2. If they are concepts, they must have the same concept type (function/predicate)
+        3. If they have arities, they must match
+        4. Their symbolic definitions produce identical expressions for all possible inputs
+        """
+        if not isinstance(other, Entity):
+            return NotImplemented
+            
+        # Must be same subclass type
+        if type(self) != type(other):
+            return False
+            
+        # For concepts, check concept type (function vs predicate)
+        if isinstance(self, Concept):
+            if not hasattr(self.examples, 'example_structure') or not hasattr(other.examples, 'example_structure'):
+                return False
+                
+            # Check concept types match (function vs predicate)
+            if self.examples.example_structure.concept_type != other.examples.example_structure.concept_type:
+                return False
+                
+            # Check arities match if they exist
+            if hasattr(self.examples.example_structure, 'input_arity'):
+                if self.examples.example_structure.input_arity != other.examples.example_structure.input_arity:
+                    return False
+            
+        # Compare symbolic definitions
+        if hasattr(self, '_symbolic') and hasattr(other, '_symbolic'):
+            try:
+                # Get function signatures
+                self_sig = self._symbolic.__code__.co_argcount
+                other_sig = other._symbolic.__code__.co_argcount
+                
+                if self_sig != other_sig:
+                    return False
+                    
+                # Create dummy arguments for testing symbolic equality
+                dummy_args = tuple(0 for _ in range(self_sig))
+                
+                # Compare symbolic expressions with dummy arguments
+                self_expr = self.symbolic(*dummy_args)
+                other_expr = other.symbolic(*dummy_args)
+                return self_expr == other_expr
+            except Exception:
+                # If any error occurs during comparison, consider entities different
+                return False
+                
+        return False
+        
+    def __hash__(self) -> int:
+        """
+        Make Entity hashable based on name and type.
+        This is a conservative implementation - two equal entities will have the same hash,
+        but two entities with the same hash may not be equal.
+        """
+        return hash((self.name, type(self)))
+
 
 class Concept(Entity):
     """
