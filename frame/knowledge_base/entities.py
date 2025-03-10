@@ -787,14 +787,62 @@ class GroupElementDomain(Expression):
     """Represents the domain/type of group elements"""
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "G"  # In Lean, groups are typically defined over a type 'G'
+        return "G"  # In Lean4, group elements are of type G
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "group_element"  # A clear Prolog atom for group elements
+        return "G"  # In Prolog, group elements are of type G
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # In Z3, group elements can be modeled as an uninterpreted sort 'G'
-        return "G"
+        return "G"  # In Z3, group elements can be modeled as an uninterpreted sort 'G'
+
+
+class SetExpr(Expression):
+    """A set expression that can be evaluated to a Python set."""
+
+    def __init__(
+        self,
+        domain: Expression,
+        elements: Optional[List[Expression]] = None,
+        predicate: Optional[Expression] = None,
+    ):
+        self.domain = domain
+        self.elements = elements
+        self.predicate = predicate
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        if self.elements is not None:
+            return f"{{{', '.join(e.to_lean4(optimize, ctx) for e in self.elements)}}}"
+        elif self.predicate is not None:
+            return f"{{x : {self.domain.to_lean4(optimize, ctx)} | {self.predicate.to_lean4(optimize, ctx)}}}"
+        else:
+            return f"{{x : {self.domain.to_lean4(optimize, ctx)}}}"
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        if self.elements is not None:
+            return f"[{', '.join(e.to_prolog(optimize, ctx) for e in self.elements)}]"
+        elif self.predicate is not None:
+            return f"{{X : {self.domain.to_prolog(optimize, ctx)} | {self.predicate.to_prolog(optimize, ctx)}}}"
+        else:
+            return f"{{X : {self.domain.to_prolog(optimize, ctx)}}}"
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        if self.elements is not None:
+            return f"(set {', '.join(e.to_z3(optimize, ctx) for e in self.elements)})"
+        elif self.predicate is not None:
+            return f"(set {self.domain.to_z3(optimize, ctx)} {self.predicate.to_z3(optimize, ctx)})"
+        else:
+            return f"(set {self.domain.to_z3(optimize, ctx)})"
+
+    def evaluate(self) -> Optional[set]:
+        """Evaluate the set expression to a Python set."""
+        if self.elements is not None:
+            return {e.evaluate() for e in self.elements}
+        elif self.predicate is not None:
+            # For now, we can't evaluate predicate-based sets
+            return None
+        else:
+            # For now, we can't evaluate domain-based sets
+            return None
 
 
 class Group(Expression):
@@ -915,6 +963,176 @@ class Group(Expression):
             self.identity.evaluate(),
             self.inverse,
         )
+
+
+class CyclicGroup(Group):
+    """Base class for cyclic groups of order n."""
+
+    def __init__(self, n: int):
+        """
+        Initialize a cyclic group of order n.
+
+        Args:
+            n: The order of the group (number of elements)
+        """
+        carrier = SetExpr(GroupElementDomain(), {GroupElement(i) for i in range(n)})
+        super().__init__(
+            carrier=carrier,
+            op=lambda a, b: GroupElement((a.evaluate() + b.evaluate()) % n),
+            identity=GroupElement(0),
+            inverse=lambda a: GroupElement((n - a.evaluate()) % n),
+            check_axioms=True,
+        )
+        self.order = n
+
+
+class Z2(CyclicGroup):
+    """The cyclic group of order 2, also known as Z₂ or C₂.
+
+    This is the smallest non-trivial group, with elements {0,1} where:
+    - 0 is the identity element
+    - 1 is the generator
+    - The operation is addition modulo 2
+    - Each element is its own inverse
+    This group is isomorphic to the multiplicative group {1,-1} and the
+    symmetric group S₂.
+    """
+
+    def __init__(self):
+        super().__init__(2)
+
+
+class Z3(CyclicGroup):
+    """The cyclic group of order 3, also known as Z₃ or C₃.
+
+    Elements are {0,1,2} with addition modulo 3.
+    """
+
+    def __init__(self):
+        super().__init__(3)
+
+
+class Z4(CyclicGroup):
+    """The cyclic group of order 4, also known as Z₄ or C₄.
+
+    Elements are {0,1,2,3} with addition modulo 4.
+    """
+
+    def __init__(self):
+        super().__init__(4)
+
+
+class KleinFourGroup(Group):
+    """The Klein four-group, also known as V₄ or Z₂ × Z₂.
+
+    This is a group with four elements represented as 2x2 diagonal matrices:
+    - Identity: [[1,0],[0,1]]
+    - a: [[1,0],[0,-1]]
+    - b: [[-1,0],[0,1]]
+    - c: [[-1,0],[0,-1]]
+
+    It is the smallest non-cyclic group and is isomorphic to Z₂ × Z₂.
+    """
+
+    def __init__(self):
+        # Define the elements as 2x2 diagonal matrices
+        elements = {
+            GroupElement([[1, 0], [0, 1]]),  # identity
+            GroupElement([[1, 0], [0, -1]]),  # a
+            GroupElement([[-1, 0], [0, 1]]),  # b
+            GroupElement([[-1, 0], [0, -1]]),  # c
+        }
+
+        carrier = SetExpr(GroupElementDomain(), elements)
+
+        def matrix_multiply(a: GroupElement, b: GroupElement) -> GroupElement:
+            """Multiply two 2x2 diagonal matrices."""
+            a_val = a.evaluate()
+            b_val = b.evaluate()
+            return GroupElement(
+                [
+                    [
+                        a_val[0][0] * b_val[0][0] + a_val[0][1] * b_val[1][0],
+                        a_val[0][0] * b_val[0][1] + a_val[0][1] * b_val[1][1],
+                    ],
+                    [
+                        a_val[1][0] * b_val[0][0] + a_val[1][1] * b_val[1][0],
+                        a_val[1][0] * b_val[0][1] + a_val[1][1] * b_val[1][1],
+                    ],
+                ]
+            )
+
+        super().__init__(
+            carrier=carrier,
+            op=matrix_multiply,
+            identity=GroupElement([[1, 0], [0, 1]]),
+            inverse=lambda a: a,  # In Klein four-group, each element is its own inverse
+            check_axioms=True,
+        )
+        self.order = 4
+
+
+class SymmetricGroup(Group):
+    """Base class for symmetric groups."""
+
+    def __init__(self, n: int):
+        """
+        Initialize the symmetric group Sₙ on n elements.
+
+        Args:
+            n: The number of elements being permuted
+        """
+
+        # Generate all permutations of [0,1,...,n-1]
+        def generate_permutations(n: int) -> Set[Tuple[int, ...]]:
+            if n == 0:
+                return {()}
+            perms = set()
+            for p in generate_permutations(n - 1):
+                for i in range(n):
+                    new_p = list(p)
+                    new_p.insert(i, n - 1)
+                    perms.add(tuple(new_p))
+            return perms
+
+        elements = {GroupElement(p) for p in generate_permutations(n)}
+        carrier = SetExpr(GroupElementDomain(), elements)
+
+        def compose(p: GroupElement, q: GroupElement) -> GroupElement:
+            """Compose two permutations."""
+            p_val = p.evaluate()
+            q_val = q.evaluate()
+            return GroupElement(tuple(p_val[i] for i in q_val))
+
+        def inverse(p: GroupElement) -> GroupElement:
+            """Find the inverse of a permutation."""
+            p_val = p.evaluate()
+            result = [0] * len(p_val)
+            for i, j in enumerate(p_val):
+                result[j] = i
+            return GroupElement(tuple(result))
+
+        super().__init__(
+            carrier=carrier,
+            op=compose,
+            identity=GroupElement(tuple(range(n))),
+            inverse=inverse,
+            check_axioms=True,
+        )
+        self.order = n
+
+
+class S3(SymmetricGroup):
+    """The symmetric group on 3 elements, S₃.
+
+    This is the smallest non-abelian group, with 6 elements:
+    - Identity: (0,1,2)
+    - Transpositions: (1,0,2), (2,1,0), (0,2,1)
+    - 3-cycles: (1,2,0), (2,0,1)
+    """
+
+    def __init__(self):
+        super().__init__(3)
 
 
 class GroupDomain(Expression):

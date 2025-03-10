@@ -54,6 +54,7 @@ from frame.knowledge_base.entities import (
     GroupElement,
     FunctionDomain,
 )
+from frame.knowledge_base.entities import Z2, Z3, Z4, KleinFourGroup, S3
 
 # =============================================================================
 # Arithmetic/Number Theory Concepts & Conjectures
@@ -579,120 +580,6 @@ distributivity_union_over_intersection = Conjecture(
 # =============================================================================
 # Demonstrations: Group Theory Concepts & Conjectures
 # =============================================================================
-
-# Define group of order 2
-group_order_2 = Concept(
-    name="group_order_2",
-    description="""The cyclic group of order 2, also known as Z₂ or C₂.
-    This is the smallest non-trivial group, with elements {0,1} where:
-    - 0 is the identity element
-    - 1 is the generator
-    - The operation is addition modulo 2
-    - Each element is its own inverse
-    This group is isomorphic to the multiplicative group {1,-1} and the
-    symmetric group S₂.""",
-    symbolic_definition=lambda: Group(
-        carrier=Set(GroupElementDomain(), {GroupElement(0), GroupElement(1)}),
-        op=lambda a, b: GroupElement((a.evaluate() + b.evaluate()) % 2),
-        identity=GroupElement(0),
-        inverse=lambda a: a,  # Inverses are the same as the elements
-    ),
-    computational_implementation=lambda: group_order_2[
-        "symbolic_definition"
-    ](),  # for groups computational definition is the same as symbolic definition
-    example_structure=ExampleStructure(
-        concept_type=ConceptType.CONSTANT,  # Changed from FUNCTION to CONSTANT
-        component_types=(ExampleType.GROUP,),
-        input_arity=0,
-    ),
-    lean4_translation=lambda: "ZMod 2",  # Lean 4's built-in cyclic group of order 2
-    prolog_translation=lambda: "zmod2",  # Prolog representation
-    z3_translation=lambda: "(zmod2)",  # Z3 representation
-)
-
-# Define group of order 3
-group_order_3 = Concept(
-    name="group_order_3",
-    description="A group with three elements: the identity and two other elements",
-    symbolic_definition=lambda: Group(
-        carrier=Set(
-            GroupElementDomain(), {GroupElement(0), GroupElement(1), GroupElement(2)}
-        ),
-        op=lambda a, b: GroupElement((a.evaluate() + b.evaluate()) % 3),
-        identity=GroupElement(0),
-        inverse=lambda a: GroupElement(
-            (3 - a.evaluate()) % 3
-        ),  # Inverses are the additive inverses
-    ),
-    computational_implementation=lambda: group_order_3["symbolic_definition"](),
-    example_structure=ExampleStructure(
-        concept_type=ConceptType.CONSTANT,
-        component_types=(ExampleType.GROUP,),
-        input_arity=0,
-    ),
-)
-
-# Define Klein group of order 4
-klein_group = Concept(
-    name="klein_group",
-    description="The Klein group, a group with four elements",
-    symbolic_definition=lambda: Group(
-        carrier=Set(
-            GroupElementDomain(),
-            {
-                GroupElement([[1, 0], [0, 1]]),
-                GroupElement([[1, 0], [0, -1]]),
-                GroupElement([[-1, 0], [0, 1]]),
-                GroupElement([[-1, 0], [0, -1]]),
-            },
-        ),
-        op=lambda a, b: [
-            [
-                a.evaluate()[0][0] * b.evaluate()[0][0]
-                + a.evaluate()[0][1] * b.evaluate()[1][0],
-                a.evaluate()[0][0] * b.evaluate()[0][1]
-                + a.evaluate()[0][1] * b.evaluate()[1][1],
-            ],
-            [
-                a.evaluate()[1][0] * b.evaluate()[0][0]
-                + a.evaluate()[1][1] * b.evaluate()[1][0],
-                a.evaluate()[1][0] * b.evaluate()[0][1]
-                + a.evaluate()[1][1] * b.evaluate()[1][1],
-            ],
-        ],
-        identity=GroupElement([[1, 0], [0, 1]]),
-        inverse=lambda a: a,  # Inverses are the same as the elements in klein four group
-    ),
-    computational_implementation=lambda: klein_group["symbolic_definition"](),
-    example_structure=ExampleStructure(
-        concept_type=ConceptType.CONSTANT,
-        component_types=(ExampleType.GROUP,),
-        input_arity=0,
-    ),
-)
-
-# Define cyclic group of order 4
-cyclic_group_order_4 = Concept(
-    name="cyclic_group_order_4",
-    description="A cyclic group with four elements: the identity and three other elements",
-    symbolic_definition=lambda: Group(
-        carrier=Set(
-            GroupElementDomain(),
-            {GroupElement(0), GroupElement(1), GroupElement(2), GroupElement(3)},
-        ),
-        op=lambda a, b: GroupElement((a.evaluate() + b.evaluate()) % 4),
-        identity=GroupElement(0),
-        inverse=lambda a: GroupElement(
-            (4 - a.evaluate()) % 4
-        ),  # Inverses are the additive inverses
-    ),
-    computational_implementation=lambda: cyclic_group_order_4["symbolic_definition"](),
-    example_structure=ExampleStructure(
-        concept_type=ConceptType.CONSTANT,
-        component_types=(ExampleType.GROUP,),
-        input_arity=0,
-    ),
-)
 
 # Define group cardinality
 group_cardinality = Concept(
