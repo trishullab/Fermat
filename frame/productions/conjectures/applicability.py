@@ -1,0 +1,303 @@
+"""
+This module implements the Applicability production rule for generating conjectures about the
+restriction of concept examples to a particular finite set.
+
+For example:
+- "2 is the only even prime number"
+- Fermat's Last Theorem (a^n + b^n = c^n only has solutions for integers a, b, and c
+when n = 1 or n = 2)
+"""
+
+from typing import List, Optional, Set, Tuple, Any
+from frame.productions.base import ProductionRule
+from frame.knowledge_base.entities import (
+    Expression, Var, ConceptApplication, Forall, NatDomain,
+    Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
+    Equals, Implies, Not, And, Exists, Nat, Fold, Lambda,
+    In, Set as SetExpr, TupleDomain, 
+)
+from frame.knowledge_base.demonstrations import (
+    is_prime, is_even
+)
+
+class ApplicabilityRule(ProductionRule):
+    """
+    Production rule that takes a concept and produces a conjecture stating that.
+    
+    For predicates P: A₁ × ... × Aₙ → Bool, produces:
+    ∀x₁...xₙ. P(x₁,...,xₙ) ↔ x₁,...,xₙ ∈ S
+    OR
+    ∀x₁,...,xₙ ∈ S. P(x₁,...,xₙ) ^ ∀x₁,...,xₙ ∉ S. ¬P(x₁,...,xₙ) # another possible implementation
+
+    
+    For functions f: A₁ × ... × Aₙ → B and value v, produces:
+    ∀x₁...xₙ. f(x₁,...,xₙ) = v ↔ x₁,...,xₙ ∈ S
+    OR
+    ∀x₁,...,xₙ ∈ S. f(x₁,...,xₙ) = v ^ ∀x₁,...,xₙ ∉ S. ¬f(x₁,...,xₙ) = v
+
+    Example:
+    - Given is_even_prime(n) = is_even(n) ∧ is_prime(n)
+    - Produces conjecture that ∀n. (is_even(n) ∧ is_prime(n)) ↔ n ∈ S = {2}
+    """
+
+    def __init__(self):
+        super().__init__(
+            name="applicability",
+            description="Creates a conjecture stating that a particular finite set of inputs satisfies a concept",
+            type="Conjecture"
+        )
+
+    def can_apply(self, *inputs: Entity, valid_set: Set[Tuple], target_value: Optional[Any] = None) -> bool:
+        """
+        Check if this rule can be applied to the inputs.
+        
+        Requirements:
+        1. Single input concept and valid_set
+        2. Valid set must contain tuples of correct arity
+        3. For predicates: at least one positive example
+        4. For functions: at least one example mapping to target_value
+        5. Must have some nonexamples to support conjecture
+
+        """
+        print("Checking requirements:")
+        
+        if len(inputs) != 1 or not isinstance(inputs[0], Concept) or not isinstance(valid_set, Set):
+            print("❌ Failed: Must have exactly one input of type Concept and one input of type Set")
+            return False
+            
+        concept = inputs[0]
+        print(f"✓ Input is a concept: {concept.name} \n and a set: {valid_set}")
+
+        # Check valid_set contains tuples of correct arity
+        arity = concept.examples.example_structure.input_arity
+        if not all(isinstance(x, tuple) and len(x) == arity for x in valid_set):
+            print(f"❌ Failed: Valid set must contain tuples of arity {arity}")
+            return False
+        
+        # Get examples and check if any contradict applicability
+        examples = concept.examples.get_examples()
+        
+        if concept.examples.example_structure.concept_type == ConceptType.PREDICATE:
+            if not examples:
+                print("❌ Failed: Predicate has no positive examples")
+                return False
+        else:  # Function case
+            if target_value is None:
+                print("❌ Failed: Must specify target value for function")
+                return False
+                
+            # Check if any examples map to target value
+            if not any(ex.value[-1] == target_value for ex in examples):
+                print("❌ Failed: Function has no examples mapping to target value")
+                return False
+        
+        # Must have some nonexamples to support conjecture
+        if not concept.examples.get_nonexamples():
+            print("❌ Failed: Must have nonexamples to support applicability")
+            return False
+            
+        print("✓ Valid concept for applicability conjecture")
+        return True
+    
+    def apply(self, *inputs: Entity, valid_set: Set, target_value: Optional[Any] = None) -> Entity:
+        """
+        Apply the applicability rule to create a new conjecture.
+        
+        For predicates P: A₁ × ... × Aₙ → Bool, produces:
+        ∀x₁...xₙ. P(x₁,...,xₙ) ↔ x₁,...,xₙ ∈ S
+        ∀x₁,...,xₙ ∈ S. P(x₁,...,xₙ) ^ ∀x₁,...,xₙ ∉ S. ¬P(x₁,...,xₙ)
+        
+        For functions f: A₁ × ... × Aₙ → B and value v, produces:
+        ∀x₁...xₙ. f(x₁,...,xₙ) = v ↔ x₁,...,xₙ ∈ S
+        """
+        if not self.can_apply(*inputs, valid_set=valid_set, target_value=target_value):
+            raise ValueError("Cannot apply Applicability to these inputs")
+            
+        concept = inputs[0]
+        arity = concept.examples.example_structure.input_arity
+        
+        # Create variables for quantification
+        vars = [Var(f"x{i}") for i in range(arity)]
+
+        # Convert Python set of tuples to Expression Set
+        # First create the domain for tuples of the right arity
+        tuple_domain = TupleDomain([NatDomain() for _ in range(arity)])
+
+        # Convert each tuple in valid_set to a tuple of Nat expressions
+        valid_tuples = [tuple([Nat(x) for x in t]) for t in valid_set]
+        valid_set_expr = SetExpr(tuple_domain, elements=valid_tuples)
+        
+        # Build the applicability expression
+        if concept.examples.example_structure.concept_type == ConceptType.PREDICATE:
+            # For predicates: P(x₁,...,xₙ) ↔ (x₁,...,xₙ) ∈ S
+            appl_expr = And(
+                Implies( # (P → in_set)
+                    ConceptApplication(concept, *vars), 
+                    In(tuple(vars), valid_set_expr),  # Use tuple(vars)
+                ),
+                Implies( # (in_set → P)
+                    In(tuple(vars), valid_set_expr),  # Use tuple(vars)
+                    ConceptApplication(concept, *vars),
+                ),
+            )
+        else:
+            # For functions: f(x₁,...,xₙ) = v ↔ (x₁,...,xₙ) ∈ S
+            appl_expr = And(
+                Implies(
+                    Equals(ConceptApplication(concept, *vars), Nat(target_value)),
+                    In(tuple(vars), valid_set_expr),  # Use tuple(vars)
+                ),
+                Implies(
+                    In(tuple(vars), valid_set_expr),  # Use tuple(vars)
+                    Equals(ConceptApplication(concept, *vars), Nat(target_value)),
+                ),
+            )
+
+        
+        # Note(George; 2/18): If we expand quantification to support many variables without nesting, modify here.
+        # Wrap with universal quantifiers
+        expr = appl_expr
+        for i in reversed(range(arity)):
+            expr = Forall(f"x{i}", NatDomain(), expr)
+        
+        # Create the conjecture with the same example structure as the input concept
+        conjecture = Conjecture(
+            name=f"appl_{concept.name}", 
+            description=f"Conjecture that limited inputs satisfy {concept.name}",
+            symbolic_definition=lambda: expr,
+            example_structure=concept.examples.example_structure
+        )
+        
+        return conjecture
+    
+def create_even_prime_concept():
+    """Helper to create a concept for even prime numbers"""
+    # TODO(Sabrina; 3/9): Use concept production rules (And) to create this concept
+    # For now, create it directly for testing
+    concept = Concept(
+        name="is_even_prime",
+        description="Tests if a number is both even and prime",
+        symbolic_definition=lambda n: And(
+            ConceptApplication(is_even, n),
+            ConceptApplication(is_prime, n)
+        ),
+        computational_implementation=lambda n:
+            is_even.compute(n) and is_prime.compute(n),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1
+        )
+    )
+    
+    # Add example
+    concept.add_example((2,))  
+
+    # Add nonexamples
+    concept.add_nonexample((1,))  # Not even or prime
+    concept.add_nonexample((3,))  # Not even
+    concept.add_nonexample((6,))  # Not prime
+    concept.add_nonexample((28,))  # Not prime
+    
+    return concept
+
+def create_sum_equals_concept():
+    """Helper to create a concept for pairs of numbers that sum to a target"""
+    from frame.knowledge_base.demonstrations import addition
+
+    concept = Concept(
+        name="sum_equals_4",
+        description="Tests if two numbers sum to 4",
+        symbolic_definition=lambda x, y: Equals(
+            ConceptApplication(addition, x, y), Nat(4)
+        ),
+        computational_implementation=lambda x, y: x + y == 4,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=2,
+        ),
+    )
+
+    # Add examples
+    concept.add_example((0, 4))  # 0 + 4 = 4
+    concept.add_example((1, 3))  # 1 + 3 = 4
+    concept.add_example((2, 2))  # 2 + 2 = 4
+    concept.add_example((3, 1))  # 3 + 1 = 4
+    concept.add_example((4, 0))  # 4 + 0 = 4
+
+    # Add nonexamples
+    concept.add_nonexample((0, 0))  # 0 + 0 ≠ 4
+    concept.add_nonexample((1, 1))  # 1 + 1 ≠ 4
+    concept.add_nonexample((2, 3))  # 2 + 3 ≠ 4
+    concept.add_nonexample((5, 0))  # 5 + 0 ≠ 4
+
+    return concept
+
+def test_applicability():
+    """Test the Applicability production rule"""
+    print("\n=== Testing Applicability Production Rule ===")
+    
+    # Test 1: The only even prime number is 2
+    print("\n--- Testing Even Prime Numbers ---")
+    even_prime = create_even_prime_concept()
+    print("\nCreated even_prime concept with examples:")
+    print(f"Examples: {[ex.value for ex in even_prime.examples.get_examples()]}")
+    print(f"Nonexamples: {[ex.value for ex in even_prime.examples.get_nonexamples()]}")
+    
+    # Create and apply Applicability
+    applicability = ApplicabilityRule()
+    print("\nChecking if rule can be applied to even_prime...")
+    can_apply = applicability.can_apply(even_prime, valid_set={(2,)})
+    print(f"Can apply: {can_apply}")
+    
+    if can_apply:
+        print("\nApplying rule to create appl_even_prime_numbers conjecture...")
+        appl_even_prime = applicability.apply(even_prime, valid_set={(2,)})
+        
+        # Show symbolic form
+        print("\nSymbolic form of conjecture:")
+        symbolic_expr = appl_even_prime.symbolic()
+        
+        # print("\nLean4 translation:")
+        # print(symbolic_expr.to_lean4())
+        # print("\nProlog translation:")
+        # print(symbolic_expr.to_prolog())
+        # print("\nZ3 translation:")
+        # print(symbolic_expr.to_z3())
+
+    # Test 2: Pairs of numbers that sum to 4
+    print("\n--- Testing Sum Equals 4 (Binary Predicate) ---")
+    sum_equals_4 = create_sum_equals_concept()
+    print("\nCreated sum_equals_4 concept with examples:")
+    print(f"Examples: {[ex.value for ex in sum_equals_4.examples.get_examples()]}")
+    print(
+        f"Nonexamples: {[ex.value for ex in sum_equals_4.examples.get_nonexamples()]}"
+    )
+
+    valid_pairs = {(0, 4), (1, 3), (2, 2), (3, 1), (4, 0)}
+    print("\nChecking if rule can be applied to sum_equals_4...")
+    can_apply = applicability.can_apply(sum_equals_4, valid_set=valid_pairs)
+    print(f"Can apply: {can_apply}")
+
+    if can_apply:
+        print("\nApplying rule to create appl_sum_equals_4 conjecture...")
+        appl_sum_equals_4 = applicability.apply(sum_equals_4, valid_set=valid_pairs)
+
+        # Show symbolic form
+        print("\nSymbolic form of conjecture:")
+        symbolic_expr = appl_sum_equals_4.symbolic()
+
+        # print("\nLean4 translation:")
+        # print(symbolic_expr.to_lean4())
+        # print("\nProlog translation:")
+        # print(symbolic_expr.to_prolog())
+        # print("\nZ3 translation:")
+        # print(symbolic_expr.to_z3())
+
+        return appl_even_prime, appl_sum_equals_4
+
+    return None
+
+if __name__ == "__main__":
+    test_applicability() 
