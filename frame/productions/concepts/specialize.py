@@ -5,12 +5,10 @@ This module implements the Specialize production rule for specializing predicate
 from typing import List, Optional, Set, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression,
     Var,
     ConceptApplication,
     Entity,
     Concept,
-    Example,
     ExampleType,
     ExampleStructure,
     ConceptType,
@@ -288,72 +286,107 @@ class SpecializeRule(ProductionRule):
             raise ValueError("Cannot apply Specialization to these inputs")
 
         concept, value_concept = inputs
-        concept_type = concept.examples.example_structure.concept_type
-        input_arity = concept.examples.example_structure.input_arity
+        fixed_value = self._get_fixed_value(value_concept)
 
-        # Get the fixed value
+        # Handle output specialization for functions
+        if index_to_specialize == concept.examples.example_structure.input_arity:
+            new_concept = self._create_output_specialized_concept(concept, fixed_value)
+        else:
+            new_concept = self._create_input_specialized_concept(
+                concept, index_to_specialize, fixed_value
+            )
+
+        # Transform examples
+        self._transform_examples(new_concept, concept, index_to_specialize, fixed_value)
+        return new_concept
+
+    def _get_fixed_value(self, value_concept: Entity) -> Any:
+        """Extract the fixed value from a value concept."""
         try:
             if (
                 value_concept.examples.example_structure.concept_type
                 == ConceptType.CONSTANT
             ):
-                # For constants, first try compute()
                 try:
-                    fixed_value = value_concept.compute()
+                    return value_concept.compute()
                 except (AttributeError, TypeError):
-                    # If compute fails, try getting from examples
                     example = next(iter(value_concept.examples.get_examples()))
-                    fixed_value = (
+                    return (
                         example.value[0]
                         if isinstance(example.value, tuple)
                         else example.value
                     )
             else:
-                # For non-constants, first try compute()
                 try:
-                    fixed_value = value_concept.compute()
+                    return value_concept.compute()
                 except (AttributeError, TypeError):
-                    # If compute fails, try getting from examples
                     example = next(iter(value_concept.examples.get_examples()))
-                    fixed_value = example.value[-1]
+                    return example.value[-1]
         except (StopIteration, AttributeError, TypeError) as e:
-            if verbose:
-                print(f"❌ Failed to get fixed value: {str(e)}")
             raise ValueError(
-                f"Could not determine fixed value from value concept {value_concept.name}."
+                f"Could not determine fixed value from value concept {value_concept.name}. "
                 "Make sure it either has a compute() method or examples."
             )
 
-        if verbose:
-            print(
-                f"\nSpecializing {concept.name} at index {index_to_specialize} with value {fixed_value}"
-            )
+    def _create_output_specialized_concept(
+        self, concept: Entity, fixed_value: Any
+    ) -> Entity:
+        """Create a new concept that checks if the output equals the fixed value."""
+        return Concept(
+            name=f"specialized_{concept.name}_output_eq_{fixed_value}",
+            description=f"Specialization of {concept.name} checking if output equals {fixed_value}",
+            symbolic_definition=lambda *args: Equals(
+                ConceptApplication(concept, *args), Nat(fixed_value)
+            ),
+            computational_implementation=lambda *args: concept.compute(*args)
+            == fixed_value,
+            example_structure=ExampleStructure(
+                concept_type=ConceptType.PREDICATE,
+                component_types=concept.examples.example_structure.component_types[:-1],
+                input_arity=concept.examples.example_structure.input_arity,
+            ),
+        )
 
-        # Handle output specialization for functions
-        is_output_specialization = index_to_specialize == input_arity
+    def _create_input_specialized_concept(
+        self, concept: Entity, index_to_specialize: int, fixed_value: Any
+    ) -> Entity:
+        """Create a new concept with one input specialized to a fixed value."""
+        concept_type = concept.examples.example_structure.concept_type
 
-        if is_output_specialization:
+        # Create new type tuple without the specialized argument
+        component_types = list(concept.examples.example_structure.component_types)
+        component_types.pop(index_to_specialize)
+        new_arity = (
+            len(component_types) - 1
+            if concept_type == ConceptType.FUNCTION
+            else len(component_types)
+        )
 
-            def specialized_compute(*args):
-                result = concept.compute(*args)
-                return result == fixed_value
-
-            new_concept = Concept(
-                name=f"specialized_{concept.name}_output_eq_{fixed_value}",
-                description=f"Specialization of {concept.name} checking if output equals {fixed_value}",
-                symbolic_definition=lambda *args: Equals(
-                    ConceptApplication(concept, *args), Nat(fixed_value)
-                ),
-                computational_implementation=specialized_compute,
-                example_structure=ExampleStructure(
-                    concept_type=ConceptType.PREDICATE,
-                    component_types=concept.examples.example_structure.component_types[
-                        :-1
-                    ],
-                    input_arity=concept.examples.example_structure.input_arity,
-                ),
-            )
+        # Special case: zero-arity predicate
+        if concept_type == ConceptType.PREDICATE and new_arity == 0:
+            component_types = tuple()
         else:
+            component_types = tuple(component_types)
+
+        def specialized_symbolic(*args):
+            """Create symbolic definition with fixed value"""
+            return ConceptApplication(
+                concept,
+                *[
+                    (
+                        args[i]
+                        if i < index_to_specialize
+                        else (
+                            args[i - 1] if i > index_to_specialize else Nat(fixed_value)
+                        )
+                    )
+                    for i in range(concept.examples.example_structure.input_arity)
+                ],
+            )
+
+        # Only create computational implementation if original concept has one
+        computational_implementation = None
+        if concept.has_computational_implementation():
 
             def specialized_compute(*args):
                 """Insert fixed value at specialized index"""
@@ -361,54 +394,19 @@ class SpecializeRule(ProductionRule):
                 full_args.insert(index_to_specialize, fixed_value)
                 return concept.compute(*full_args)
 
-            # Create new type tuple without the specialized argument
-            component_types = list(concept.examples.example_structure.component_types)
-            component_types.pop(index_to_specialize)
+            computational_implementation = specialized_compute
 
-            # Special case: If we're creating a zero-arity predicate, it should have no component types
-            new_arity = (
-                len(component_types) - 1
-                if concept_type == ConceptType.FUNCTION
-                else len(component_types)
-            )
-            if concept_type == ConceptType.PREDICATE and new_arity == 0:
-                component_types = tuple()
-            else:
-                component_types = tuple(component_types)
-
-            new_concept = Concept(
-                name=f"specialized_{concept.name}_at_{index_to_specialize}_to_{fixed_value}",
-                description=f"Specialization of {concept.name} with argument {index_to_specialize} fixed to {fixed_value}",
-                symbolic_definition=lambda *args: ConceptApplication(
-                    concept,
-                    *[
-                        (
-                            args[i]
-                            if i < index_to_specialize
-                            else (
-                                args[i - 1]
-                                if i > index_to_specialize
-                                else Nat(fixed_value)
-                            )
-                        )
-                        for i in range(concept.examples.example_structure.input_arity)
-                    ],
-                ),
-                computational_implementation=specialized_compute,
-                example_structure=ExampleStructure(
-                    concept_type=concept_type,
-                    component_types=component_types,
-                    input_arity=new_arity,
-                ),
-            )
-
-        # Transform examples
-        self._transform_examples(new_concept, concept, index_to_specialize, fixed_value)
-
-        if verbose:
-            print(f"✓ Successfully created specialized concept: {new_concept.name}")
-
-        return new_concept
+        return Concept(
+            name=f"specialized_{concept.name}_at_{index_to_specialize}_to_{fixed_value}",
+            description=f"Specialization of {concept.name} with argument {index_to_specialize} fixed to {fixed_value}",
+            symbolic_definition=specialized_symbolic,
+            computational_implementation=computational_implementation,
+            example_structure=ExampleStructure(
+                concept_type=concept_type,
+                component_types=component_types,
+                input_arity=new_arity,
+            ),
+        )
 
     def _transform_examples(
         self, new_concept: Entity, concept: Entity, index_to_specialize: int, value: Any
