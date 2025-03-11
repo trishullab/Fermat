@@ -1,0 +1,3 @@
+_target_: frame.policies.concept_biased_random_policy.ConceptBiasedRandomPolicy
+type: concept_biased_random
+params: {} 

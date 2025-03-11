@@ -1,0 +1,3 @@
+_target_: frame.policies.rule_balanced_random_policy.RuleBalancedRandomPolicy
+type: rule_balanced_random
+params: {} 
