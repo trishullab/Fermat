@@ -1,6 +1,0 @@
-defaults:
-  - /policy@_here_: base  # Inherit from base policy config if it exists
-
-_target_: frame.policies.concept_biased_random_policy.ConceptBiasedRandomPolicy
-type: concept_biased_random
-params: {} 
