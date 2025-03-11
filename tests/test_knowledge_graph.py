@@ -22,6 +22,8 @@ from frame.productions.concepts.forall import ForallRule
 from frame.productions.conjectures.equivalence import EquivalenceRule
 from frame.productions.conjectures.implication import ImplicationRule
 from frame.productions.conjectures.nonexistence import NonexistenceRule
+from frame.productions.conjectures.applicability import ApplicabilityRule
+
 
 from frame.knowledge_base.knowledge_graph import (
     KnowledgeGraph,
@@ -66,7 +68,8 @@ def test_knowledge_graph_construction():
     compose = ComposeRule()
     nonexistence = NonexistenceRule()
     equivalence = EquivalenceRule()
-
+    applicability = ApplicabilityRule()
+    
     # Create successor concept using helper function
     successor = create_successor_concept()
 
@@ -457,6 +460,34 @@ def test_knowledge_graph_construction():
                     implication, [divisible_by_4_id, even_square_id], {}, datetime.now()
                 ),
             )
+
+    
+    # Create even_prime via compose
+    print("\nCreating even_prime from is_even and is_prime...")
+    even_prime = compose.apply(
+        is_even,    # first predicate
+        is_prime,  # second predicate
+        shared_vars={0: 0}  # share the first variable between predicates
+    )
+    even_prime.name = "even_prime"
+    even_prime_id = graph.add_concept(even_prime,
+        ConstructionStep(compose, [is_even_id, is_prime_id], {}, datetime.now()))
+
+    # Add construction edges
+    graph.add_construction_edge(is_even_id, is_prime_id)
+    graph.add_construction_edge(is_prime_id, even_prime_id)
+
+    # Add examples for even_prime
+    even_prime.add_example((2,))     
+    even_prime.add_nonexample((4,))
+    even_prime.add_nonexample((9,))
+    even_prime.add_nonexample((25,))
+    
+    # Create conjecture about applicability of even primes
+    print("\nCreating conjecture about applicability of even primes...")
+    appl_even_primes = applicability.apply(even_prime, {(2,)})
+    appl_even_primes_id = graph.add_conjecture(appl_even_primes,
+        ConstructionStep(applicability, [even_prime_id], {}, datetime.now()))
 
     # Print graph statistics
     print("\nKnowledge Graph Statistics:")

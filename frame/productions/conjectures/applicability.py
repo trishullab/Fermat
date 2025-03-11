@@ -8,7 +8,7 @@ For example:
 when n = 1 or n = 2)
 """
 
-from typing import List, Optional, Set, Tuple, Any
+from typing import List, Optional, Set, Tuple, Any, Dict, Type
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression, Var, ConceptApplication, Forall, NatDomain,
@@ -47,6 +47,36 @@ class ApplicabilityRule(ProductionRule):
             type="Conjecture"
         )
 
+    def get_input_types(self) -> List[List[Tuple[Type, Any]]]:
+        """
+        Returns the valid input types for this production rule.
+        
+        Returns:
+            A list of lists, where each inner list represents a valid combination of input types.
+            Each element in the inner list is a tuple of (type, subtype).
+        """
+        return [
+            [(Concept, ConceptType.PREDICATE), (SetExpr, None)],  # Predicate concept and valid set
+            [(Concept, ConceptType.FUNCTION), (Concept, ConceptType.FUNCTION), (SetExpr, None)]  # Function, target value concept, and valid set
+        ]
+    
+    def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
+        """
+        Get valid parameterizations for applying the applicability rule.
+        
+        Args:
+            *inputs: Either:
+                    - A predicate concept and a set of valid tuples
+                    - A function concept, target value concept, and a set of valid tuples
+            
+        Returns:
+            List of valid parameter dictionaries (empty dict for this rule as it requires no additional parameters)
+        """
+        # Check if the rule can be applied to these inputs
+        if self.can_apply(*inputs, verbose=False):
+            return [{}]
+        return []
+    
     def can_apply(self, *inputs: Entity, valid_set: Set[Tuple], target_value: Optional[Any] = None) -> bool:
         """
         Check if this rule can be applied to the inputs.

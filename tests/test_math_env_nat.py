@@ -47,6 +47,7 @@ from frame.productions.concepts.forall import ForallRule
 from frame.productions.conjectures.equivalence import EquivalenceRule
 from frame.productions.conjectures.implication import ImplicationRule
 from frame.productions.conjectures.nonexistence import NonexistenceRule
+from frame.productions.conjectures.applicability import ApplicabilityRule
 from frame.policies.base import Policy
 from frame.productions.base import ProductionRule
 from frame.interestingness.base import Interestingness
@@ -119,6 +120,7 @@ def production_rules():
         NonexistenceRule(),
         EquivalenceRule(),
         ImplicationRule(),
+        ApplicabilityRule(),
         ForallRule(),
     ]
 
@@ -646,7 +648,51 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 graph = next_graph
 
                 # Get the ID of the newly created even_square_div4 conjecture
-                even_square_div4_id = info["new_entities"][0]
+                even_square_div4_id = info['new_entities'][0]
+
+                # Create even_prime by composing is_even and is_prime predicates
+                policy.action_sequence.append(
+                    ValidAction(
+                        rule_idx=compose_idx,
+                        input_nodes=[is_even_id, is_prime_id],
+                        params={"shared_vars": {0: 0}}  # share the first variable between predicates
+                    )
+                )
+                
+                # Execute the action to create even_square
+                action = policy.select_action(graph)
+                next_graph, reward, done, truncated, info = env.step(action)
+                graph = next_graph
+                
+                # Get the ID of the newly created even_square concept
+                even_prime_id = info['new_entities'][0]
+                
+                # Rename the concept to "even_square"
+                graph.nodes[even_prime_id]["entity"].name = "even_prime"
+                
+                # Add examples for even_square
+                even_prime = graph.nodes[even_prime_id]["entity"]
+                even_prime.add_example((2,)) 
+                even_prime.add_nonexample((1,))  # 1 is odd
+                even_prime.add_nonexample((4,))  # 2 is not a prime
+                even_prime.add_nonexample((5,))  # 5 is odd                
+
+                # Create appl_even_prime by creating an applicability conjecture
+                policy.action_sequence.append(
+                    ValidAction(
+                        rule_idx=applicability_idx,
+                        input_nodes=[even_prime_id],
+                        params={}
+                    )
+                )
+                
+                # Execute the action to create appl_even_prime conjecture
+                action = policy.select_action(graph)
+                next_graph, reward, done, truncated, info = env.step(action)
+                graph = next_graph
+                
+                # Get the ID of the newly created even_square_div4 conjecture
+                appl_even_prime = info['new_entities'][0]
 
             # If we want to add more actions that depend on the newly created entities,
             # we could do so here by checking the step number and adding to the action sequence
@@ -695,6 +741,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
     assert "even_square" in concept_names
     assert "tau" in concept_names
     assert "has_all_even_divisors" in concept_names
+    assert "even_prime" in concept_names
 
     # Check that we have the expected conjectures
     conjecture_names = [
@@ -750,6 +797,10 @@ def test_action_enumeration_validation(initial_graph, production_rules):
     equivalence_idx = next(
         i for i, rule in enumerate(env.rules) if isinstance(rule, EquivalenceRule)
     )
+    applicability_idx = next(
+        i for i, rule in enumerate(env.rules) if isinstance(rule, ApplicabilityRule)
+    )
+
 
     print("\n=== Testing Action Enumeration Validation ===")
 
@@ -906,6 +957,7 @@ if __name__ == "__main__":
     from frame.productions.conjectures.implication import ImplicationRule
     from frame.productions.conjectures.nonexistence import NonexistenceRule
     from frame.productions.conjectures.equivalence import EquivalenceRule
+    from frame.productions.conjectures.applicability import ApplicabilityRule
 
     # Create fixtures manually
     graph = initial_graph()
