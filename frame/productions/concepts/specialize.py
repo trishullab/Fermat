@@ -384,23 +384,17 @@ class SpecializeRule(ProductionRule):
                 ],
             )
 
-        # Only create computational implementation if original concept has one
-        computational_implementation = None
-        if concept.has_computational_implementation():
-
-            def specialized_compute(*args):
-                """Insert fixed value at specialized index"""
-                full_args = list(args)
-                full_args.insert(index_to_specialize, fixed_value)
-                return concept.compute(*full_args)
-
-            computational_implementation = specialized_compute
+        def specialized_compute(*args):
+            """Insert fixed value at specialized index"""
+            full_args = list(args)
+            full_args.insert(index_to_specialize, fixed_value)
+            return concept.compute(*full_args)
 
         return Concept(
             name=f"specialized_{concept.name}_at_{index_to_specialize}_to_{fixed_value}",
             description=f"Specialization of {concept.name} with argument {index_to_specialize} fixed to {fixed_value}",
             symbolic_definition=specialized_symbolic,
-            computational_implementation=computational_implementation,
+            computational_implementation=specialized_compute,
             example_structure=ExampleStructure(
                 concept_type=concept_type,
                 component_types=component_types,
