@@ -1542,6 +1542,9 @@ class Entity:
         self.description = description
         self._symbolic = symbolic_definition
         self._compute = computational_implementation
+        self._has_computational_implementation = (
+            computational_implementation is not None
+        )
         self._lean4 = lean4_translation
         self._prolog = prolog_translation
         self._z3 = z3_translation
@@ -1594,6 +1597,10 @@ class Entity:
     def compute(self, *args):
         """Returns the computational result"""
         return self._compute(*args)
+
+    def has_computational_implementation(self) -> bool:
+        """Returns True if this entity has a computational implementation, False otherwise."""
+        return self._has_computational_implementation
 
     def _replace_bound_vars(self, translation: str, ctx: Optional[Context]) -> str:
         """

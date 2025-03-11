@@ -2,18 +2,14 @@
 This module implements the Negate production rule for creating logical negations.
 """
 
-from typing import List, Optional, Set, Tuple, Any, Dict, Type, Union
+from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression,
     Not,
     Var,
     ConceptApplication,
     Entity,
     Concept,
-    Example,
-    ExampleType,
-    ExampleStructure,
     ConceptType,
 )
 
@@ -111,22 +107,21 @@ class NegateRule(ProductionRule):
         def negate_compute(*args):
             """Helper function to negate the computation"""
             try:
-                # Check if the original concept has a compute method
-                if hasattr(concept, "compute") and concept.compute is not None:
-                    result = concept.compute(*args)
-                    # Only negate if we got a valid result
-                    if result is not None:
-                        return not result
+                result = concept.compute(*args)
+                if result is not None:
+                    return not result
                 return None
             except Exception:
-                return None
+                raise ValueError(f"Error negating concept {concept.name}")
 
         # Create the new concept that represents the negation
         new_concept = Concept(
             name=f"not_{concept.name}",
             description=f"Negation of {concept.name}",
             symbolic_definition=lambda *args: Not(ConceptApplication(concept, *args)),
-            computational_implementation=negate_compute,
+            computational_implementation=(
+                negate_compute if concept.has_computational_implementation() else None
+            ),
             example_structure=concept.examples.example_structure,  # Negation preserves structure
         )
 

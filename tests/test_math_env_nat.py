@@ -48,6 +48,7 @@ from frame.productions.conjectures.nonexistence import NonexistenceRule
 from frame.policies.base import Policy
 from frame.productions.base import ProductionRule
 from frame.interestingness.base import Interestingness
+from frame.productions.concepts.constant import ConstantRule
 
 
 class NatSequencePolicy(Policy):
@@ -174,13 +175,34 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
     successor = create_successor_concept()
     successor_id = graph.add_concept(successor)
 
-    # Step 2: Create addition from successor using MapIterateRule
+    # Step 2: Add zero concept to the graph
+    zero_id = graph.add_concept(zero_concept)
+    print(f"Added zero concept with ID: {zero_id}")
+
+    # Create one_concept using ConstantRule
+    print("\nCreating one_concept using ConstantRule...")
+    constant = ConstantRule()
+    # Create one by applying successor to zero
+    successor_of_zero = successor.compute(0)  # Get the value 1
+    one = constant.apply(
+        successor, example=Example((0, 1), successor.examples.example_structure)
+    )
+    one.name = "one"
+    one_id = graph.add_concept(
+        one,
+        ConstructionStep(
+            constant,
+            [successor_id],
+            {"example": Example((0, 1), successor.examples.example_structure)},
+            datetime.now(),
+        ),
+    )
+    print(f"Added one concept with ID: {one_id}")
+
+    # Step 3: Create addition from successor using MapIterateRule
     policy.action_sequence.append(
         ValidAction(rule_idx=map_iterate_idx, input_nodes=[successor_id], params={})
     )
-
-    # Step 3: Add zero concept to the graph
-    zero_id = graph.add_concept(zero_concept)
 
     # Step 4: Create multiplication from addition using MapIterateRule
     # Note: We need to run the first action to get the addition_id
@@ -613,7 +635,9 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
     os.makedirs("data/visualizations", exist_ok=True)
 
     # Generate the construction tree visualization
-    graph.visualize_construction_tree(output_file="math_env_nat_construction_tree")
+    graph.visualize_construction_tree(
+        output_file="data/visualizations/math_env_nat_construction_tree"
+    )
 
     # Verify that we've created the expected concepts
     concept_names = [
@@ -844,6 +868,7 @@ if __name__ == "__main__":
     from frame.productions.concepts.negate import NegateRule
     from frame.productions.concepts.compose import ComposeRule
     from frame.productions.concepts.size import SizeRule
+    from frame.productions.concepts.constant import ConstantRule
     from frame.productions.conjectures.implication import ImplicationRule
     from frame.productions.conjectures.nonexistence import NonexistenceRule
     from frame.productions.conjectures.equivalence import EquivalenceRule

@@ -17,6 +17,7 @@ from frame.productions.concepts.negate import NegateRule
 from frame.productions.concepts.exists import ExistsRule
 from frame.productions.concepts.match import MatchRule
 from frame.productions.concepts.specialize import SpecializeRule
+from frame.productions.concepts.constant import ConstantRule
 from frame.productions.conjectures.equivalence import EquivalenceRule
 from frame.productions.conjectures.implication import ImplicationRule
 from frame.productions.conjectures.nonexistence import NonexistenceRule
@@ -90,6 +91,31 @@ def test_knowledge_graph_construction():
 
     # Add zero concept to graph
     zero_id = graph.add_concept(zero_concept)
+
+    # Create one_concept using ConstantRule
+    print("\nCreating one_concept using ConstantRule...")
+    constant = ConstantRule()
+    # Create one by applying successor to zero
+    successor_of_zero = successor.compute(0)  # Get the value 1
+    one = constant.apply(
+        successor, example=Example((0, 1), successor.examples.example_structure)
+    )
+    one.name = "one"
+    one_id = graph.add_concept(
+        one,
+        ConstructionStep(
+            constant,
+            [successor_id],
+            {"example": Example((0, 1), successor.examples.example_structure)},
+            datetime.now(),
+        ),
+    )
+
+    # Alternative way to create one (commented out):
+    print("\nAlternative: Creating one_concept using SpecializeRule...")
+    one_alt = specialize.apply(successor, zero_concept, index_to_specialize=0)
+    one_alt.name = "one_alt"
+    # This would create one as successor(zero), fixing the input to zero
 
     # Create multiplication as fold over addition
     print("\nCreating multiplication from addition...")
@@ -394,7 +420,10 @@ def test_knowledge_graph_construction():
 
     # Visualize the loaded graph to verify it looks the same
     print("\nVisualizing loaded graph...")
-    loaded_graph.visualize_construction_tree("loaded_graph_construction")
+    os.makedirs("data/visualizations", exist_ok=True)
+    loaded_graph.visualize_construction_tree(
+        output_file="data/visualizations/loaded_graph_construction"
+    )
 
     return graph
 

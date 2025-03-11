@@ -320,7 +320,8 @@ class SpecializeRule(ProductionRule):
             if verbose:
                 print(f"❌ Failed to get fixed value: {str(e)}")
             raise ValueError(
-                f"Could not determine fixed value from value concept {value_concept.name}. Make sure it either has a compute() method or examples."
+                f"Could not determine fixed value from value concept {value_concept.name}."
+                "Make sure it either has a compute() method or examples."
             )
 
         if verbose:
