@@ -659,67 +659,6 @@ conjugation = Concept(
     z3_translation=lambda grp, g, x: f"(conjugate {grp.to_z3()} {g} {x})",
 )
 
-# Define isomorphism of two groups
-is_isomorphic = Concept(
-    name="is_isomorphic",
-    description=(
-        "Two groups are isomorphic if there exists a bijective homomorphism between them. "
-        "This means there is a structure-preserving map that preserves the group operation "
-        "and has both a one-to-one correspondence and maps onto the entire codomain."
-    ),
-    symbolic_definition=lambda g1, g2: Exists(
-        "f",
-        FunctionDomain(g1.carrier, g2.carrier),
-        And(
-            # f is a homomorphism: f(a * b) = f(a) * f(b)
-            Forall(
-                "a",
-                g1.carrier,
-                Forall(
-                    "b",
-                    g1.carrier,
-                    Equals(
-                        ConceptApplication("f", g1.op(Var("a"), Var("b"))),
-                        g2.op(
-                            ConceptApplication("f", Var("a")),
-                            ConceptApplication("f", Var("b")),
-                        ),
-                    ),
-                ),
-            ),
-            # f is injective (one-to-one)
-            Forall(
-                "x",
-                g1.carrier,
-                Forall(
-                    "y",
-                    g1.carrier,
-                    Implies(
-                        Equals(
-                            ConceptApplication("f", Var("x")),
-                            ConceptApplication("f", Var("y")),
-                        ),
-                        Equals(Var("x"), Var("y")),
-                    ),
-                ),
-            ),
-            # f is surjective (onto)
-            Forall(
-                "y",
-                g2.carrier,
-                Exists(
-                    "x", g1.carrier, Equals(ConceptApplication("f", Var("x")), Var("y"))
-                ),
-            ),
-        ),
-    ),
-    computational_implementation=None,
-    example_structure=ExampleStructure(
-        concept_type=ConceptType.RELATION,
-        component_types=(ExampleType.GROUP, ExampleType.GROUP),
-        input_arity=2,
-    ),
-)
 
 # =============================================================================
 # Example Usage and Testing
