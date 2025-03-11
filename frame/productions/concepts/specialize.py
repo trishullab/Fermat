@@ -297,15 +297,31 @@ class SpecializeRule(ProductionRule):
                 value_concept.examples.example_structure.concept_type
                 == ConceptType.CONSTANT
             ):
-                fixed_value = value_concept.compute()
+                # For constants, first try compute()
+                try:
+                    fixed_value = value_concept.compute()
+                except (AttributeError, TypeError):
+                    # If compute fails, try getting from examples
+                    example = next(iter(value_concept.examples.get_examples()))
+                    fixed_value = (
+                        example.value[0]
+                        if isinstance(example.value, tuple)
+                        else example.value
+                    )
             else:
-                # For non-constants, use an example's output value
-                example = next(iter(value_concept.examples.get_examples()))
-                fixed_value = example.value[-1]
+                # For non-constants, first try compute()
+                try:
+                    fixed_value = value_concept.compute()
+                except (AttributeError, TypeError):
+                    # If compute fails, try getting from examples
+                    example = next(iter(value_concept.examples.get_examples()))
+                    fixed_value = example.value[-1]
         except (StopIteration, AttributeError, TypeError) as e:
             if verbose:
                 print(f"❌ Failed to get fixed value: {str(e)}")
-            raise ValueError("Could not determine fixed value from value concept")
+            raise ValueError(
+                f"Could not determine fixed value from value concept {value_concept.name}. Make sure it either has a compute() method or examples."
+            )
 
         if verbose:
             print(
@@ -417,10 +433,13 @@ class SpecializeRule(ProductionRule):
             new_args.pop(index_to_specialize)
 
             # Add the new example to the new concept
-            if new_args:  # If there are still arguments left
-                new_concept.add_example(tuple(new_args))
-            else:  # If no arguments left, add a simple True example
-                new_concept.add_example(True)
+            try:
+                if new_args:  # If there are still arguments left
+                    new_concept.add_example(tuple(new_args))
+                else:  # If no arguments left, add a simple True example
+                    new_concept.add_example((True,))
+            except ValueError:
+                continue
 
         # Transform negative examples (if available)
         if hasattr(concept.examples, "get_nonexamples"):
@@ -437,10 +456,13 @@ class SpecializeRule(ProductionRule):
                 new_args.pop(index_to_specialize)
 
                 # Add the new example to the new concept
-                if new_args:  # If there are still arguments left
-                    new_concept.add_nonexample(tuple(new_args))
-                else:  # If no arguments left, add a simple False example
-                    new_concept.add_nonexample(False)
+                try:
+                    if new_args:  # If there are still arguments left
+                        new_concept.add_nonexample(tuple(new_args))
+                    else:  # If no arguments left, add a simple False example
+                        new_concept.add_nonexample((False,))
+                except ValueError:
+                    continue
 
 
 def create_proper_divisors_count_concept():

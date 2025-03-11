@@ -51,7 +51,7 @@ class MapIterateRule(ProductionRule):
                 A list of alternative input type specifications, where each alternative is a list of tuples.
                 This rule accepts either:
                 - A single unary function concept
-                - A binary function concept and a constant concept
+                - A binary function concept and a constant/function concept with arity 0
         """
         # This rule can accept either:
         # 1. A single unary function (input_arity=1)
@@ -60,7 +60,10 @@ class MapIterateRule(ProductionRule):
             [(Concept, ConceptType.FUNCTION)],  # Option 1: Single unary function
             [
                 (Concept, ConceptType.FUNCTION),
-                (Concept, ConceptType.FUNCTION),
+                (
+                    Concept,
+                    [ConceptType.FUNCTION, ConceptType.CONSTANT],
+                ),  # Allow both FUNCTION and CONSTANT
             ],  # Option 2: Binary function + constant
         ]
 
@@ -189,7 +192,7 @@ class MapIterateRule(ProductionRule):
             if (
                 not hasattr(acc_concept.examples, "example_structure")
                 or acc_concept.examples.example_structure.concept_type
-                != ConceptType.FUNCTION
+                not in [ConceptType.FUNCTION, ConceptType.CONSTANT]
                 or acc_concept.examples.example_structure.input_arity != 0
             ):
                 if verbose:
@@ -335,7 +338,7 @@ zero_concept = Concept(
     computational_implementation=lambda: 0,
     example_structure=ExampleStructure(
         concept_type=ConceptType.CONSTANT,
-        component_types=(ExampleType.NUMERIC,),  # The constant's value type
+        component_types=(ExampleType.NUMERIC,),
         input_arity=0,
     ),
 )
@@ -348,7 +351,7 @@ one_concept = Concept(
     computational_implementation=lambda: 1,
     example_structure=ExampleStructure(
         concept_type=ConceptType.CONSTANT,
-        component_types=(ExampleType.NUMERIC,),  # The constant's value type
+        component_types=(ExampleType.NUMERIC,),
         input_arity=0,
     ),
 )

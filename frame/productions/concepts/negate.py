@@ -114,19 +114,22 @@ class NegateRule(ProductionRule):
             and concept.computational_implementation is not None
         )
 
-        computational_implementation = None
-        if has_compute:
+        if not has_compute:
+            # If the original concept has no computational implementation,
+            # the negated concept shouldn't have one either
+            computational_implementation = None
+        else:
 
             def negate_compute(*args):
                 """Helper function to negate the computation"""
                 try:
-                    # Check if the concept still has a compute method
-                    if not hasattr(concept, "compute") or concept.compute is None:
-                        return None
-                    result = not concept.compute(*args)
-                    return result
+                    result = concept.compute(*args)
+                    # Only negate if we got a valid result
+                    if result is not None:
+                        return not result
+                    return None
                 except Exception as e:
-                    raise
+                    return None
 
             computational_implementation = negate_compute
 
@@ -135,7 +138,7 @@ class NegateRule(ProductionRule):
             name=f"not_{concept.name}",
             description=f"Negation of {concept.name}",
             symbolic_definition=lambda *args: Not(ConceptApplication(concept, *args)),
-            computational_implementation=negate_compute if has_compute else None,
+            computational_implementation=computational_implementation,
             example_structure=concept.examples.example_structure,  # Negation preserves structure
         )
 
