@@ -49,6 +49,7 @@ from frame.policies.base import Policy
 from frame.productions.base import ProductionRule
 from frame.interestingness.base import Interestingness
 from frame.productions.concepts.constant import ConstantRule
+from frame.productions.concepts.forall import ForallRule
 
 
 class NatSequencePolicy(Policy):
@@ -125,6 +126,7 @@ def production_rules():
         NonexistenceRule(),
         EquivalenceRule(),
         ImplicationRule(),
+        ForallRule(),
     ]
 
 
@@ -590,13 +592,51 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
 
                 # Add examples for divisible_by_4
                 divisible_by_4 = graph.nodes[divisible_by_4_id]["entity"]
-                divisible_by_4.add_example((0,))  # 0 is divisible by 4
                 divisible_by_4.add_example((4,))  # 4 is divisible by 4
                 divisible_by_4.add_example((8,))  # 8 is divisible by 4
-                divisible_by_4.add_example((16,))  # 16 is divisible by 4
-                divisible_by_4.add_nonexample((1,))  # 1 is not divisible by 4
                 divisible_by_4.add_nonexample((2,))  # 2 is not divisible by 4
-                divisible_by_4.add_nonexample((9,))  # 9 is not divisible by 4
+                divisible_by_4.add_nonexample((6,))  # 6 is not divisible by 4
+
+                # Create has_all_even_divisors using ForallRule on divides and is_even
+                print("\nCreating has_all_even_divisors from divides and is_even...")
+                forall_idx = next(
+                    i
+                    for i, rule in enumerate(env.rules)
+                    if isinstance(rule, ForallRule)
+                )
+                policy.action_sequence.append(
+                    ValidAction(
+                        rule_idx=forall_idx,
+                        input_nodes=[divides_id, is_even_id],
+                        params={"indices": [0]},
+                    )
+                )
+
+                # Execute the action to create has_all_even_divisors
+                action = policy.select_action(graph)
+                next_graph, reward, done, truncated, info = env.step(action)
+                graph = next_graph
+
+                # Get the ID of the newly created has_all_even_divisors concept
+                has_all_even_divisors_id = info["new_entities"][0]
+
+                # Rename the concept to "has_all_even_divisors"
+                has_all_even_divisors = graph.nodes[has_all_even_divisors_id]["entity"]
+                has_all_even_divisors.name = "has_all_even_divisors"
+
+                # Add examples for has_all_even_divisors
+                has_all_even_divisors.add_example(
+                    (4,)
+                )  # 4 has divisors 1,2,4 - not all even
+                has_all_even_divisors.add_example(
+                    (8,)
+                )  # 8 has divisors 1,2,4,8 - not all even
+                has_all_even_divisors.add_nonexample(
+                    (2,)
+                )  # 2 has divisors 1,2 - not all even
+                has_all_even_divisors.add_nonexample(
+                    (6,)
+                )  # 6 has divisors 1,2,3,6 - not all even
 
                 # Create even_square_div4 by creating an equivalence conjecture
                 policy.action_sequence.append(
@@ -661,6 +701,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
     assert "is_square" in concept_names
     assert "even_square" in concept_names
     assert "tau" in concept_names
+    assert "has_all_even_divisors" in concept_names
 
     # Check that we have the expected conjectures
     conjecture_names = [

@@ -18,6 +18,7 @@ from frame.productions.concepts.exists import ExistsRule
 from frame.productions.concepts.match import MatchRule
 from frame.productions.concepts.specialize import SpecializeRule
 from frame.productions.concepts.constant import ConstantRule
+from frame.productions.concepts.forall import ForallRule
 from frame.productions.conjectures.equivalence import EquivalenceRule
 from frame.productions.conjectures.implication import ImplicationRule
 from frame.productions.conjectures.nonexistence import NonexistenceRule
@@ -281,6 +282,22 @@ def test_knowledge_graph_construction():
     divisible_by_4.add_example((8,))
     divisible_by_4.add_nonexample((2,))
     divisible_by_4.add_nonexample((6,))
+
+    # Create has_all_even_divisors using ForallRule on divides and is_even
+    print("\nCreating has_all_even_divisors from divides and is_even...")
+    forall = ForallRule()
+    has_all_even_divisors = forall.apply(divides, is_even, indices=[0])
+    has_all_even_divisors.name = "has_all_even_divisors"
+    has_all_even_divisors_id = graph.add_concept(
+        has_all_even_divisors,
+        ConstructionStep(forall, [divides_id, is_even_id], {}, datetime.now()),
+    )
+
+    # Add examples for has_all_even_divisors
+    has_all_even_divisors.add_example((4,))  # 4 has divisors 1,2,4 - not all even
+    has_all_even_divisors.add_example((8,))  # 8 has divisors 1,2,4,8 - not all even
+    has_all_even_divisors.add_nonexample((2,))  # 2 has divisors 1,2 - not all even
+    has_all_even_divisors.add_nonexample((6,))  # 6 has divisors 1,2,3,6 - not all even
 
     # TODO: Synthesize is_prime via production rules
     print("\nImporting is_prime (should be synthesized)...")
