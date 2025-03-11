@@ -1,0 +1,51 @@
+// Construction Tree
+digraph {
+	rankdir=TB
+	subgraph cluster_legend {
+		label=Legend rankdir=TB
+		legend_CONCEPT [label=CONCEPT fillcolor=lightblue fontsize=10 height=0.5 style=filled width=0.75]
+		legend_CONJECTURE [label=CONJECTURE fillcolor=lightgreen fontsize=10 height=0.5 style=filled width=0.75]
+		legend_CONCEPT -> legend_CONJECTURE [style=invis]
+		legend_THEOREM [label=THEOREM fillcolor=lightpink fontsize=10 height=0.5 style=filled width=0.75]
+		legend_CONJECTURE -> legend_THEOREM [style=invis]
+		legend_root [label="Root Node
+(No inputs)" fillcolor=white fontsize=10 height=0.5 style="filled,dashed" width=0.75]
+		legend_THEOREM -> legend_root [style=invis]
+		rank=same
+	}
+	concept_0 [label=successor fillcolor=lightblue pos="0.3935372562732826,-20.381159351461285!" style="filled,dashed"]
+	concept_1 [label=addition fillcolor=lightblue pos="-8.64819189851703,-15.445909937484428!" style=filled]
+	concept_2 [label=zero fillcolor=lightblue pos="-19.66627493418271,-30.851045893490532!" style="filled,dashed"]
+	concept_3 [label=multiplication fillcolor=lightblue pos="-11.1633888823168,-24.08013130296469!" style=filled]
+	concept_4 [label=power fillcolor=lightblue pos="-73.88088467504086,-36.25051391580387!" style=filled]
+	concept_5 [label=square fillcolor=lightblue pos="0.3275487196857188,-2.965792733951407!" style=filled]
+	concept_6 [label=divides fillcolor=lightblue pos="49.7944434930278,-18.97004965294893!" style=filled]
+	concept_7 [label=two fillcolor=lightblue pos="51.56223326240648,89.62373929668664!" style="filled,dashed"]
+	concept_8 [label=four fillcolor=lightblue pos="-61.29224733875209,62.85100222670693!" style="filled,dashed"]
+	concept_9 [label=is_even fillcolor=lightblue pos="28.432061138908065,27.343954524753038!" style=filled]
+	concept_10 [label=is_odd fillcolor=lightblue pos="-7.000437724104677,100.0!" style=filled]
+	concept_11 [label=divisible_by_4 fillcolor=lightblue pos="70.47481218493944,-65.94204237204566!" style=filled]
+	concept_12 [label=is_prime fillcolor=lightblue pos="-50.43026838081717,22.981955061580837!" style="filled,dashed"]
+	concept_13 [label=prime_square fillcolor=lightblue pos="-65.98964102228616,22.336406315629247!" style=filled]
+	conjecture_0 [label=no_prime_square fillcolor=lightgreen pos="-93.90919375187772,24.72730927789066!" style=filled]
+	concept_14 [label=is_square fillcolor=lightblue pos="66.13182125034022,-29.547498715351058!" style=filled]
+	concept_15 [label=even_square fillcolor=lightblue pos="63.141617783378464,-45.707161619132584!" style=filled]
+	conjecture_1 [label=even_square_equiv_divisible_by_4 fillcolor=lightgreen pos="61.72245351893578,-59.723061208612926!" style=filled]
+	concept_0 -> concept_1 [label=MapIterate fontsize=8]
+	concept_1 -> concept_3 [label=MapIterate fontsize=8]
+	concept_2 -> concept_3 [label=MapIterate fontsize=8]
+	concept_3 -> concept_4 [label=MapIterate fontsize=8]
+	concept_3 -> concept_5 [label=Match fontsize=8]
+	concept_3 -> concept_6 [label=Exists fontsize=8]
+	concept_5 -> concept_13 [label=Compose fontsize=8]
+	concept_5 -> concept_14 [label=Exists fontsize=8]
+	concept_6 -> concept_9 [label=Specialize fontsize=8]
+	concept_6 -> concept_11 [label=Specialize fontsize=8]
+	concept_9 -> concept_10 [label=Negate fontsize=8]
+	concept_9 -> concept_15 [label=Compose fontsize=8]
+	concept_11 -> conjecture_1 [label=Equivalence fontsize=8]
+	concept_12 -> concept_13 [label=Compose fontsize=8]
+	concept_13 -> conjecture_0 [label=Nonexistence fontsize=8]
+	concept_14 -> concept_15 [label=Compose fontsize=8]
+	concept_15 -> conjecture_1 [label=Equivalence fontsize=8]
+}

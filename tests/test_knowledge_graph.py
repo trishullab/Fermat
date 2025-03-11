@@ -6,7 +6,12 @@ and the knowledge graph's ability to track relationships between entities.
 """
 
 from datetime import datetime
-from frame.productions.concepts.map_iterate import MapIterateRule, zero_concept, one_concept, create_successor_concept
+from frame.productions.concepts.map_iterate import (
+    MapIterateRule,
+    zero_concept,
+    one_concept,
+    create_successor_concept,
+)
 from frame.productions.concepts.compose import ComposeRule
 from frame.productions.concepts.negate import NegateRule
 from frame.productions.concepts.exists import ExistsRule
@@ -16,18 +21,38 @@ from frame.productions.conjectures.equivalence import EquivalenceRule
 from frame.productions.conjectures.implication import ImplicationRule
 from frame.productions.conjectures.nonexistence import NonexistenceRule
 
-from frame.knowledge_base.knowledge_graph import KnowledgeGraph, ConstructionStep, NodeType
+from frame.knowledge_base.knowledge_graph import (
+    KnowledgeGraph,
+    ConstructionStep,
+    NodeType,
+)
 from frame.knowledge_base.entities import (
-    Concept, Example, ExampleType, ExampleStructure, ConceptType,
-    Expression, Var, ConceptApplication, Succ, Zero, Nat,
-    Exists, And, Not, Equals, Lambda, Fold
+    Concept,
+    Example,
+    ExampleType,
+    ExampleStructure,
+    ConceptType,
+    Expression,
+    Var,
+    ConceptApplication,
+    Succ,
+    Zero,
+    Nat,
+    Exists,
+    And,
+    Not,
+    Equals,
+    Lambda,
+    Fold,
 )
 from frame.knowledge_base.demonstrations import is_prime
+import os
+
 
 def test_knowledge_graph_construction():
     """Test building up mathematical knowledge using production rules in the knowledge graph."""
     print("\n=== Testing Knowledge Graph Construction ===")
-    
+
     # Initialize knowledge graph and rules
     graph = KnowledgeGraph()
     map_iterate = MapIterateRule()
@@ -38,20 +63,21 @@ def test_knowledge_graph_construction():
     compose = ComposeRule()
     nonexistence = NonexistenceRule()
     equivalence = EquivalenceRule()
-    
+
     # Create successor concept using helper function
     successor = create_successor_concept()
-    
+
     # Add successor to graph
     successor_id = graph.add_concept(successor)
-    
+
     # Create addition as fold over successor
     print("\nCreating addition from successor...")
     addition = map_iterate.apply(successor)
     addition.name = "addition"  # Rename for clarity
-    addition_id = graph.add_concept(addition, 
-        ConstructionStep(map_iterate, [successor_id], {}, datetime.now()))
-    
+    addition_id = graph.add_concept(
+        addition, ConstructionStep(map_iterate, [successor_id], {}, datetime.now())
+    )
+
     # Add examples for addition
     addition.add_example((2, 3, 5))
     addition.add_example((0, 5, 5))
@@ -61,17 +87,19 @@ def test_knowledge_graph_construction():
     addition.add_example((0, 1, 1))  # Adding 1 to 0
     addition.add_example((4, 0, 4))  # Adding 0 to 4
     addition.add_example((0, 4, 4))  # Adding 4 to 0
-    
+
     # Add zero concept to graph
     zero_id = graph.add_concept(zero_concept)
-    
+
     # Create multiplication as fold over addition
     print("\nCreating multiplication from addition...")
     multiplication = map_iterate.apply(addition, zero_concept)
     multiplication.name = "multiplication"
-    multiplication_id = graph.add_concept(multiplication,
-        ConstructionStep(map_iterate, [addition_id, zero_id], {}, datetime.now()))
-    
+    multiplication_id = graph.add_concept(
+        multiplication,
+        ConstructionStep(map_iterate, [addition_id, zero_id], {}, datetime.now()),
+    )
+
     # Add examples for multiplication
     multiplication.add_example((2, 3, 6))
     multiplication.add_example((3, 4, 12))
@@ -82,51 +110,63 @@ def test_knowledge_graph_construction():
     multiplication.add_example((0, 1, 0))  # 0 * 1 = 0 (adding 0 once)
     multiplication.add_example((4, 0, 0))  # 4 * 0 = 0 (no iterations of addition)
     multiplication.add_example((0, 4, 0))  # 0 * 4 = 0 (adding 0 four times)
-    
+
     # TODO: Synthesize Succ(Zero) as a concept for the accumulator
     print("\nCreating power from multiplication...")
     power = map_iterate.apply(multiplication, one_concept)
     power.name = "power"
-    power_id = graph.add_concept(power,
-        ConstructionStep(map_iterate, [multiplication_id], {}, datetime.now()))
-    
+    power_id = graph.add_concept(
+        power, ConstructionStep(map_iterate, [multiplication_id], {}, datetime.now())
+    )
+
     # Add examples for power
     power.add_example((2, 3, 8))
     power.add_example((3, 2, 9))
     power.add_example((2, 4, 16))
-    
+
     # Create square from multiplication using match
     print("\nCreating square from multiplication...")
     square = match.apply(multiplication, indices_to_match=[0, 1])
     square.name = "square"
-    square_id = graph.add_concept(square,
-        ConstructionStep(match, [multiplication_id], {"indices_to_match": [0, 1]}, datetime.now()))
-    
+    square_id = graph.add_concept(
+        square,
+        ConstructionStep(
+            match, [multiplication_id], {"indices_to_match": [0, 1]}, datetime.now()
+        ),
+    )
+
     # Add examples for square
     square.add_example((2, 4))
     square.add_example((3, 9))
     square.add_example((4, 16))
-    
+
     # Create divides from multiplication using exists
     print("\nCreating divides from multiplication...")
-    divides = exists.apply(multiplication, indices_to_quantify=[0])  # Fixed parameter name
+    divides = exists.apply(
+        multiplication, indices_to_quantify=[0]
+    )  # Fixed parameter name
     divides.name = "divides"
-    
+
     # Note(George; 2/19): The exists rule currently does not generate computational implementations.
     # We need to find a way to automatically derive computational interpretations
     # for existentially quantified concepts. For now, we manually add the implementation.
     divides.set_computational_implementation(
-        lambda a, b: b != 0 and any(multiplication.compute(k, b) == a for k in range(abs(a) + 1))
+        lambda a, b: b != 0
+        and any(multiplication.compute(k, b) == a for k in range(abs(a) + 1))
     )
-    
-    divides_id = graph.add_concept(divides,
-        ConstructionStep(exists, [multiplication_id], {"indices_to_quantify": [0]}, datetime.now()))
-    
+
+    divides_id = graph.add_concept(
+        divides,
+        ConstructionStep(
+            exists, [multiplication_id], {"indices_to_quantify": [0]}, datetime.now()
+        ),
+    )
+
     # Add examples for divides
     divides.add_example((4, 2))  # 2 divides 4
     divides.add_example((6, 3))  # 3 divides 6
     divides.add_nonexample((5, 2))  # 2 does not divide 5
-    
+
     # Create constant concept for 2
     two_concept = Concept(
         name="two",
@@ -136,11 +176,11 @@ def test_knowledge_graph_construction():
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
             component_types=(ExampleType.NUMERIC,),  # Output type is numeric
-            input_arity=0  # No inputs for a constant
-        )
+            input_arity=0,  # No inputs for a constant
+        ),
     )
     two_id = graph.add_concept(two_concept)
-    
+
     # Create constant concept for 4
     four_concept = Concept(
         name="four",
@@ -150,94 +190,117 @@ def test_knowledge_graph_construction():
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
             component_types=(ExampleType.NUMERIC,),  # Output type is numeric
-            input_arity=0  # No inputs for a constant
-        )
+            input_arity=0,  # No inputs for a constant
+        ),
     )
     four_id = graph.add_concept(four_concept)
-    
+
     # Create is_even by specializing divides
     print("\nCreating is_even from divides...")
     print(f"Type of divides: {type(divides)}")
     print(f"Module of divides type: {type(divides).__module__}")
     print(f"Is divides a Concept? {isinstance(divides, Concept)}")
     print(f"Concept class module: {Concept.__module__}")
-    
+
     print(f"\nType of two_concept: {type(two_concept)}")
     print(f"Module of two_concept type: {type(two_concept).__module__}")
     print(f"Is two_concept a Concept? {isinstance(two_concept, Concept)}")
     if isinstance(two_concept, Concept):
-        print(f"two_concept concept type: {two_concept.examples.example_structure.concept_type}")
-        print(f"two_concept component types: {two_concept.examples.example_structure.component_types}")
-        print(f"two_concept input arity: {two_concept.examples.example_structure.input_arity}")
-    
+        print(
+            f"two_concept concept type: {two_concept.examples.example_structure.concept_type}"
+        )
+        print(
+            f"two_concept component types: {two_concept.examples.example_structure.component_types}"
+        )
+        print(
+            f"two_concept input arity: {two_concept.examples.example_structure.input_arity}"
+        )
+
     is_even = specialize.apply(divides, two_concept, index_to_specialize=1)
     is_even.name = "is_even"
-    is_even_id = graph.add_concept(is_even,
-        ConstructionStep(specialize, [divides_id], {"index_to_specialize": 1}, datetime.now()))
-    
+    is_even_id = graph.add_concept(
+        is_even,
+        ConstructionStep(
+            specialize, [divides_id], {"index_to_specialize": 1}, datetime.now()
+        ),
+    )
+
     # Add examples for is_even
     is_even.add_example((2,))
     is_even.add_example((4,))
     is_even.add_nonexample((1,))
     is_even.add_nonexample((3,))
-    
+
     # Create is_odd by negating is_even
     print("\nCreating is_odd from is_even...")
     is_odd = negate.apply(is_even)
     is_odd.name = "is_odd"
-    is_odd_id = graph.add_concept(is_odd,
-        ConstructionStep(negate, [is_even_id], {}, datetime.now()))
-    
+    is_odd_id = graph.add_concept(
+        is_odd, ConstructionStep(negate, [is_even_id], {}, datetime.now())
+    )
+
     # Create divisible_by_4 by specializing divides
     print("\nCreating divisible_by_4 from divides...")
     divisible_by_4 = specialize.apply(divides, four_concept, index_to_specialize=1)
     divisible_by_4.name = "divisible_by_4"
-    divisible_by_4_id = graph.add_concept(divisible_by_4,
-        ConstructionStep(specialize, [divides_id], {"index_to_specialize": 1}, datetime.now()))
-    
+    divisible_by_4_id = graph.add_concept(
+        divisible_by_4,
+        ConstructionStep(
+            specialize, [divides_id], {"index_to_specialize": 1}, datetime.now()
+        ),
+    )
+
     # Add examples for divisible_by_4
     divisible_by_4.add_example((4,))
     divisible_by_4.add_example((8,))
     divisible_by_4.add_nonexample((2,))
     divisible_by_4.add_nonexample((6,))
-    
+
     # TODO: Synthesize is_prime via production rules
     print("\nImporting is_prime (should be synthesized)...")
     is_prime_id = graph.add_concept(is_prime)
-    
+
     # Create prime_square via compose
     print("\nCreating prime_square from is_prime and square...")
     # square takes 1 input and returns 1 output
     # is_prime takes 1 input and returns 1 output (boolean)
     # We want to check if square(x) is prime, so map square's output to is_prime's input
     prime_square = compose.apply(
-        square,    # inner concept f(x) = x²
+        square,  # inner concept f(x) = x²
         is_prime,  # outer concept P(y) = is_prime(y)
-        output_to_input_map={0: 0}  # map square's output to is_prime's input
+        output_to_input_map={0: 0},  # map square's output to is_prime's input
     )
     prime_square.name = "prime_square"
-    prime_square_id = graph.add_concept(prime_square,
-        ConstructionStep(compose, [is_prime_id, square_id], {}, datetime.now()))
-    
+    prime_square_id = graph.add_concept(
+        prime_square,
+        ConstructionStep(compose, [is_prime_id, square_id], {}, datetime.now()),
+    )
+
     # Add examples for prime_square (all should be nonexamples)
     prime_square.add_nonexample((4,))
     prime_square.add_nonexample((9,))
     prime_square.add_nonexample((25,))
-    
+
     # Create conjecture about nonexistence of prime squares
     print("\nCreating conjecture about nonexistence of prime squares...")
     no_prime_squares = nonexistence.apply(prime_square)
-    no_prime_squares_id = graph.add_conjecture(no_prime_squares,
-        ConstructionStep(nonexistence, [prime_square_id], {}, datetime.now()))
-    
+    no_prime_squares_id = graph.add_conjecture(
+        no_prime_squares,
+        ConstructionStep(nonexistence, [prime_square_id], {}, datetime.now()),
+    )
+
     # Create is_square predicate from square function using exists rule
     print("\nCreating is_square predicate from square function...")
     is_square = exists.apply(square, indices_to_quantify=[0])  # Quantify over the input
     is_square.name = "is_square"
-    is_square.set_computational_implementation(lambda n: int(n ** 0.5) ** 2 == n)
-    is_square_id = graph.add_concept(is_square,
-        ConstructionStep(exists, [square_id], {"indices_to_quantify": [0]}, datetime.now()))
-    
+    is_square.set_computational_implementation(lambda n: int(n**0.5) ** 2 == n)
+    is_square_id = graph.add_concept(
+        is_square,
+        ConstructionStep(
+            exists, [square_id], {"indices_to_quantify": [0]}, datetime.now()
+        ),
+    )
+
     # Add examples for is_square
     is_square.add_example((0,))  # 0 = 0²
     is_square.add_example((1,))  # 1 = 1²
@@ -250,22 +313,24 @@ def test_knowledge_graph_construction():
     is_square.add_nonexample((6,))  # Not a square
     is_square.add_nonexample((7,))  # Not a square
     is_square.add_nonexample((8,))  # Not a square
-    
+
     # Create even_square by composing is_even and is_square predicates
     print("\nCreating even_square from is_even and is_square...")
     even_square = compose.apply(
         is_even,  # first predicate
         is_square,  # second predicate
-        shared_vars={0: 0}  # share the first variable between predicates
+        shared_vars={0: 0},  # share the first variable between predicates
     )
     even_square.name = "even_square"
-    even_square_id = graph.add_concept(even_square,
-        ConstructionStep(compose, [is_even_id, is_square_id], {}, datetime.now()))
-    
+    even_square_id = graph.add_concept(
+        even_square,
+        ConstructionStep(compose, [is_even_id, is_square_id], {}, datetime.now()),
+    )
+
     # Add construction edges
     graph.add_construction_edge(is_even_id, even_square_id)
     graph.add_construction_edge(is_square_id, even_square_id)
-    
+
     # Add examples for even_square
     even_square.add_example((0,))  # 0 is even and 0 = 0²
     even_square.add_example((4,))  # 4 is even and 4 = 2²
@@ -276,57 +341,63 @@ def test_knowledge_graph_construction():
     even_square.add_nonexample((6,))  # 6 is even but not a square
     even_square.add_nonexample((9,))  # 9 is a square but odd
     even_square.add_nonexample((25,))  # 25 is a square but odd
-    
+
     # Create even_square_div4 by composing even_square and divisible_by_4
     even_square_div4 = equivalence.apply(even_square, divisible_by_4)
-    even_square_div4_id = graph.add_conjecture(even_square_div4,
-        ConstructionStep(equivalence, [even_square_id, divisible_by_4_id], {}, datetime.now()))
-    
+    even_square_div4_id = graph.add_conjecture(
+        even_square_div4,
+        ConstructionStep(
+            equivalence, [even_square_id, divisible_by_4_id], {}, datetime.now()
+        ),
+    )
+
     # Print graph statistics
     print("\nKnowledge Graph Statistics:")
     print(f"Number of concepts: {len(graph.get_all_concepts())}")
     print(f"Number of conjectures: {len(graph.get_all_conjectures())}")
     print(f"Total number of nodes: {graph.number_of_nodes()}")
     print(f"Total number of edges: {graph.number_of_edges()}")
-    
+
     # Test related concepts methods
     print("\nTesting Related Concepts:")
     print("\nConcepts constructed from successor:")
     for concept_id in graph.get_related_concepts(successor_id):
         concept = graph.nodes[concept_id]["entity"]
         print(f"- {concept.name}")
-    
+
     print("\nConcepts used in constructing multiplication:")
     for concept_id in graph.get_related_concepts(multiplication_id):
         concept = graph.nodes[concept_id]["entity"]
         print(f"- {concept.name}")
-    
+
     print("\nConcepts related to is_even:")
     for concept_id in graph.get_related_concepts(is_even_id):
         concept = graph.nodes[concept_id]["entity"]
         print(f"- {concept.name}")
-    
+
     # Test dependency depth
     print("\nConstruction Depths:")
     for concept_id in [addition_id, multiplication_id, power_id, square_id, is_even_id]:
         concept = graph.nodes[concept_id]["entity"]
         depth = graph.construction_depth(concept_id)
         print(f"{concept.name}: depth {depth}")
-    
+
     # Test saving and loading
     print("\nTesting graph persistence...")
-    graph.save("test_graph")
-    loaded_graph = KnowledgeGraph.load("data/graphs/test_graph_" + datetime.now().strftime("%Y%m%d_%H%M%S"))
-    
+    os.makedirs("data/graphs", exist_ok=True)
+    graph.save("data/graphs/test_graph")
+    loaded_graph = KnowledgeGraph.load("data/graphs/test_graph.dill")
+
     # Verify the loaded graph has the same structure
     assert loaded_graph.number_of_nodes() == graph.number_of_nodes()
     assert loaded_graph.number_of_edges() == graph.number_of_edges()
-    
+
     # Visualize the loaded graph to verify it looks the same
     print("\nVisualizing loaded graph...")
     loaded_graph.visualize_construction_tree("loaded_graph_construction")
-    
+
     return graph
+
 
 def main():
     """Run knowledge graph tests"""
@@ -334,5 +405,6 @@ def main():
     test_knowledge_graph_construction()
     print("\n=== All Tests Complete ===")
 
+
 if __name__ == "__main__":
-    main() 
+    main()
