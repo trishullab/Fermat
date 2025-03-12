@@ -11,7 +11,7 @@ from collections import defaultdict
 
 from frame.policies.base import Policy
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph
-from frame.environments.math_env import ValidAction
+from frame.environments.math_env import ValidAction, MathEnv
 
 
 class RuleBalancedRandomPolicy(Policy):
@@ -47,19 +47,18 @@ class RuleBalancedRandomPolicy(Policy):
         """
         self.production_rules = rules
     
-    def select_action(self, 
-                     graph: KnowledgeGraph, 
-                     valid_actions: Optional[List[ValidAction]] = None) -> Optional[int]:
+    def select_action(self, env: MathEnv) -> Optional[int]:
         """
         Select a random action by first grouping by rule names and then selecting randomly.
         
         Args:
-            graph: Current knowledge graph state
-            valid_actions: List of valid actions that can be taken
+            env: The math environment containing the current state
             
         Returns:
             Index of the selected action or None if no valid actions
         """
+        valid_actions = env.valid_actions
+        
         if not valid_actions or self.production_rules is None:
             return None
         
