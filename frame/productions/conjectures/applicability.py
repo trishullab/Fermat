@@ -26,14 +26,9 @@ class ApplicabilityRule(ProductionRule):
     
     For predicates P: A₁ × ... × Aₙ → Bool, produces:
     ∀x₁...xₙ. P(x₁,...,xₙ) ↔ x₁,...,xₙ ∈ S
-    OR
-    ∀x₁,...,xₙ ∈ S. P(x₁,...,xₙ) ^ ∀x₁,...,xₙ ∉ S. ¬P(x₁,...,xₙ) # another possible implementation
 
-    
     For functions f: A₁ × ... × Aₙ → B and value v, produces:
     ∀x₁...xₙ. f(x₁,...,xₙ) = v ↔ x₁,...,xₙ ∈ S
-    OR
-    ∀x₁,...,xₙ ∈ S. f(x₁,...,xₙ) = v ^ ∀x₁,...,xₙ ∉ S. ¬f(x₁,...,xₙ) = v
 
     Example:
     - Given is_even_prime(n) = is_even(n) ∧ is_prime(n)
@@ -83,7 +78,7 @@ class ApplicabilityRule(ProductionRule):
         
         Requirements:
         1. Single input concept and valid_set
-        2. Valid set must contain tuples of correct arity
+        2. Valid set must be non-empty and contain tuples of correct arity
         3. For predicates: at least one positive example
         4. For functions: at least one example mapping to target_value
         5. Must have some nonexamples to support conjecture
@@ -98,9 +93,9 @@ class ApplicabilityRule(ProductionRule):
         concept = inputs[0]
         print(f"✓ Input is a concept: {concept.name} \n and a set: {valid_set}")
 
-        # Check valid_set contains tuples of correct arity
+        # Check valid_set is non-empty and contains tuples of correct arity
         arity = concept.examples.example_structure.input_arity
-        if not all(isinstance(x, tuple) and len(x) == arity for x in valid_set):
+        if not valid_set or not all(isinstance(x, tuple) and len(x) == arity for x in valid_set):
             print(f"❌ Failed: Valid set must contain tuples of arity {arity}")
             return False
         
@@ -134,9 +129,7 @@ class ApplicabilityRule(ProductionRule):
         Apply the applicability rule to create a new conjecture.
         
         For predicates P: A₁ × ... × Aₙ → Bool, produces:
-        ∀x₁...xₙ. P(x₁,...,xₙ) ↔ x₁,...,xₙ ∈ S
-        ∀x₁,...,xₙ ∈ S. P(x₁,...,xₙ) ^ ∀x₁,...,xₙ ∉ S. ¬P(x₁,...,xₙ)
-        
+        ∀x₁...xₙ. P(x₁,...,xₙ) ↔ x₁,...,xₙ ∈ S        
         For functions f: A₁ × ... × Aₙ → B and value v, produces:
         ∀x₁...xₙ. f(x₁,...,xₙ) = v ↔ x₁,...,xₙ ∈ S
         """
