@@ -1,3 +1,6 @@
+# Configuration for the rule-balanced random policy
+# This policy ensures balanced random selection across different rule types
+
 _target_: frame.policies.rule_balanced_random_policy.RuleBalancedRandomPolicy
 type: rule_balanced_random
 params: {} 

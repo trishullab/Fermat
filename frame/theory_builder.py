@@ -150,7 +150,8 @@ class TheoryBuilder:
                 logging.warning(f"Unknown conjecture rule: {rule_name}")
                 
         return rules
-        
+    
+    # TODO(George; 3/13): Make this depend on the configuration files.
     def _get_interestingness_measures(self):
         """
         Get interestingness measures initialized with the knowledge graph.

@@ -1,7 +1,7 @@
 defaults:
   - _self_
   - theory_building/production_rules: default  # Use all available rules
-  - theory_building/policy: rule_balanced_random  # Use the rule-balanced random policy
+  - theory_building/policy: heuristic  # Use the concept-biased random policy
   - override hydra/job_logging: default
   - override hydra/hydra_logging: default
 
@@ -29,11 +29,6 @@ initial_state:
   concepts:
     - "zero_concept"
     - "create_successor_concept"
-
-# Interestingness measures
-interestingness:
-  measures:
-    - comprehensibility
 
 # Logging configuration
 logging:
