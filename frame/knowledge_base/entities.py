@@ -40,7 +40,7 @@ from enum import Enum
 from functools import total_ordering
 import re
 import signal
-from typing import List, Union, Optional, Any, Tuple, Callable, Set, Literal
+from typing import List, Union, Optional, Any, Tuple, Callable, Set, Literal, Dict
 from contextlib import contextmanager
 from frame.provers.base_prover import ProofResult
 from frame.provers.proof import Proof
@@ -93,6 +93,7 @@ class Expression(ABC):
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         """Return a Z3 (Python API or SMT-LIB) representation."""
         pass
+
 
 class Var(Expression):
     """A variable."""
@@ -266,33 +267,33 @@ class Implies(Expression):
 
 
 class Forall(Expression):
-    def __init__(self, var: str, domain: Expression, body: Expression):
+    def __init__(self, var: str, iterable: Expression, body: Expression):
         """
         var: variable name (as a string)
-        domain: an expression denoting the domain of the variable
+        iterable: an expression denoting the iterable (domain, set, etc.) of the variable
         body: the predicate in which var appears
         """
         self.var = var
-        self.domain = domain
+        self.iterable = iterable
         self.body = body
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to domain and body
-        domain = self.domain.to_lean4(optimize, ctx)
+        # Ensure optimize parameter is propagated to iterable and body
+        iterable = self.iterable.to_lean4(optimize, ctx)
         body = self.body.to_lean4(optimize, ctx)
-        return f"(∀ {self.var} : {domain}, {body})"
+        return f"(∀ {self.var} : {iterable}, {body})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to domain and body
-        domain = self.domain.to_prolog(optimize, ctx)
+        # Ensure optimize parameter is propagated to iterable and body
+        iterable = self.iterable.to_prolog(optimize, ctx)
         body = self.body.to_prolog(optimize, ctx)
-        return f"forall({self.var}, {domain}, {body})"
+        return f"forall({self.var}, {iterable}, {body})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to domain and body
-        domain = self.domain.to_z3(optimize, ctx)
+        # Ensure optimize parameter is propagated to iterable and body
+        iterable = self.iterable.to_z3(optimize, ctx)
         body = self.body.to_z3(optimize, ctx)
-        return f"(forall (({self.var} {domain})) {body})"
+        return f"(forall (({self.var} {iterable})) {body})"
 
 
 class Exists(Expression):
@@ -334,7 +335,9 @@ class Set(Expression):
     def __init__(
         self,
         domain: Expression,
-        elements: Optional[List[Expression]] = None,
+        elements: Optional[
+            List[Expression]
+        ] = None,  # TODO: Change to Set[Expression] but Set is defined twice (once here and once in typing)
         predicate: Optional[Expression] = None,
     ):
         if elements is None and predicate is None:
@@ -383,6 +386,10 @@ class Set(Expression):
         """
         if self.elements is not None:
             try:
+                # If elements are already Python objects (like integers), return them directly
+                if all(not hasattr(e, "evaluate") for e in self.elements):
+                    return set(self.elements)
+                # Otherwise try to evaluate each element
                 return {e.evaluate() for e in self.elements}
             except AttributeError:
                 return None
@@ -405,6 +412,25 @@ class SetDomain(Expression):
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "(Array Int Bool)"  # Z3 represents sets as arrays of booleans
+
+
+class TupleDomain(Expression):
+    """
+    Represents a product domain for a tuple of quantified variables.
+    For example, in Lean: D1 × D2 × ...
+    """
+
+    def __init__(self, domains: Tuple["Entity", ...]):
+        self.domains = domains
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
+        return " × ".join(d.to_lean4(optimize, ctx) for d in self.domains)
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
+        return f"tuple_domain({', '.join(d.to_prolog(optimize, ctx) for d in self.domains)})"
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
+        return f"(tuple {' '.join(d.to_z3(optimize, ctx) for d in self.domains)})"
 
 
 class In(Expression):
@@ -581,51 +607,6 @@ class NatDomain(Expression):
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Int"  # Z3 doesn't have built-in naturals, we use integers
-    
-
-class GroupDomain(Expression):
-    """Represents the domain/type of groups"""
-
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "Group" 
-
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "Unimplemented"
-
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "Unimplemented"
-
-class GroupElementDomain(Expression):
-    """Represents the domain/type of group elements"""
-
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "G"  # In Lean, groups are typically defined over a type 'G'
-
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "group_element"  # A clear Prolog atom for group elements
-
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # In Z3, group elements can be modeled as an uninterpreted sort 'G'
-        return "G"
-
-
-class TupleDomain(SetDomain):
-    """
-    Represents a product domain for a tuple of quantified variables.
-    For example, in Lean: D1 × D2 × ...
-    """
-
-    def __init__(self, domains: Tuple["Entity", ...]):
-        self.domains = domains
-
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return " × ".join(d.to_lean4(optimize, ctx) for d in self.domains)
-
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return f"tuple_domain({', '.join(d.to_prolog(optimize, ctx) for d in self.domains)})"
-
-    def to_z3(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return f"(tuple {' '.join(d.to_z3(optimize, ctx) for d in self.domains)})"
 
 
 # =============================================================================
@@ -757,6 +738,113 @@ class Fold(Expression):
 # =============================================================================
 
 
+class GroupElement(Expression):
+    """Represents a group element, wrapping any value and providing a consistent interface."""
+
+    def __init__(self, value: Any):
+        """
+        Initialize a group element with any value.
+
+        Parameters:
+        - value: The underlying value of the group element (e.g., integer, permutation, matrix)
+        """
+        self.value = value
+
+    def evaluate(self) -> Any:
+        """Returns the underlying value of the group element."""
+        return self.value
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        """Convert the group element to Lean 4 syntax."""
+        if hasattr(self.value, "to_lean4"):
+            return self.value.to_lean4(optimize, ctx)
+        return str(self.value)
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        """Convert the group element to Prolog syntax."""
+        if hasattr(self.value, "to_prolog"):
+            return self.value.to_prolog(optimize, ctx)
+        return str(self.value)
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        """Convert the group element to Z3 syntax."""
+        if hasattr(self.value, "to_z3"):
+            return self.value.to_z3(optimize, ctx)
+        return str(self.value)
+
+    def __eq__(self, other: Any) -> bool:
+        """Two group elements are equal if their underlying values are equal."""
+        if not isinstance(other, GroupElement):
+            return NotImplemented
+        return self.value == other.value
+
+    def __hash__(self) -> int:
+        """Hash based on the underlying value."""
+        return hash(self.value)
+
+
+class GroupElementDomain(Expression):
+    """Represents the domain/type of group elements"""
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "G"  # In Lean4, group elements are of type G
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "G"  # In Prolog, group elements are of type G
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "G"  # In Z3, group elements can be modeled as an uninterpreted sort 'G'
+
+
+class SetExpr(Expression):
+    """A set expression that can be evaluated to a Python set."""
+
+    def __init__(
+        self,
+        domain: Expression,
+        elements: Optional[List[Expression]] = None,
+        predicate: Optional[Expression] = None,
+    ):
+        self.domain = domain
+        self.elements = elements
+        self.predicate = predicate
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        if self.elements is not None:
+            return f"{{{', '.join(e.to_lean4(optimize, ctx) for e in self.elements)}}}"
+        elif self.predicate is not None:
+            return f"{{x : {self.domain.to_lean4(optimize, ctx)} | {self.predicate.to_lean4(optimize, ctx)}}}"
+        else:
+            return f"{{x : {self.domain.to_lean4(optimize, ctx)}}}"
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        if self.elements is not None:
+            return f"[{', '.join(e.to_prolog(optimize, ctx) for e in self.elements)}]"
+        elif self.predicate is not None:
+            return f"{{X : {self.domain.to_prolog(optimize, ctx)} | {self.predicate.to_prolog(optimize, ctx)}}}"
+        else:
+            return f"{{X : {self.domain.to_prolog(optimize, ctx)}}}"
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        if self.elements is not None:
+            return f"(set {', '.join(e.to_z3(optimize, ctx) for e in self.elements)})"
+        elif self.predicate is not None:
+            return f"(set {self.domain.to_z3(optimize, ctx)} {self.predicate.to_z3(optimize, ctx)})"
+        else:
+            return f"(set {self.domain.to_z3(optimize, ctx)})"
+
+    def evaluate(self) -> Optional[set]:
+        """Evaluate the set expression to a Python set."""
+        if self.elements is not None:
+            return {e.evaluate() for e in self.elements}
+        elif self.predicate is not None:
+            # For now, we can't evaluate predicate-based sets
+            return None
+        else:
+            # For now, we can't evaluate domain-based sets
+            return None
+
+
 class Group(Expression):
     """
     Represents a group structure with a carrier (set), a binary operation, an identity element,
@@ -766,9 +854,12 @@ class Group(Expression):
     def __init__(
         self,
         carrier: Set,
-        op: Callable[[Any, Any], Any],
-        identity: Any,
-        inverse: Callable[[Any], Any],
+        op: Union[
+            Callable[[GroupElement, GroupElement], GroupElement],
+            Dict[Tuple[GroupElement, GroupElement], GroupElement],
+        ],  # can be a function or a multiplication table
+        identity: GroupElement,
+        inverse: Callable[[GroupElement], GroupElement],
         check_axioms: bool = False,
     ):
         """
@@ -874,6 +965,206 @@ class Group(Expression):
         )
 
 
+class CyclicGroup(Group):
+    """Base class for cyclic groups of order n."""
+
+    def __init__(self, n: int):
+        """
+        Initialize a cyclic group of order n.
+
+        Args:
+            n: The order of the group (number of elements)
+        """
+        carrier = SetExpr(GroupElementDomain(), {GroupElement(i) for i in range(n)})
+        super().__init__(
+            carrier=carrier,
+            op=lambda a, b: GroupElement((a.evaluate() + b.evaluate()) % n),
+            identity=GroupElement(0),
+            inverse=lambda a: GroupElement((n - a.evaluate()) % n),
+            check_axioms=True,
+        )
+        self.order = n
+
+
+class Z2(CyclicGroup):
+    """The cyclic group of order 2, also known as Z₂ or C₂.
+
+    This is the smallest non-trivial group, with elements {0,1} where:
+    - 0 is the identity element
+    - 1 is the generator
+    - The operation is addition modulo 2
+    - Each element is its own inverse
+    This group is isomorphic to the multiplicative group {1,-1} and the
+    symmetric group S₂.
+    """
+
+    def __init__(self):
+        super().__init__(2)
+
+
+class Z3(CyclicGroup):
+    """The cyclic group of order 3, also known as Z₃ or C₃.
+
+    Elements are {0,1,2} with addition modulo 3.
+    """
+
+    def __init__(self):
+        super().__init__(3)
+
+
+class Z4(CyclicGroup):
+    """The cyclic group of order 4, also known as Z₄ or C₄.
+
+    Elements are {0,1,2,3} with addition modulo 4.
+    """
+
+    def __init__(self):
+        super().__init__(4)
+
+
+class KleinFourGroup(Group):
+    """The Klein four-group, also known as V₄ or Z₂ × Z₂.
+
+    This is a group with four elements represented as 2x2 diagonal matrices:
+    - Identity: [[1,0],[0,1]]
+    - a: [[1,0],[0,-1]]
+    - b: [[-1,0],[0,1]]
+    - c: [[-1,0],[0,-1]]
+
+    It is the smallest non-cyclic group and is isomorphic to Z₂ × Z₂.
+    """
+
+    def __init__(self):
+        # Define the elements as 2x2 diagonal matrices
+        elements = {
+            GroupElement([[1, 0], [0, 1]]),  # identity
+            GroupElement([[1, 0], [0, -1]]),  # a
+            GroupElement([[-1, 0], [0, 1]]),  # b
+            GroupElement([[-1, 0], [0, -1]]),  # c
+        }
+
+        carrier = SetExpr(GroupElementDomain(), elements)
+
+        def matrix_multiply(a: GroupElement, b: GroupElement) -> GroupElement:
+            """Multiply two 2x2 diagonal matrices."""
+            a_val = a.evaluate()
+            b_val = b.evaluate()
+            return GroupElement(
+                [
+                    [
+                        a_val[0][0] * b_val[0][0] + a_val[0][1] * b_val[1][0],
+                        a_val[0][0] * b_val[0][1] + a_val[0][1] * b_val[1][1],
+                    ],
+                    [
+                        a_val[1][0] * b_val[0][0] + a_val[1][1] * b_val[1][0],
+                        a_val[1][0] * b_val[0][1] + a_val[1][1] * b_val[1][1],
+                    ],
+                ]
+            )
+
+        super().__init__(
+            carrier=carrier,
+            op=matrix_multiply,
+            identity=GroupElement([[1, 0], [0, 1]]),
+            inverse=lambda a: a,  # In Klein four-group, each element is its own inverse
+            check_axioms=True,
+        )
+        self.order = 4
+
+
+class SymmetricGroup(Group):
+    """Base class for symmetric groups."""
+
+    def __init__(self, n: int):
+        """
+        Initialize the symmetric group Sₙ on n elements.
+
+        Args:
+            n: The number of elements being permuted
+        """
+
+        # Generate all permutations of [0,1,...,n-1]
+        def generate_permutations(n: int) -> Set[Tuple[int, ...]]:
+            if n == 0:
+                return {()}
+            perms = set()
+            for p in generate_permutations(n - 1):
+                for i in range(n):
+                    new_p = list(p)
+                    new_p.insert(i, n - 1)
+                    perms.add(tuple(new_p))
+            return perms
+
+        elements = {GroupElement(p) for p in generate_permutations(n)}
+        carrier = SetExpr(GroupElementDomain(), elements)
+
+        def compose(p: GroupElement, q: GroupElement) -> GroupElement:
+            """Compose two permutations."""
+            p_val = p.evaluate()
+            q_val = q.evaluate()
+            return GroupElement(tuple(p_val[i] for i in q_val))
+
+        def inverse(p: GroupElement) -> GroupElement:
+            """Find the inverse of a permutation."""
+            p_val = p.evaluate()
+            result = [0] * len(p_val)
+            for i, j in enumerate(p_val):
+                result[j] = i
+            return GroupElement(tuple(result))
+
+        super().__init__(
+            carrier=carrier,
+            op=compose,
+            identity=GroupElement(tuple(range(n))),
+            inverse=inverse,
+            check_axioms=True,
+        )
+        self.order = n
+
+
+class S3(SymmetricGroup):
+    """The symmetric group on 3 elements, S₃.
+
+    This is the smallest non-abelian group, with 6 elements:
+    - Identity: (0,1,2)
+    - Transpositions: (1,0,2), (2,1,0), (0,2,1)
+    - 3-cycles: (1,2,0), (2,0,1)
+    """
+
+    def __init__(self):
+        super().__init__(3)
+
+
+class GroupDomain(Expression):
+    """Represents the domain/type of groups"""
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "Group"
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "Unimplemented"
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return "Unimplemented"
+
+
+class FunctionDomain(Expression):
+    """Represents the domain/type of functions from one set to another"""
+
+    def __init__(self, domain: Expression, codomain: Expression):
+        self.domain = domain
+        self.codomain = codomain
+
+    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return f"{self.domain.to_lean4(optimize, ctx)} → {self.codomain.to_lean4(optimize, ctx)}"
+
+    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return f"function({self.domain.to_prolog(optimize, ctx)}, {self.codomain.to_prolog(optimize, ctx)})"
+
+    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+        return f"(Array {self.domain.to_z3(optimize, ctx)} {self.codomain.to_z3(optimize, ctx)})"
+
+
 # =============================================================================
 # Example Management Classes
 # =============================================================================
@@ -909,6 +1200,7 @@ class ConceptType(Enum):
     RELATION = "relation"  # General n-ary relation
     FUNCTION = "function"  # Maps inputs to outputs
     PREDICATE = "predicate"  # Special case: returns boolean
+    CONSTANT = "constant"  # Represents a fixed mathematical object
 
 
 class ExampleStructure:
@@ -960,7 +1252,7 @@ class ExampleStructure:
 
         expected_len = len(self.component_types)
         if len(value) != expected_len:
-                return False
+            return False
 
         return all(
             self._validate_single_type(val, typ)
@@ -977,6 +1269,8 @@ class ExampleStructure:
             return hasattr(value, "carrier")
         elif example_type == ExampleType.FUNCTION:
             return callable(value)
+        elif example_type == ExampleType.CONSTANT:
+            return isinstance(value, tuple) and len(value) == 1
         elif example_type == ExampleType.GROUPELEMENT:
             return True
         return False
@@ -984,14 +1278,14 @@ class ExampleStructure:
     def __str__(self) -> str:
         """Returns a human-readable string representation of the example structure."""
         concept_type_str = self.concept_type.value if self.concept_type else "None"
-        
+
         if isinstance(self.component_types, tuple):
             types_str = ", ".join(t.value for t in self.component_types)
         else:
             types_str = self.component_types.value if self.component_types else "None"
-            
+
         arity_str = str(self.input_arity) if self.input_arity is not None else "None"
-        
+
         return (
             f"ExampleStructure("
             f"concept_type={concept_type_str}, "
@@ -1071,21 +1365,21 @@ class Example:
                 self.example_structure.component_types.value
                 < other.example_structure.component_types.value
             )
-        
+
         # Compare based on size first
         self_size = self.size()
         other_size = other.size()
-        
+
         if isinstance(self_size, tuple) and isinstance(other_size, tuple):
             # For tuples, compare element-wise
             if len(self_size) != len(other_size):
                 return len(self_size) < len(other_size)
             return self_size < other_size
-        
+
         if isinstance(self_size, (int, float)) and isinstance(other_size, (int, float)):
             if self_size != other_size:
                 return self_size < other_size
-        
+
         # If sizes are equal, compare values
         if isinstance(self.value, tuple) and isinstance(other.value, tuple):
             return self.value < other.value
@@ -1164,11 +1458,27 @@ class ExampleCollection:
                                 f"Example verification failed: {inputs} -> {actual_outputs} != {expected_outputs}"
                             )
                         elif (
-                            not example.is_example and actual_outputs == expected_outputs
+                            not example.is_example
+                            and actual_outputs == expected_outputs
                         ):
                             raise ValueError(
                                 f"Nonexample verification failed: {inputs} -> {actual_outputs} == {expected_outputs}"
                             )
+
+                    # For constants, verify that the output matches the example value
+                    elif (
+                        self.example_structure.concept_type == ConceptType.CONSTANT
+                        and example.is_example
+                    ):
+                        actual_value = verify_fn()
+                        expected_value = example.value[
+                            0
+                        ]  # Constants have single values
+                        if actual_value != expected_value:
+                            raise ValueError(
+                                f"Example verification failed: {example.value} (got {actual_value}, expected {expected_value})"
+                            )
+
                     # For predicates, verify boolean output
                     elif example.is_example and not verify_fn(*inputs):
                         raise ValueError(
@@ -1180,7 +1490,7 @@ class ExampleCollection:
                         )
             except ValueError as e:
                 raise ValueError(f"Example verification failed: {str(e)}")
-                
+
         # Add to appropriate set
         target_set.add(example)
 
@@ -1218,10 +1528,10 @@ class Entity:
 
     def __init__(
         self,
-                 name: str,
-                 description: str,
-                 symbolic_definition: callable,
-                 computational_implementation: callable,
+        name: str,
+        description: str,
+        symbolic_definition: callable,
+        computational_implementation: callable,
         example_structure: "Optional[ExampleStructure]" = None,
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
@@ -1232,11 +1542,14 @@ class Entity:
         self.description = description
         self._symbolic = symbolic_definition
         self._compute = computational_implementation
+        self._has_computational_implementation = (
+            computational_implementation is not None
+        )
         self._lean4 = lean4_translation
         self._prolog = prolog_translation
         self._z3 = z3_translation
         self.examples = ExampleCollection(example_structure)
-    
+
     def add_example(self, value: Tuple[Any, ...]):
         """Add an example of the concept"""
         example = Example(value, self.examples.example_structure, True)
@@ -1263,27 +1576,31 @@ class Entity:
         try:
             if not isinstance(value, tuple):
                 value = (value,)
-            
+
             # For functions, verify output matches computation
             if self.examples.example_structure.concept_type == ConceptType.FUNCTION:
                 inputs = value[:-1]  # All but last value
                 expected_outputs = value[-1]  # Last value
                 actual_outputs = self.compute(*inputs)
                 return actual_outputs == expected_outputs
-            
+
             # For predicates, just run computation
             return self.compute(*value)
-            
+
         except Exception as e:
             return False
 
     def symbolic(self, *args) -> Expression:
         """Returns the raw symbolic mathematical definition"""
         return self._symbolic(*args)
-    
+
     def compute(self, *args):
         """Returns the computational result"""
         return self._compute(*args)
+
+    def has_computational_implementation(self) -> bool:
+        """Returns True if this entity has a computational implementation, False otherwise."""
+        return self._has_computational_implementation
 
     def _replace_bound_vars(self, translation: str, ctx: Optional[Context]) -> str:
         """
@@ -1421,7 +1738,7 @@ class Entity:
 
     def set_computational_implementation(self, implementation: callable):
         """Set or update the computational implementation after entity creation.
-        
+
         Args:
             implementation: A callable that implements the computation for this entity
         """
@@ -1439,38 +1756,46 @@ class Entity:
         """
         if not isinstance(other, Entity):
             return NotImplemented
-            
+
         # Must be same subclass type
         if type(self) != type(other):
             return False
-            
+
         # For concepts, check concept type (function vs predicate)
         if isinstance(self, Concept):
-            if not hasattr(self.examples, 'example_structure') or not hasattr(other.examples, 'example_structure'):
+            if not hasattr(self.examples, "example_structure") or not hasattr(
+                other.examples, "example_structure"
+            ):
                 return False
-                
+
             # Check concept types match (function vs predicate)
-            if self.examples.example_structure.concept_type != other.examples.example_structure.concept_type:
+            if (
+                self.examples.example_structure.concept_type
+                != other.examples.example_structure.concept_type
+            ):
                 return False
-                
+
             # Check arities match if they exist
-            if hasattr(self.examples.example_structure, 'input_arity'):
-                if self.examples.example_structure.input_arity != other.examples.example_structure.input_arity:
+            if hasattr(self.examples.example_structure, "input_arity"):
+                if (
+                    self.examples.example_structure.input_arity
+                    != other.examples.example_structure.input_arity
+                ):
                     return False
-            
+
         # Compare symbolic definitions
-        if hasattr(self, '_symbolic') and hasattr(other, '_symbolic'):
+        if hasattr(self, "_symbolic") and hasattr(other, "_symbolic"):
             try:
                 # Get function signatures
                 self_sig = self._symbolic.__code__.co_argcount
                 other_sig = other._symbolic.__code__.co_argcount
-                
+
                 if self_sig != other_sig:
                     return False
-                    
+
                 # Create dummy arguments for testing symbolic equality
                 dummy_args = tuple(0 for _ in range(self_sig))
-                
+
                 # Compare symbolic expressions with dummy arguments
                 self_expr = self.symbolic(*dummy_args)
                 other_expr = other.symbolic(*dummy_args)
@@ -1478,9 +1803,9 @@ class Entity:
             except Exception:
                 # If any error occurs during comparison, consider entities different
                 return False
-                
+
         return False
-        
+
     def __hash__(self) -> int:
         """
         Make Entity hashable based on name and type.
@@ -1502,10 +1827,10 @@ class Concept(Entity):
 
     def __init__(
         self,
-                 name: str,
-                 description: str,
-                 symbolic_definition: callable,
-                 computational_implementation: callable,
+        name: str,
+        description: str,
+        symbolic_definition: callable,
+        computational_implementation: callable,
         example_structure: ExampleStructure,
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
@@ -1535,9 +1860,9 @@ class Conjecture(Entity):
 
     def __init__(
         self,
-                 name: str,
-                 description: str,
-                 symbolic_definition: callable,
+        name: str,
+        description: str,
+        symbolic_definition: callable,
         example_structure: "Optional[ExampleStructure]" = None,
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
@@ -1577,7 +1902,7 @@ class Theorem(Entity):
     Represents a proven mathematical statement with an associated proof.
     Unlike conjectures, theorems have been formally verified.
     """
-    
+
     def __init__(
         self,
         name: str,

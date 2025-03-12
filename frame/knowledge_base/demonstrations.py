@@ -7,7 +7,6 @@ It contains implementations of:
 - Comparison operators (less than, greater than, etc.)
 - Set theory operations (union, intersection, power set)
 - Mathematical conjectures (infinitude of primes, twin prime conjecture)
-- TODO(George; 2/12): Add concepts for group theory eventually.
 
 Each concept is defined with:
 - Symbolic representation using the expression framework
@@ -50,7 +49,12 @@ from frame.knowledge_base.entities import (
     Context,
     ExampleStructure,
     ConceptType,
+    Group,
+    GroupElementDomain,
+    GroupElement,
+    FunctionDomain,
 )
+from frame.knowledge_base.entities import Z2, Z3, Z4, KleinFourGroup, S3
 
 # =============================================================================
 # Arithmetic/Number Theory Concepts & Conjectures
@@ -326,6 +330,7 @@ lcm = Concept(
         input_arity=2,
     ),
 )
+
 
 # TODO(George; 2/14): Reconsider example_structure for conjectures. Different conjectures may need different
 # example handling approaches. For instance, some conjectures might need counterexamples, others might
@@ -654,6 +659,7 @@ conjugation = Concept(
     z3_translation=lambda grp, g, x: f"(conjugate {grp.to_z3()} {g} {x})",
 )
 
+
 # =============================================================================
 # Example Usage and Testing
 # =============================================================================
@@ -873,7 +879,6 @@ if __name__ == "__main__":
         print("✗ Failed to catch non-perfect number")
     except ValueError:
         print("✓ Caught non-perfect number")
-
 
     print("\nExample management tests completed successfully.")
 
