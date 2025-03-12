@@ -51,15 +51,12 @@ class NatSequencePolicy(Policy):
         # This will be filled in during the test
         pass
     
-    def select_action(self, 
-                     graph: KnowledgeGraph, 
-                     valid_actions: Optional[List[ValidAction]] = None) -> Optional[ValidAction]:
+    def select_action(self, env: MathEnv) -> Optional[ValidAction]:
         """
         Select the next action in the predefined sequence.
         
         Args:
-            graph: Current knowledge graph state
-            valid_actions: Ignored for this policy
+            env: The math environment containing the current state
             
         Returns:
             A ValidAction object or None if no more actions
@@ -72,10 +69,9 @@ class NatSequencePolicy(Policy):
         return action
     
     def update(self, 
-              graph: KnowledgeGraph, 
+              env: MathEnv,
               action: Union[int, ValidAction], 
               reward: float, 
-              next_graph: KnowledgeGraph, 
               done: bool) -> None:
         """Update is not needed for this policy."""
         pass
@@ -152,7 +148,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
     
     # Step 4: Create multiplication from addition using MapIterateRule
     # Note: We need to run the first action to get the addition_id
-    action = policy.select_action(graph)
+    action = policy.select_action(env)
     next_graph, reward, done, truncated, info = env.step(action)
     graph = next_graph
     
@@ -173,7 +169,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
     
     # Step 5: Create power from multiplication using MapIterateRule
     # Run the second action to get the multiplication_id
-    action = policy.select_action(graph)
+    action = policy.select_action(env)
     next_graph, reward, done, truncated, info = env.step(action)
     graph = next_graph
     
@@ -219,7 +215,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
     total_reward = 0
     
     while not (done or truncated) and policy.current_step < len(policy.action_sequence):
-        action = policy.select_action(graph)
+        action = policy.select_action(env)
         if action is None:
             break
             
@@ -274,7 +270,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 )
                 
                 # Execute the action to create is_even
-                action = policy.select_action(graph)
+                action = policy.select_action(env)
                 next_graph, reward, done, truncated, info = env.step(action)
                 graph = next_graph
                 
@@ -302,7 +298,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 )
                 
                 # Execute the action to create is_odd
-                action = policy.select_action(graph)
+                action = policy.select_action(env)
                 next_graph, reward, done, truncated, info = env.step(action)
                 graph = next_graph
                 
@@ -336,7 +332,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 )
                 
                 # Execute the action to create divisible_by_4
-                action = policy.select_action(graph)
+                action = policy.select_action(env)
                 next_graph, reward, done, truncated, info = env.step(action)
                 graph = next_graph
                 
@@ -359,7 +355,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 )
                 
                 # Execute the action to create tau
-                action = policy.select_action(graph)
+                action = policy.select_action(env)
                 next_graph, reward, done, truncated, info = env.step(action)
                 graph = next_graph
                 
@@ -395,7 +391,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 )
                 
                 # Execute the action to create is_prime
-                action = policy.select_action(graph)
+                action = policy.select_action(env)
                 next_graph, reward, done, truncated, info = env.step(action)
                 graph = next_graph
                 
@@ -428,7 +424,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 )
                 
                 # Execute the action to create prime_square
-                action = policy.select_action(graph)
+                action = policy.select_action(env)
                 next_graph, reward, done, truncated, info = env.step(action)
                 graph = next_graph
                 
@@ -455,7 +451,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 )
                 
                 # Execute the action to create no_prime_squares conjecture
-                action = policy.select_action(graph)
+                action = policy.select_action(env)
                 next_graph, reward, done, truncated, info = env.step(action)
                 graph = next_graph
                 
@@ -472,7 +468,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 )
                 
                 # Execute the action to create is_square
-                action = policy.select_action(graph)
+                action = policy.select_action(env)
                 next_graph, reward, done, truncated, info = env.step(action)
                 graph = next_graph
                 
@@ -506,7 +502,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 )
                 
                 # Execute the action to create even_square
-                action = policy.select_action(graph)
+                action = policy.select_action(env)
                 next_graph, reward, done, truncated, info = env.step(action)
                 graph = next_graph
                 
@@ -545,7 +541,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 )
                 
                 # Execute the action to create even_square_div4 conjecture
-                action = policy.select_action(graph)
+                action = policy.select_action(env)
                 next_graph, reward, done, truncated, info = env.step(action)
                 graph = next_graph
                 
