@@ -20,42 +20,35 @@ class Interestingness(ABC):
         self.knowledge_graph = knowledge_graph
     
     @abstractmethod
-    def score_concept(self, concept_id: str) -> InterestingnessScore:
+    def score_entity(self, entity_id: str) -> InterestingnessScore:
         """
-        Score how interesting a concept is.
+        Score an entity (concept or conjecture) based on the interestingness measure.
         
         Args:
-            concept_id: The ID of the concept node to score
+            entity_id: The ID of the entity node to score
             
         Returns:
-            InterestingnessScore with score and explanation
-        
-        Raises:
-            ValueError: If the node is not found or is not a concept
-        """
-        pass
-    
-    @abstractmethod
-    def score_conjecture(self, conjecture_id: str) -> InterestingnessScore:
-        """
-        Score how interesting a conjecture is.
-        
-        Args:
-            conjecture_id: The ID of the conjecture node to score
-            
-        Returns:
-            InterestingnessScore with score and explanation
+            InterestingnessScore with score, explanation, and metadata
             
         Raises:
-            ValueError: If the node is not found or is not a conjecture
+            ValueError: If the entity ID is not found in the graph
         """
         pass
     
     def _validate_node_type(self, node_id: str, expected_type: NodeType) -> None:
-        """Helper to validate a node exists and has the expected type."""
-        if node_id not in self.knowledge_graph:
-            raise ValueError(f"Node {node_id} not found in graph")
+        """
+        Validate that a node exists and has the expected type.
+        
+        Args:
+            node_id: The ID of the node to validate
+            expected_type: The expected node type
             
-        node_data = self.knowledge_graph.nodes[node_id]
-        if node_data['node_type'] != expected_type:
-            raise ValueError(f"Node {node_id} is not a {expected_type.value}")
+        Raises:
+            ValueError: If the node does not exist or has the wrong type
+        """
+        if node_id not in self.knowledge_graph.nodes:
+            raise ValueError(f"Node ID {node_id} not found in knowledge graph")
+        
+        node_type = self.knowledge_graph.nodes[node_id]['node_type']
+        if node_type != expected_type:
+            raise ValueError(f"Node {node_id} has type {node_type}, expected {expected_type}")
