@@ -4,12 +4,13 @@ This policy uses domain-specific heuristics to generate actions directly
 from the knowledge graph without requiring enumeration of all valid actions.
 """
 
-from typing import List, Dict, Any, Optional, Union, Tuple
+from typing import List, Dict, Any, Optional, Union, Tuple, Set
 import numpy as np
+from collections import defaultdict
 
 from frame.policies.base import Policy
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType
-from frame.environments.math_env import ValidAction
+from frame.environments.math_env import ValidAction, MathEnv
 from frame.productions.base import ProductionRule
 from frame.interestingness.base import Interestingness
 
@@ -26,7 +27,9 @@ class HeuristicPolicy(Policy):
     def __init__(self, 
                 rules: List[ProductionRule] = None, 
                 interestingness_measures: List[Interestingness] = None,
-                exploration_rate: float = 0.1,
+                interestingness_weights: List[float] = None,
+                top_k_concepts: int = 5,
+                temperature: float = 1.0,
                 **kwargs):
         """
         Initialize the heuristic policy.
@@ -34,14 +37,28 @@ class HeuristicPolicy(Policy):
         Args:
             rules: List of available production rules
             interestingness_measures: List of interestingness measures to evaluate concepts
-            exploration_rate: Probability of selecting random concepts instead of most interesting
+            interestingness_weights: Weights for each interestingness measure (must match number of measures)
+            top_k_concepts: Number of top concepts to consider for production rules
+            temperature: Temperature for sampling (higher = more uniform)
             **kwargs: Additional parameters
         """
         # This policy does not require enumeration of all valid actions
         super().__init__(requires_enumeration=False, **kwargs)
         self.rules = rules or []
-        self.interestingness_measures = interestingness_measures or []
-        self.exploration_rate = exploration_rate
+        assert interestingness_measures is not None, "interestingness_measures must be provided"
+        self.interestingness_measures = interestingness_measures
+        
+        # Set weights for interestingness measures
+        if interestingness_weights:
+            self.interestingness_weights = interestingness_weights
+            assert len(self.interestingness_weights) == len(self.interestingness_measures), "interestingness_weights must match number of measures"
+        else:
+            # Default to equal weights if not provided or length mismatch
+            self.interestingness_weights = [1.0 / len(self.interestingness_measures)] * len(self.interestingness_measures) if self.interestingness_measures else []
+        
+        assert top_k_concepts > 0, "top_k_concepts must be greater than 0"
+        self.top_k_concepts = top_k_concepts
+        self.temperature = temperature
         
         # Action history for learning
         self.action_history = []
@@ -50,130 +67,185 @@ class HeuristicPolicy(Policy):
         """Set the available production rules."""
         self.rules = rules
         
-    def set_interestingness_measures(self, measures: List[Interestingness]) -> None:
-        """Set the interestingness measures."""
-        self.interestingness_measures = measures
-    
-    def select_action(self, 
-                     graph: KnowledgeGraph, 
-                     valid_actions: Optional[List[ValidAction]] = None) -> Optional[ValidAction]:
+    def select_action(self, env: MathEnv) -> Optional[ValidAction]:
         """
         Generate an action directly from the graph using heuristics.
         
+        The approach:
+        1. Sample k concepts according to interestingness
+        2. Find valid rule applications among those concepts
+        3. Sample a rule name randomly from the valid options
+        4. Sample a valid action randomly for the selected rule
+        
         Args:
-            graph: Current knowledge graph state
-            valid_actions: Ignored for this policy
+            env: The math environment containing the current state
             
         Returns:
             A ValidAction object or None
         """
+        # Extract the knowledge graph from the environment
+        graph = env.graph
+        
         # If we have no rules, we can't generate actions
         if not self.rules:
             return None
             
-        # Use heuristics to select a rule and inputs
-        return self._generate_action(graph)
+        # Initialize interestingness measures with the current graph if needed
+        for i, measure in enumerate(self.interestingness_measures):
+            if not hasattr(measure, 'knowledge_graph') or measure.knowledge_graph is None:
+                measure.knowledge_graph = graph
+            elif measure.knowledge_graph != graph:
+                # Update the graph if it has changed
+                measure.knowledge_graph = graph
+        
+        # Get all concepts and conjectures from the graph
+        all_concepts = graph.get_all_concepts()
+        all_conjectures = graph.get_all_conjectures()
+        
+        # If we don't have any concepts, we can't generate actions
+        if not all_concepts:
+            return None
+        
+        # 1. Sample k concepts according to interestingness
+        sampled_concepts = self._sample_interesting_concepts(graph, all_concepts, self.top_k_concepts)
+        
+        # If we couldn't sample any concepts, we can't generate actions
+        if not sampled_concepts:
+            return None
+        
+        # 2. Find valid rule applications among those concepts
+        valid_actions_by_rule = self._find_valid_actions(env, graph, sampled_concepts, all_conjectures)
+        
+        # If we don't have any valid actions, we can't generate an action
+        if not valid_actions_by_rule:
+            return None
+        
+        # 3. Sample a rule name randomly from the valid options
+        rule_names = list(valid_actions_by_rule.keys())
+        selected_rule_name = rule_names[self.rng.randint(0, len(rule_names))]
+        valid_actions = valid_actions_by_rule[selected_rule_name]
+        
+        # 4. Sample an action randomly from the valid actions for this rule
+        selected_action = valid_actions[self.rng.randint(0, len(valid_actions))]
+        
+        return selected_action
     
-    def _generate_action(self, graph: KnowledgeGraph) -> Optional[ValidAction]:
+    def _sample_interesting_concepts(self, graph: KnowledgeGraph, concepts: List[str], k: int) -> List[str]:
         """
-        Generate an action directly from the graph using heuristics.
+        Sample k concepts from the graph according to their interestingness scores.
         
         Args:
             graph: Current knowledge graph state
+            concepts: List of all concept IDs in the graph
+            k: Number of concepts to sample
             
         Returns:
-            A ValidAction object or None
+            List of sampled concept IDs (may contain duplicates)
         """
-        # Select a rule first (randomly for now)
-        rule_idx = self.rng.randint(0, len(self.rules))
-        rule = self.rules[rule_idx]
+        # If we don't have any concepts, return empty list
+        if not concepts:
+            return []
         
-        # Get the required input types for this rule
-        required_input_types = rule.get_required_input_types()
+        # If we have fewer concepts than k, just return all concepts
+        if len(concepts) <= k:
+            return concepts
         
-        # If no input types are required, we can't generate an action
-        if not required_input_types:
-            return None
+        # Score all concepts based on interestingness
+        concept_scores = self._score_entities(graph, concepts, "Concept")
         
-        # Get the most interesting concepts based on the required types
-        selected_entities = self._select_interesting_entities(graph, required_input_types)
+        # If we have no scores, select randomly
+        if len(concept_scores) == 0 or np.all(concept_scores == 0):
+            indices = self.rng.choice(len(concepts), size=k, replace=True)
+            return [concepts[i] for i in indices]
         
-        # If we don't have enough entities, we can't generate an action
-        if len(selected_entities) < len(required_input_types):
-            return None
+        # Apply temperature to scores
+        scores_temp = np.array(concept_scores) / self.temperature
+        # Subtract max for numerical stability
+        scores_temp = scores_temp - np.max(scores_temp)
+        # Convert to probabilities with softmax
+        probs = np.exp(scores_temp) / np.sum(np.exp(scores_temp))
         
-        # Get valid parameterizations for these inputs
-        valid_params_list = rule.get_valid_parameterizations(*selected_entities)
+        # Sample k concepts according to their probabilities (with replacement)
+        indices = self.rng.choice(len(concepts), size=k, replace=True, p=probs)
+        sampled_concepts = [concepts[i] for i in indices]
         
-        # If no valid parameterizations, we can't generate an action
-        if not valid_params_list:
-            return None
-        
-        # Select a random parameterization
-        params = valid_params_list[self.rng.randint(0, len(valid_params_list))]
-        
-        # Create a ValidAction
-        return ValidAction(
-            rule_idx=rule_idx,
-            input_nodes=[entity.id for entity in selected_entities],
-            params=params
-        )
+        return sampled_concepts
     
-    def _select_interesting_entities(self, graph: KnowledgeGraph, required_types: List[str]) -> List[Any]:
+    def _find_valid_actions(self, env: MathEnv, graph: KnowledgeGraph, sampled_concepts: List[Any], conjectures: List[Any]) -> Dict[str, List[ValidAction]]:
         """
-        Select the most interesting entities from the graph based on required types.
+        Find valid rule applications among the sampled concepts.
         
         Args:
+            env: The math environment
             graph: Current knowledge graph state
-            required_types: List of required entity types
+            sampled_concepts: List of sampled concept IDs
+            conjectures: List of all conjecture IDs
             
         Returns:
-            List of entity objects, ordered by interestingness
+            Dictionary mapping rule names to lists of valid actions
         """
-        selected_entities = []
+        valid_actions_by_rule = defaultdict(list)
         
-        for entity_type in required_types:
-            # Get all entities of this type
-            if entity_type == "Concept":
-                entities = graph.get_all_concepts()
-            elif entity_type == "Conjecture":
-                entities = graph.get_all_conjectures()
+        # Process each rule
+        for rule_idx, rule in enumerate(self.rules):
+            # Get input types for this rule
+            input_types = rule.get_input_types()
+            
+            # Handle both formats of input_types (single list or list of alternatives)
+            if input_types and isinstance(input_types[0], list):
+                # New format: list of alternative input specifications
+                for alternative in input_types:
+                    self._find_valid_actions_for_input_types(
+                        env, graph, rule_idx, rule, alternative, 
+                        sampled_concepts, conjectures, valid_actions_by_rule
+                    )
             else:
-                entities = []
-                
-            # If we don't have any entities of this type, return what we have so far
-            if not entities:
-                return selected_entities
-                
-            # Random exploration: sometimes select random entities
-            if self.rng.random() < self.exploration_rate:
-                # Select a random entity
-                entity = entities[self.rng.randint(0, len(entities))]
-                selected_entities.append(entity)
-                continue
-            
-            # Score entities based on interestingness measures
-            entity_scores = self._score_entities(graph, entities, entity_type)
-            
-            # If we have no scores, select randomly
-            if not entity_scores:
-                entity = entities[self.rng.randint(0, len(entities))]
-                selected_entities.append(entity)
-                continue
-                
-            # Select the most interesting entity
-            max_score_idx = np.argmax(entity_scores)
-            selected_entities.append(entities[max_score_idx])
-            
-        return selected_entities
+                # Original format: single list of tuples
+                self._find_valid_actions_for_input_types(
+                    env, graph, rule_idx, rule, input_types, 
+                    sampled_concepts, conjectures, valid_actions_by_rule
+                )
+        
+        return valid_actions_by_rule
     
-    def _score_entities(self, graph: KnowledgeGraph, entities: List[Any], entity_type: str) -> List[float]:
+    def _find_valid_actions_for_input_types(
+        self, env: MathEnv, graph: KnowledgeGraph, rule_idx: int, rule: ProductionRule, 
+        input_types: List[Tuple], sampled_concepts: List[str], 
+        conjectures: List[Any], valid_actions_by_rule: Dict[str, List[ValidAction]]
+    ) -> None:
+        """
+        Find valid actions for a rule with the given input types.
+        
+        Args:
+            env: The math environment
+            graph: Current knowledge graph state
+            rule_idx: Index of the rule
+            rule: The rule object
+            input_types: Input types specification for the rule
+            sampled_concepts: List of sampled concept IDs
+            conjectures: List of all conjecture IDs
+            valid_actions_by_rule: Dictionary to update with valid actions
+        """
+        # Create a temporary list to collect valid actions
+        temp_valid_actions = []
+        
+        # Use the environment's method to generate actions
+        env._generate_actions_for_input_types(
+            rule_idx, rule, input_types, 
+            sampled_concepts, conjectures, temp_valid_actions
+        )
+        
+        # Add the valid actions to our rule-specific dictionary
+        for action in temp_valid_actions:
+            valid_actions_by_rule[rule.name].append(action)
+    
+    def _score_entities(self, graph: KnowledgeGraph, entities: List[str], entity_type: str) -> List[float]:
         """
         Score entities based on interestingness measures.
         
         Args:
             graph: Current knowledge graph state
-            entities: List of entities to score
+            entities: List of entity IDs to score
             entity_type: Type of entities ("Concept" or "Conjecture")
             
         Returns:
@@ -186,21 +258,21 @@ class HeuristicPolicy(Policy):
         # Calculate scores for each entity using all measures
         scores = np.zeros(len(entities))
         
-        for i, entity in enumerate(entities):
+        for i, entity_id in enumerate(entities):
             entity_score = 0.0
             
-            # Apply each interestingness measure
-            for measure in self.interestingness_measures:
+            # Apply each interestingness measure with its weight
+            for j, measure in enumerate(self.interestingness_measures):
                 try:
-                    if entity_type == "Concept":
-                        score = measure.score_concept(entity.id)
-                    elif entity_type == "Conjecture":
-                        score = measure.score_conjecture(entity.id)
-                    else:
-                        continue
-                        
-                    entity_score += score.score
-                except (NotImplementedError, Exception):
+                    # Get the weight for this measure
+                    weight = self.interestingness_weights[j] if j < len(self.interestingness_weights) else 1.0
+                    
+                    # Score the entity
+                    score = measure.score_entity(entity_id)
+                    entity_score += weight * score.score
+                except Exception as e:
+                    # If there's an error, just skip this measure
+                    print(f"Error scoring entity {entity_id} with measure {measure.__class__.__name__}: {e}")
                     continue
                     
             scores[i] = entity_score
@@ -212,19 +284,17 @@ class HeuristicPolicy(Policy):
         return scores
     
     def update(self, 
-              graph: KnowledgeGraph, 
+              env: MathEnv,
               action: Union[int, ValidAction], 
               reward: float, 
-              next_graph: KnowledgeGraph, 
               done: bool) -> None:
         """
         Update the policy based on the observed transition.
         
         Args:
-            graph: Previous knowledge graph state
+            env: The math environment after taking the action
             action: Action that was taken
             reward: Reward received
-            next_graph: Resulting knowledge graph state
             done: Whether the episode is done
         """
         # Record the action and its outcome for learning
