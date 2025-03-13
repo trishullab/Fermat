@@ -172,28 +172,33 @@ class ForallRule(ProductionRule):
             # Concept must be a predicate with arity n ≥ 1
             n = concept.examples.example_structure.input_arity
             if n < 1:
-                print("❌ Concept must have arity at least 1.")
+                if verbose:
+                    print("❌ Concept must have arity at least 1.")
                 return False
 
             # Need at least one index to quantify
             if not indices:
-                print("❌ Must specify at least one index to quantify.")
+                if verbose:
+                    print("❌ Must specify at least one index to quantify.")
                 return False
 
             # Not all indices can be quantified
             if len(indices) >= n:
-                print("❌ Cannot quantify over all arguments.")
+                if verbose:
+                    print("❌ Cannot quantify over all arguments.")
                 return False
 
             # Check each index is valid
             for idx in indices:
                 if idx < 0 or idx >= n:
-                    print(f"❌ Index {idx} is out of range for concept with arity {n}.")
+                    if verbose:
+                        print(f"❌ Index {idx} is out of range for concept with arity {n}.")
                     return False
 
             # If domains provided, length must match number of indices
             if domains is not None and len(domains) != len(indices):
-                print("❌ Number of domains must equal number of indices.")
+                if verbose:
+                    print("❌ Number of domains must equal number of indices.")
                 return False
 
             return True
@@ -205,39 +210,41 @@ class ForallRule(ProductionRule):
             # Primary must be a predicate with arity n ≥ 2
             n = primary.examples.example_structure.input_arity
             if n < 2:
-                print("❌ Primary concept must have arity at least 2.")
+                if verbose:
+                    print("❌ Primary concept must have arity at least 2.")
                 return False
 
             # Secondary must be a predicate; let m be its arity
             m = secondary.examples.example_structure.input_arity
             if m < 1:
-                print("❌ Secondary concept must have arity at least 1.")
+                if verbose:
+                    print("❌ Secondary concept must have arity at least 1.")
                 return False
 
             # Number of indices must equal m
             if len(indices) != m:
-                print(
-                    "❌ The number of indices must equal the arity of the secondary concept."
-                )
+                if verbose:
+                    print("❌ The number of indices must equal the arity of the secondary concept.")
                 return False
 
             # Check that each index is valid for the primary concept
             for idx in indices:
                 if idx < 0 or idx >= n:
-                    print(
-                        f"❌ Index {idx} is out of range for primary concept with arity {n}."
-                    )
+                    if verbose:
+                        print(f"❌ Index {idx} is out of range for primary concept with arity {n}.")
                     return False
 
             # If domains provided, length must match number of indices
             if domains is not None and len(domains) != m:
-                print("❌ Number of domains must equal the number of indices.")
+                if verbose:
+                    print("❌ Number of domains must equal the number of indices.")
                 return False
 
             return True
 
         else:
-            print("❌ ForallRule requires either one or two input concepts.")
+            if verbose:
+                print("❌ ForallRule requires either one or two input concepts.")
             return False
 
     def apply(
@@ -286,7 +293,7 @@ class ForallRule(ProductionRule):
         new_types = tuple(concept_types[i] for i in kept_indices)
 
         new_concept = Concept(
-            name=f"forall_{concept.name}",
+            name=f"forall_({concept.name}_indices_{indices})",
             description=f"Universal quantification over {concept.name}",
             symbolic_definition=lambda *args: self._build_single_forall_expr(
                 concept, args, indices, kept_indices, domains
@@ -331,7 +338,7 @@ class ForallRule(ProductionRule):
         new_types = tuple(primary_types[i] for i in kept_indices)
 
         new_concept = Concept(
-            name=f"forall_{primary.name}_{secondary.name}",
+            name=f"forall_({primary.name}_with_{secondary.name}_indices_{indices})",
             description=f"Universal quantification over {primary.name} implying {secondary.name}",
             symbolic_definition=lambda *args: self._build_impl_forall_expr(
                 primary, secondary, args, indices, kept_indices, domains

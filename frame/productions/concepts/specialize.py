@@ -333,7 +333,7 @@ class SpecializeRule(ProductionRule):
     ) -> Entity:
         """Create a new concept that checks if the output equals the fixed value."""
         return Concept(
-            name=f"specialized_{concept.name}_output_eq_{fixed_value}",
+            name=f"specialized_({concept.name}_output_eq_{fixed_value})",
             description=f"Specialization of {concept.name} checking if output equals {fixed_value}",
             symbolic_definition=lambda *args: Equals(
                 ConceptApplication(concept, *args), Nat(fixed_value)
@@ -391,7 +391,7 @@ class SpecializeRule(ProductionRule):
             return concept.compute(*full_args)
 
         return Concept(
-            name=f"specialized_{concept.name}_at_{index_to_specialize}_to_{fixed_value}",
+            name=f"specialized_({concept.name}_at_{index_to_specialize}_to_{fixed_value})",
             description=f"Specialization of {concept.name} with argument {index_to_specialize} fixed to {fixed_value}",
             symbolic_definition=specialized_symbolic,
             computational_implementation=specialized_compute,

@@ -231,7 +231,7 @@ class ConstantRule(ProductionRule):
                 ]  # Return the last value (output for functions, value for others)
 
             new_concept = Concept(
-                name=f"constant_{concept.name}_{value[-1]}",
+                name=f"constant_({concept.name}_with_{value[-1]})",
                 description=f"Constant value {value[-1]} derived from {concept.name}",
                 symbolic_definition=lambda: value[-1],
                 computational_implementation=constant_compute,
@@ -272,7 +272,7 @@ class ConstantRule(ProductionRule):
                 print(f"Function output type: {output_type}")
 
             new_concept = Concept(
-                name=f"{func.name}_of_{constant.name}",
+                name=f"constant_({func.name}_with_{constant.name})",
                 description=f"Constant obtained by applying {func.name} to {constant.name}",
                 symbolic_definition=lambda: ConceptApplication(func, constant()),
                 computational_implementation=constant_compute,

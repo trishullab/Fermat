@@ -238,7 +238,7 @@ class ExistsRule(ProductionRule):
         print(f"Final input arity: {input_arity}")
 
         new_concept = Concept(
-            name=f"exists_{concept.name}",
+            name=f"exists_({concept.name}_indices_{indices_to_quantify})",
             description=f"Existential quantification over {concept.name}",
             symbolic_definition=lambda *args: self._build_exists_expr(
                 concept, args, indices_to_quantify, is_function
