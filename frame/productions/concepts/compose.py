@@ -24,35 +24,26 @@ The mapping must satisfy:
   or be handled as a parameter (not in output_to_input_map.values())
 """
 
-from typing import List, Optional, Set, Tuple, Any, Dict, Type, Union
+from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression,
     Var,
     ConceptApplication,
-    Forall,
     NatDomain,
     Entity,
     Concept,
-    Conjecture,
-    Example,
     ExampleType,
     ExampleStructure,
     ConceptType,
     Equals,
-    Implies,
-    And,
     Exists,
     Nat,
-    Fold,
-    Lambda,
     SetCardinality,
 )
 from frame.knowledge_base.demonstrations import (
     multiplication,
     addition,
     proper_divisors,
-    divides,
     is_even,
 )
 
@@ -618,12 +609,6 @@ class ComposeRule(ProductionRule):
 
             def compute(*args):
                 """Compute composition with zero-arity inner function"""
-                # Check if inner and outer concepts have compute methods
-                if not hasattr(inner, "compute") or inner.compute is None:
-                    return None
-                if not hasattr(outer, "compute") or outer.compute is None:
-                    return None
-
                 try:
                     # Apply inner function (zero-arity)
                     inner_result = inner.compute()
@@ -671,7 +656,12 @@ class ComposeRule(ProductionRule):
                 name=f"compose_{inner.name}_{outer.name}",
                 description=f"Function composition of {inner.name} and {outer.name}",
                 symbolic_definition=symbolic_definition,
-                computational_implementation=compute,
+                computational_implementation=(
+                    compute
+                    if inner.has_computational_implementation()
+                    and outer.has_computational_implementation()
+                    else None
+                ),
                 example_structure=ExampleStructure(
                     concept_type=ConceptType.FUNCTION,
                     component_types=tuple(new_types + output_types),
@@ -1238,68 +1228,91 @@ class ComposeRule(ProductionRule):
         shared_vars: Dict[int, int],
     ):
         """Transform examples based on predicate composition mapping."""
-        # Get examples from both predicates
+        # Get examples and nonexamples from both predicates
         pred1_examples = pred1.examples.get_examples()
         pred2_examples = pred2.examples.get_examples()
+        pred1_nonexamples = pred1.examples.get_nonexamples()
+        pred2_nonexamples = pred2.examples.get_nonexamples()
 
         # Get arities
         arity1 = pred1.examples.example_structure.input_arity
         arity2 = pred2.examples.example_structure.input_arity
 
-        # For each example from pred1, try to find matching examples from pred2
-        for pred1_ex in pred1_examples:
-            if not isinstance(pred1_ex.value, tuple):
-                continue
+        def try_add_value(value, is_example):
+            """Helper to try adding a value as an example or nonexample."""
+            try:
+                if is_example:
+                    new_concept.add_example(value)
+                else:
+                    new_concept.add_nonexample(value)
+            except (ValueError, TypeError):
+                pass
 
-            pred1_args = pred1_ex.value[:arity1]
+        def process_value_pair(val1, val2):
+            """Helper to process a pair of values from the predicates."""
+            if not isinstance(val1.value, tuple) or not isinstance(val2.value, tuple):
+                return
 
-            # For each example from pred2, try to find matching examples
-            for pred2_ex in pred2_examples:
-                if not isinstance(pred2_ex.value, tuple):
-                    continue
+            pred1_args = val1.value[:arity1]
+            pred2_args = val2.value[:arity2]
 
-                pred2_args = pred2_ex.value[:arity2]
+            # Check if values match on shared variables
+            for idx1, idx2 in shared_vars.items():
+                if pred1_args[idx1] != pred2_args[idx2]:
+                    return
 
-                # Check if pred1 and pred2 arguments match
-                matches = True
-                for idx1, idx2 in shared_vars.items():
-                    if pred1_args[idx1] != pred2_args[idx2]:
-                        matches = False
-                        break
+            # For shared variables, we only need to use the value once
+            value = (pred1_args[0],)  # Since we know both predicates share this value
 
-                if matches:
-                    # Create new example
-                    new_values = []
-                    used_args = set()
+            # For AND composition:
+            # - It's an example only if both predicates return True
+            # - It's a nonexample if either predicate returns False
+            computed1 = pred1.compute(*pred1_args)
+            computed2 = pred2.compute(*pred2_args)
 
-                    # First add shared variables
-                    for idx1 in shared_vars.keys():
-                        new_values.append(pred1_args[idx1])
-                        used_args.add(idx1)
+            try_add_value(value, computed1 and computed2)
 
-                    # Add remaining variables from pred1
-                    for i in range(arity1):
-                        if i not in used_args:
-                            new_values.append(pred1_args[i])
+        # Process all combinations of examples and nonexamples
+        # Case 1: Both examples
+        for ex1 in pred1_examples:
+            for ex2 in pred2_examples:
+                process_value_pair(ex1, ex2)
 
-                    # Add remaining variables from pred2
-                    used_args = set(shared_vars.values())
-                    for i in range(arity2):
-                        if i not in used_args:
-                            new_values.append(pred2_args[i])
+        # Case 2: First example, second nonexample
+        for ex1 in pred1_examples:
+            for nonex2 in pred2_nonexamples:
+                process_value_pair(ex1, nonex2)
 
-                    new_values = tuple(new_values)
+        # Case 3: First nonexample, second example
+        for nonex1 in pred1_nonexamples:
+            for ex2 in pred2_examples:
+                process_value_pair(nonex1, ex2)
 
-                    try:
-                        # Use compute method to determine if this should be an example
-                        if hasattr(new_concept, "compute"):
-                            computed = new_concept.compute(*new_values)
-                            if computed:
-                                new_concept.add_example(new_values)
-                            else:
-                                new_concept.add_nonexample(new_values)
-                    except (ValueError, TypeError):
-                        continue
+        # Case 4: Both nonexamples
+        for nonex1 in pred1_nonexamples:
+            for nonex2 in pred2_nonexamples:
+                process_value_pair(nonex1, nonex2)
+
+        # Additionally, process individual examples/nonexamples
+        # This ensures we catch cases that might be missed in the pairing
+        all_values = set()
+        for ex in pred1_examples:
+            all_values.add(ex.value[0])
+        for ex in pred2_examples:
+            all_values.add(ex.value[0])
+        for nonex in pred1_nonexamples:
+            all_values.add(nonex.value[0])
+        for nonex in pred2_nonexamples:
+            all_values.add(nonex.value[0])
+
+        # Try each value individually
+        for val in all_values:
+            value = (val,)
+            try:
+                computed = new_concept.compute(*value)
+                try_add_value(value, computed)
+            except (ValueError, TypeError):
+                pass
 
     def _transform_function_to_predicate_examples(
         self,
@@ -1518,6 +1531,7 @@ def test_predicate_composition():
     is_square.add_example((4,))
     is_square.add_example((9,))
     is_square.add_example((16,))
+    is_square.add_example((25,))
     is_square.add_nonexample((2,))
     is_square.add_nonexample((3,))
     is_square.add_nonexample((5,))
