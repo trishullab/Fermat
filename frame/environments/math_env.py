@@ -20,8 +20,7 @@ from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType, Const
 from frame.productions.base import ProductionRule
 from frame.interestingness.base import Interestingness
 from frame.knowledge_base.entities import Concept, Conjecture, Theorem, ConceptType
-from frame.productions.concepts.compose import ComposeRule
-from frame.interestingness.base import InterestingnessScore
+from frame.environments.name_overrides import NAME_OVERRIDES
 
 # Define logger at the top of the file
 logger = logging.getLogger(__name__)
@@ -32,6 +31,20 @@ class ValidAction:
     rule_idx: int
     input_nodes: List[str]
     params: Dict[str, Any]
+    
+    def __eq__(self, other):
+        """Check if two actions are equal."""
+        if not isinstance(other, ValidAction):
+            return False
+        return (self.rule_idx == other.rule_idx and 
+                self.input_nodes == other.input_nodes and 
+                self.params == other.params)
+    
+    def __hash__(self):
+        """Hash function for ValidAction to enable using it in sets."""
+        # Convert params dict to a tuple of (key, value) pairs for hashing
+        param_items = tuple(sorted((k, str(v)) for k, v in self.params.items()))
+        return hash((self.rule_idx, tuple(self.input_nodes), param_items))
 
 class MathEnv(gym.Env):
     """
@@ -44,6 +57,35 @@ class MathEnv(gym.Env):
         - For enumerated policies: Discrete space indexing into valid_actions list
         - For non-enumerated policies: Direct ValidAction objects
     """
+    
+    # Define forbidden patterns as class methods with clear naming
+    @classmethod
+    def _pattern_self_implication(cls, graph: KnowledgeGraph, rule: ProductionRule, input_nodes: List[str]) -> bool:
+        """Check for P -> P pattern."""
+        return (rule.name == "implication" and 
+                len(input_nodes) == 2 and 
+                input_nodes[0] == input_nodes[1])
+    
+    @classmethod
+    def _pattern_self_equivalence(cls, graph: KnowledgeGraph, rule: ProductionRule, input_nodes: List[str]) -> bool:
+        """Check for P <-> P pattern."""
+        return (rule.name == "equivalence" and 
+                len(input_nodes) == 2 and 
+                input_nodes[0] == input_nodes[1])
+    
+    @classmethod
+    def _pattern_double_negation(cls, graph: KnowledgeGraph, rule: ProductionRule, input_nodes: List[str]) -> bool:
+        """Check for not not P pattern."""
+        if rule.name != "negation":
+            return False
+        # For each input node, check if it was created by negation
+        for node_id in input_nodes:
+            node_data = graph.nodes[node_id]
+            if 'construction_step' in node_data:
+                construction = node_data['construction_step']
+                if construction and construction.rule.name == "negation":
+                    return True
+        return False
     
     def __init__(
         self,
@@ -66,6 +108,16 @@ class MathEnv(gym.Env):
         # Initialize valid actions if enumeration is enabled
         self.valid_actions = self._compute_valid_actions() if enumerate_actions else []
         
+        # Track applied actions to avoid repetition
+        self.applied_actions = set()
+        
+        # Register forbidden patterns - each pattern is a method that checks for a specific pattern
+        self.forbidden_patterns = [
+            self._pattern_self_implication,
+            self._pattern_self_equivalence,
+            self._pattern_double_negation,
+        ]
+        
         # Action space is choosing which valid action to take if enumeration is enabled
         # Otherwise, it's a custom space for direct ValidAction objects
         if enumerate_actions:
@@ -82,6 +134,9 @@ class MathEnv(gym.Env):
         
         self.graph = self.initial_graph.copy()
         self.current_step = 0
+        
+        # Reset the applied actions set
+        self.applied_actions = set()
         
         # Recompute valid actions for initial state if enumeration is enabled
         if self.enumerate_actions:
@@ -155,10 +210,17 @@ class MathEnv(gym.Env):
             # Apply the rule without verbose parameter
             new_entity = rule.apply(*input_entities, **action_obj.params)
             
-            # Log success information
-            entity_name = new_entity.name if hasattr(new_entity, 'name') else str(new_entity)
-            logger.info(f"  ✓ Rule application successful!")
-            logger.info(f"  New entity: {entity_name}")
+            # Check for name override
+            if hasattr(new_entity, 'name'):
+                override_name = self._check_name_override(new_entity)
+                if override_name:
+                    logger.info(f"Applying name override: {new_entity.name} -> {override_name}")
+                    new_entity.name = override_name
+                    has_override = True  # Track if we need to set the flag
+                else:
+                    has_override = False
+            else:
+                has_override = False
             
             # Add the new entity to the graph with construction information
             construction_step = ConstructionStep(
@@ -177,9 +239,16 @@ class MathEnv(gym.Env):
             else:
                 raise ValueError(f"Unknown entity type: {type(new_entity)}")
                 
+            # Set the manual override flag if needed
+            if has_override:
+                self.graph.nodes[new_entity_id]['has_manual_override'] = True
+                
             # Add construction edges
             for input_id in action_obj.input_nodes:
                 self.graph.add_construction_edge(input_id, new_entity_id)
+                
+            # Add this action to the applied actions set
+            self.applied_actions.add(action_obj)
                 
             # Update valid actions if enumeration is enabled
             if self.enumerate_actions:
@@ -205,7 +274,7 @@ class MathEnv(gym.Env):
                     error_traceback = traceback.format_exc()
                     logger.error(f"Error updating actions: {e}")
                     logger.error(error_traceback)
-                    logger.error(f"Error occurred while updating actions for new entity: {entity_name}")
+                    logger.error(f"Error occurred while updating actions for new entity: {new_entity.name}")
                     # Continue execution instead of raising the exception
                     # This allows the step to complete even if there was an error updating actions
                     pass
@@ -234,7 +303,25 @@ class MathEnv(gym.Env):
             
             return self.graph, 0.0, done, False, info
     
-    def _compute_valid_actions(self) -> List[ValidAction]:
+    def _is_forbidden_pattern(self, rule: ProductionRule, input_nodes: List[str]) -> bool:
+        """
+        Check if a potential action would create a forbidden pattern.
+        
+        Args:
+            rule: The production rule to be applied
+            input_nodes: List of input node IDs
+            
+        Returns:
+            bool: True if this would create a forbidden pattern
+        """
+        # Check each registered pattern
+        for pattern_check in self.forbidden_patterns:
+            if pattern_check(self.graph, rule, input_nodes):
+                logger.debug(f"Forbidden pattern detected: {pattern_check.__name__} for rule {rule.name}")
+                return True
+        return False
+
+    def _compute_valid_actions(self, concepts: Optional[List[str]] = None, conjectures: Optional[List[str]] = None) -> List[ValidAction]:
         """
         Compute all valid actions for current state.
         
@@ -242,15 +329,20 @@ class MathEnv(gym.Env):
         1. Iterating through all production rules
         2. For each rule, finding all valid combinations of input entities
         3. For each combination, checking if the rule can be applied with valid parameterizations
+        4. Filtering out any actions that would create forbidden patterns
+        
+        Args:
+            concepts: Optional list of concept IDs to consider. If None, uses all concepts in the graph.
+            conjectures: Optional list of conjecture IDs to consider. If None, uses all conjectures in the graph.
         
         Returns:
             List[ValidAction]: All valid actions in the current state
         """
         valid_actions = []
         
-        # Get all entities from the graph
-        all_concepts = self.graph.get_all_concepts()
-        all_conjectures = self.graph.get_all_conjectures()
+        # Get all entities from the graph if not provided
+        all_concepts = concepts if concepts is not None else self.graph.get_all_concepts()
+        all_conjectures = conjectures if conjectures is not None else self.graph.get_all_conjectures()
         
         # Process each rule
         for rule_idx, rule in enumerate(self.rules):
@@ -267,6 +359,12 @@ class MathEnv(gym.Env):
                 # Original format: single list of tuples
                 self._generate_actions_for_input_types(rule_idx, rule, input_types, 
                                               all_concepts, all_conjectures, valid_actions)
+        
+        # Filter out actions that would create forbidden patterns
+        valid_actions = [
+            action for action in valid_actions 
+            if not self._is_forbidden_pattern(self.rules[action.rule_idx], action.input_nodes)
+        ]
         
         return valid_actions
     
@@ -436,6 +534,12 @@ class MathEnv(gym.Env):
                     self._check_rule_with_new_entity(
                         rule_idx, rule, input_types, new_entity_id, all_concepts, all_conjectures
                     )
+                    
+        # Filter out any actions that would create forbidden patterns
+        self.valid_actions = [
+            action for action in self.valid_actions 
+            if not self._is_forbidden_pattern(self.rules[action.rule_idx], action.input_nodes)
+        ]
     
     def _check_rule_with_new_entity(self, rule_idx, rule, input_types, new_entity_id, all_concepts, all_conjectures):
         """
@@ -574,6 +678,7 @@ class MathEnv(gym.Env):
         """Clean up environment resources."""
         pass 
 
+    # TODO(George; 3/13): Remove this when we feel it is no longer necessary.
     def _debug_validate_all_actions(self) -> None:
         """
         Debug method to validate all actions in the valid_actions list.
@@ -583,7 +688,6 @@ class MathEnv(gym.Env):
         It prints warnings for any actions that are no longer valid but doesn't
         remove them.
         
-        # TODO(George; 3/6): This is just for debugging and should be removed once the issue is fixed.
         """
         if not self.enumerate_actions or not self.valid_actions:
             return
@@ -683,3 +787,31 @@ class MathEnv(gym.Env):
         
         # Update action space
         self.action_space = spaces.Discrete(len(self.valid_actions)) 
+
+    def _check_name_override(self, entity: Union[Concept, Conjecture]) -> Optional[str]:
+        """
+        Check if an entity's name matches any override patterns.
+        
+        Args:
+            entity: The entity to check for name overrides
+            
+        Returns:
+            Optional[str]: The override name if found, None otherwise
+        """
+        if not hasattr(entity, 'name'):
+            return None
+            
+        # Determine which override dictionary to use
+        if isinstance(entity, Concept):
+            overrides = NAME_OVERRIDES.get("concepts", {})
+        elif isinstance(entity, Conjecture):
+            overrides = NAME_OVERRIDES.get("conjectures", {})
+        else:
+            return None
+            
+        # Check each target name's source set for a match
+        for target_name, source_names in overrides.items():
+            if entity.name in source_names:
+                return target_name
+                    
+        return None 
