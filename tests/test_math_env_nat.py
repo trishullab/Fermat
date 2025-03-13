@@ -42,15 +42,14 @@ from frame.productions.concepts.exists import ExistsRule
 from frame.productions.concepts.match import MatchRule
 from frame.productions.concepts.specialize import SpecializeRule
 from frame.productions.concepts.size import SizeRule
+from frame.productions.concepts.constant import ConstantRule
+from frame.productions.concepts.forall import ForallRule
 from frame.productions.conjectures.equivalence import EquivalenceRule
 from frame.productions.conjectures.implication import ImplicationRule
 from frame.productions.conjectures.nonexistence import NonexistenceRule
 from frame.policies.base import Policy
 from frame.productions.base import ProductionRule
 from frame.interestingness.base import Interestingness
-from frame.productions.concepts.constant import ConstantRule
-from frame.productions.concepts.forall import ForallRule
-
 
 class NatSequencePolicy(Policy):
     """
