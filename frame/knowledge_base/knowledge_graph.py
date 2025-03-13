@@ -480,9 +480,15 @@ class KnowledgeGraph(nx.DiGraph):
                 NodeType.CONJECTURE: "lightgreen",
                 NodeType.THEOREM: "lightpink",
             }
+            override_colors = {
+                NodeType.CONCEPT: "purple",
+                NodeType.CONJECTURE: "pink",
+                NodeType.THEOREM: "orange",
+            }
             # Create a vertical chain of legend nodes
             prev_node = None
             for node_type, color in colors.items():
+                # Regular node
                 curr_node = f"legend_{node_type.name}"
                 legend.node(
                     curr_node,
@@ -496,6 +502,21 @@ class KnowledgeGraph(nx.DiGraph):
                 if prev_node:
                     legend.edge(prev_node, curr_node, style="invis")
                 prev_node = curr_node
+                
+                # Override node
+                override_node = f"legend_{node_type.name}_override"
+                legend.node(
+                    override_node,
+                    f"{node_type.name}\n(Ground Truth)",
+                    style="filled",
+                    fillcolor=override_colors[node_type],
+                    width="0.75",
+                    height="0.5",
+                    fontsize="10",
+                )
+                legend.edge(prev_node, override_node, style="invis")
+                prev_node = override_node
+            
             # Add root node legend entry at the bottom
             root_node = "legend_root"
             legend.node(
@@ -520,12 +541,18 @@ class KnowledgeGraph(nx.DiGraph):
             # Check if it's a root node (no incoming edges)
             is_root = self.in_degree(node_id) == 0
             style = "filled,dashed" if is_root else "filled"
+            
+            # Choose color based on node type and override status
+            node_type = node_data["node_type"]
+            has_override = node_data.get("has_manual_override", False)
+            fillcolor = override_colors[node_type] if has_override else colors[node_type]
+            
             dot.node(
                 node_id,
                 node_data["entity"].name,
                 style=style,
-                fillcolor=colors[node_data["node_type"]],
-                pos=f"{x*100},{y*100}!",
+                fillcolor=fillcolor,
+                pos=f"{x*100},{y*100}!"
             )
 
         # Add edges with construction rule labels
