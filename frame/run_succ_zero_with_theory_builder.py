@@ -168,6 +168,9 @@ def main(cfg):
         # Create TheoryBuilder instance
         builder = TheoryBuilder(cfg)
         
+        # Log policy information
+        logger.info(f"Using policy {builder.policy.__class__.__name__} (requires_enumeration={builder.policy.requires_enumeration})")
+        
         # Log initial entity count
         initial_entity_count = len(builder.initial_graph.nodes)
         logger.info(f"Initial entity count: {initial_entity_count}")
