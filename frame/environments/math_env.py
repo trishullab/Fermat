@@ -87,6 +87,37 @@ class MathEnv(gym.Env):
                     return True
         return False
     
+    @classmethod
+    def _pattern_implication_to_negation(cls, graph: KnowledgeGraph, rule: ProductionRule, input_nodes: List[str]) -> bool:
+        """Check for P -> not P pattern."""
+        if rule.name != "implication" or len(input_nodes) != 2:
+            return False
+        # Check if the second node is a negation of the first
+        target_node = graph.nodes[input_nodes[1]]
+        if 'construction_step' in target_node:
+            construction = target_node['construction_step']
+            if (construction and 
+                construction.rule.name == "negation" and 
+                construction.input_node_ids[0] == input_nodes[0]):
+                return True
+        return False
+    
+    @classmethod
+    def _pattern_equivalence_to_negation(cls, graph: KnowledgeGraph, rule: ProductionRule, input_nodes: List[str]) -> bool:
+        """Check for P <-> not P pattern."""
+        if rule.name != "equivalence" or len(input_nodes) != 2:
+            return False
+        # Check if either node is a negation of the other
+        for i, j in [(0, 1), (1, 0)]:  # Check both directions
+            target_node = graph.nodes[input_nodes[j]]
+            if 'construction_step' in target_node:
+                construction = target_node['construction_step']
+                if (construction and 
+                    construction.rule.name == "negation" and 
+                    construction.input_node_ids[0] == input_nodes[i]):
+                    return True
+        return False
+    
     def __init__(
         self,
         initial_graph: KnowledgeGraph,
@@ -116,6 +147,8 @@ class MathEnv(gym.Env):
             self._pattern_self_implication,
             self._pattern_self_equivalence,
             self._pattern_double_negation,
+            self._pattern_implication_to_negation,
+            self._pattern_equivalence_to_negation,
         ]
         
         # Action space is choosing which valid action to take if enumeration is enabled
