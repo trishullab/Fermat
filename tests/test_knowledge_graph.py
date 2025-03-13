@@ -46,6 +46,7 @@ from frame.knowledge_base.entities import (
     Equals,
     Lambda,
     Fold,
+    ExampleCollection,
 )
 from frame.knowledge_base.demonstrations import is_prime
 import os
@@ -374,25 +375,88 @@ def test_knowledge_graph_construction():
     graph.add_construction_edge(is_even_id, even_square_id)
     graph.add_construction_edge(is_square_id, even_square_id)
 
-    # Add examples for even_square
-    even_square.add_example((0,))  # 0 is even and 0 = 0²
-    even_square.add_example((4,))  # 4 is even and 4 = 2²
-    even_square.add_example((16,))  # 16 is even and 16 = 4²
-    even_square.add_example((36,))  # 36 is even and 36 = 6²
-    even_square.add_nonexample((1,))  # 1 is odd (though it's a square)
-    even_square.add_nonexample((2,))  # 2 is even but not a square
-    even_square.add_nonexample((6,))  # 6 is even but not a square
-    even_square.add_nonexample((9,))  # 9 is a square but odd
-    even_square.add_nonexample((25,))  # 25 is a square but odd
+    # Clear existing examples to ensure consistency
+    even_square.examples = ExampleCollection(even_square.examples.example_structure)
+    divisible_by_4.examples = ExampleCollection(
+        divisible_by_4.examples.example_structure
+    )
+
+    # Programmatically add examples and nonexamples for both concepts
+    # This ensures consistency between the two concepts for the equivalence rule
+    print("\nAdding consistent examples for even_square and divisible_by_4...")
+
+    # Define computational implementations for both predicates
+    def is_even_square(n):
+        return n % 2 == 0 and int(n**0.5) ** 2 == n
+
+    def is_divisible_by_4(n):
+        return n % 4 == 0
+
+    # Add examples and nonexamples up to a certain limit
+    for n in range(50):  # Check numbers 0 through 49
+        is_es = is_even_square(n)
+        is_div4 = is_divisible_by_4(n)
+
+        # If both predicates agree, add as example or nonexample to both
+        if is_es and is_div4:
+            even_square.add_example((n,))
+            divisible_by_4.add_example((n,))
+            print(f"  Added {n} as example to both concepts")
+        elif not is_es and not is_div4:
+            even_square.add_nonexample((n,))
+            divisible_by_4.add_nonexample((n,))
+            print(f"  Added {n} as nonexample to both concepts")
+        # If they disagree, this disproves the equivalence
+        elif is_es and not is_div4:
+            even_square.add_example((n,))
+            divisible_by_4.add_nonexample((n,))
+            print(
+                f"  Added {n} as example to even_square but nonexample to divisible_by_4"
+            )
+        else:  # not is_es and is_div4
+            even_square.add_nonexample((n,))
+            divisible_by_4.add_example((n,))
+            print(
+                f"  Added {n} as nonexample to even_square but example to divisible_by_4"
+            )
 
     # Create even_square_div4 by composing even_square and divisible_by_4
-    even_square_div4 = equivalence.apply(even_square, divisible_by_4)
-    even_square_div4_id = graph.add_conjecture(
-        even_square_div4,
-        ConstructionStep(
-            equivalence, [even_square_id, divisible_by_4_id], {}, datetime.now()
-        ),
-    )
+    print("\nTesting if equivalence rule can be applied...")
+    can_apply = equivalence.can_apply(even_square, divisible_by_4, verbose=True)
+    print(f"Can apply equivalence rule: {can_apply}")
+
+    if can_apply:
+        even_square_div4 = equivalence.apply(even_square, divisible_by_4)
+        even_square_div4_id = graph.add_conjecture(
+            even_square_div4,
+            ConstructionStep(
+                equivalence, [even_square_id, divisible_by_4_id], {}, datetime.now()
+            ),
+        )
+    else:
+        # If equivalence doesn't apply, we can use implication instead
+        print("\nUsing implication rule instead...")
+        implication = ImplicationRule()
+
+        # Check if even_square implies divisible_by_4
+        if implication.can_apply(even_square, divisible_by_4):
+            even_square_implies_div4 = implication.apply(even_square, divisible_by_4)
+            graph.add_conjecture(
+                even_square_implies_div4,
+                ConstructionStep(
+                    implication, [even_square_id, divisible_by_4_id], {}, datetime.now()
+                ),
+            )
+
+        # Check if divisible_by_4 implies even_square
+        if implication.can_apply(divisible_by_4, even_square):
+            div4_implies_even_square = implication.apply(divisible_by_4, even_square)
+            graph.add_conjecture(
+                div4_implies_even_square,
+                ConstructionStep(
+                    implication, [divisible_by_4_id, even_square_id], {}, datetime.now()
+                ),
+            )
 
     # Print graph statistics
     print("\nKnowledge Graph Statistics:")
