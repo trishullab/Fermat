@@ -653,7 +653,7 @@ class ComposeRule(ProductionRule):
             )
 
             new_concept = Concept(
-                name=f"compose_({inner.name}_with_{outer.name})",
+                name=f"compose_({inner.name}_with_{outer.name}_output_to_input_map={output_to_input_map})",
                 description=f"Function composition of {inner.name} and {outer.name}",
                 symbolic_definition=symbolic_definition,
                 computational_implementation=(
@@ -755,7 +755,7 @@ class ComposeRule(ProductionRule):
         output_types = list(outer_types[outer_in_arity:])
 
         new_concept = Concept(
-            name=f"compose_({inner.name}_with_{outer.name})",
+            name=f"compose_({inner.name}_with_{outer.name}_output_to_input_map={output_to_input_map})",
             description=f"Function composition of {inner.name} and {outer.name}",
             symbolic_definition=symbolic_definition,
             computational_implementation=compute,
@@ -833,7 +833,7 @@ class ComposeRule(ProductionRule):
                 )
 
             new_concept = Concept(
-                name=f"compose_({pred1.name}_with_{pred2.name})",
+                name=f"compose_({pred1.name}_with_{pred2.name}_shared_vars={shared_vars})",
                 description=f"Predicate composition of {pred1.name} and {pred2.name}",
                 symbolic_definition=symbolic_definition,
                 computational_implementation=compute,
@@ -960,7 +960,7 @@ class ComposeRule(ProductionRule):
                 new_types.append(types2[i])
 
         new_concept = Concept(
-            name=f"compose_({pred1.name}_with_{pred2.name})",
+            name=f"compose_({pred1.name}_with_{pred2.name}_shared_vars={shared_vars})",
             description=f"Predicate composition of {pred1.name} and {pred2.name}",
             symbolic_definition=symbolic_definition,
             computational_implementation=compute,
@@ -1050,7 +1050,7 @@ class ComposeRule(ProductionRule):
                     new_types.append(pred.examples.example_structure.component_types[i])
 
             new_concept = Concept(
-                name=f"compose_({func.name}_with_{pred.name})",
+                name=f"compose_({func.name}_with_{pred.name}_output_to_input_map={output_to_input_map})",
                 description=f"Function-to-predicate composition of {func.name} and {pred.name}",
                 symbolic_definition=symbolic_definition,
                 computational_implementation=compute,
@@ -1144,7 +1144,7 @@ class ComposeRule(ProductionRule):
                 input_types.append(pred_types[i])
 
         new_concept = Concept(
-            name=f"compose_({func.name}_with_{pred.name})",
+            name=f"compose_({func.name}_with_{pred.name}_output_to_input_map={output_to_input_map})",
             description=f"Function-to-predicate composition of {func.name} and {pred.name}",
             symbolic_definition=symbolic_definition,
             computational_implementation=compute,
