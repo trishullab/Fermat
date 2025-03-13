@@ -1,6 +1,7 @@
 defaults:
   - _self_
   - theory_building/production_rules: default  # Use all available rules
+  - theory_building/policy: heuristic  # Use the concept-biased random policy
   - override hydra/job_logging: default
   - override hydra/hydra_logging: default
 
@@ -14,9 +15,9 @@ experiment:
 
 # Policy configuration
 policy:
-  _target_: frame.policies.random_policy.RandomPolicy
-  type: random
-  params: {}
+  _target_: ${theory_building.policy._target_}
+  type: ${theory_building.policy.type}
+  params: ${theory_building.policy.params}
 
 # Initial state configuration
 initial_state:
@@ -28,11 +29,6 @@ initial_state:
   concepts:
     - "zero_concept"
     - "create_successor_concept"
-
-# Interestingness measures
-interestingness:
-  measures:
-    - comprehensibility
 
 # Logging configuration
 logging:

@@ -1455,14 +1455,14 @@ class ExampleCollection:
                             expected_outputs = (expected_outputs,)
                         if example.is_example and actual_outputs != expected_outputs:
                             raise ValueError(
-                                f"Example verification failed: {inputs} -> {actual_outputs} != {expected_outputs}"
+                                f"Function example verification failed: f{inputs} computed {actual_outputs} but expected {expected_outputs}"
                             )
                         elif (
                             not example.is_example
                             and actual_outputs == expected_outputs
                         ):
                             raise ValueError(
-                                f"Nonexample verification failed: {inputs} -> {actual_outputs} == {expected_outputs}"
+                                f"Function nonexample verification failed: f{inputs} computed {actual_outputs} which equals expected {expected_outputs}"
                             )
 
                     # For constants, verify that the output matches the example value
@@ -1482,15 +1482,18 @@ class ExampleCollection:
                     # For predicates, verify boolean output
                     elif example.is_example and not verify_fn(*inputs):
                         raise ValueError(
-                            f"Example verification failed: {example.value}"
+                            f"Predicate example verification failed: P{inputs} computed False but expected True"
                         )
                     elif not example.is_example and verify_fn(*inputs):
                         raise ValueError(
-                            f"Nonexample verification failed: {example.value}"
+                            f"Predicate nonexample verification failed: P{inputs} computed True but expected False"
                         )
             except ValueError as e:
-                raise ValueError(f"Example verification failed: {str(e)}")
-
+                # Don't wrap the error message if it's already descriptive
+                if "verification failed" in str(e):
+                    raise e
+                raise ValueError(f"Verification failed: {str(e)}")
+                
         # Add to appropriate set
         target_set.add(example)
 

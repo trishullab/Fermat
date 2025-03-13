@@ -181,33 +181,34 @@ class MathEnv(gym.Env):
             for input_id in action_obj.input_nodes:
                 self.graph.add_construction_edge(input_id, new_entity_id)
                 
-            # Update valid actions based on the new entity
-            try:
-                self._update_valid_actions([new_entity_id])
-                
-                # Debug validation of all actions
-                # TODO(George; 3/6): This is just for debugging and should be removed once the issue is fixed.
-                self._debug_validate_all_actions()
-            except Exception as e:
-                error_traceback = traceback.format_exc()
-                logger.error(f"Error updating actions: {e}")
-                logger.error(error_traceback)
-                logger.error(f"Error occurred while updating actions for new entity: {entity_name}")
-                # Continue execution instead of raising the exception
-                # This allows the step to complete even if there was an error updating actions
-                pass
-            
-            # Remove the action from valid_actions to prevent applying it again
-            if isinstance(action, int):
-                self.valid_actions.pop(action)
-            else:
-                # Find and remove the action by comparing rule_idx, input_nodes, and params
-                for i, valid_action in enumerate(self.valid_actions):
-                    if (valid_action.rule_idx == action_obj.rule_idx and
-                        valid_action.input_nodes == action_obj.input_nodes and
-                        valid_action.params == action_obj.params):
-                        self.valid_actions.pop(i)
-                        break
+            # Update valid actions if enumeration is enabled
+            if self.enumerate_actions:
+                try:
+                    self._update_valid_actions([new_entity_id])
+                    
+                    # Debug validation of all actions
+                    # TODO(George; 3/6): This is just for debugging and should be removed once the issue is fixed.
+                    self._debug_validate_all_actions()
+                    
+                    # Remove the action from valid_actions to prevent applying it again
+                    if isinstance(action, int):
+                        self.valid_actions.pop(action)
+                    else:
+                        # Find and remove the action by comparing rule_idx, input_nodes, and params
+                        for i, valid_action in enumerate(self.valid_actions):
+                            if (valid_action.rule_idx == action_obj.rule_idx and
+                                valid_action.input_nodes == action_obj.input_nodes and
+                                valid_action.params == action_obj.params):
+                                self.valid_actions.pop(i)
+                                break
+                except Exception as e:
+                    error_traceback = traceback.format_exc()
+                    logger.error(f"Error updating actions: {e}")
+                    logger.error(error_traceback)
+                    logger.error(f"Error occurred while updating actions for new entity: {entity_name}")
+                    # Continue execution instead of raising the exception
+                    # This allows the step to complete even if there was an error updating actions
+                    pass
             
             # Compute reward
             reward = self._compute_reward([new_entity_id])
@@ -216,8 +217,9 @@ class MathEnv(gym.Env):
             info['new_entities'] = [new_entity_id]
             info['rule_applied'] = rule.name
             
-            # Log the number of valid actions after the step
-            logger.info(f"Valid actions after step: {len(self.valid_actions)}")
+            # Log the number of valid actions after the step if enumeration is enabled
+            if self.enumerate_actions:
+                logger.info(f"Valid actions after step: {len(self.valid_actions)}")
             
             # Return observation, reward, done, truncated, info
             return self.graph, reward, done, False, info
@@ -556,27 +558,9 @@ class MathEnv(gym.Env):
     
     def _compute_reward(self, new_entities: List[str]) -> float:
         """Compute reward based on interestingness of new entities."""
-        total_reward = 0.0
-        
-        for entity_id in new_entities:
-            node_data = self.graph.nodes[entity_id]
-            
-            # Apply each interestingness measure
-            for measure in self.measures:
-                try:
-                    if node_data['node_type'] == NodeType.CONCEPT:
-                        score = measure.score_concept(entity_id)
-                    elif node_data['node_type'] == NodeType.CONJECTURE:
-                        score = measure.score_conjecture(entity_id)
-                    else:  # Theorem
-                        continue
-                        
-                    total_reward += score.score
-                        
-                except NotImplementedError:
-                    continue
-                    
-        return total_reward
+        # Simplified implementation that just returns 0
+        # TODO: Implement proper reward computation using interestingness measures
+        return 0.0
     
     def render(self, mode='human'):
         """Render the current state."""

@@ -1,9 +1,20 @@
-defaults:
-  - /policy@_here_: base  # Inherit from base policy config if it exists
-  - /interestingness@measures: default  # Reuse existing interestingness measures config
+# Configuration for the heuristic policy
+# This policy uses interestingness measures to guide concept selection
 
 _target_: frame.policies.heuristic_policy.HeuristicPolicy
 type: heuristic
+
 params:
-  exploration_rate: 0.1
-  interestingness_measures: ${measures} 
+  # Number of top concepts to consider for production rules
+  top_k_concepts: 5
+  
+  # Temperature for sampling (higher = more uniform)
+  temperature: 1.0
+  
+  # Interestingness measures to use
+  interestingness_measures:
+    - _target_: frame.interestingness.comprehensibility.Comprehensibility
+    - _target_: frame.interestingness.parsimony.Parsimony
+  
+  # Weights for each interestingness measure (must match the number of measures)
+  interestingness_weights: [0.5, 0.5]  # Equal weights for now

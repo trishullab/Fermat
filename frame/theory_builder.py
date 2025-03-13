@@ -11,7 +11,7 @@ import logging
 from typing import Dict, Any, Optional, List
 from dataclasses import dataclass
 import hydra
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 import numpy as np
 
 from frame.environments.math_env import MathEnv
@@ -68,26 +68,49 @@ class TheoryBuilder:
         """
         self.config = self._process_config(cfg)
         
-        # Initialize policy first to determine if we need action enumeration
-        self.policy = hydra.utils.instantiate(cfg.policy)
-        
-        # Initialize components
+        # Initialize components in the correct order
+        # 1. Create the initial knowledge graph
         self.initial_graph = self._create_initial_graph()
+        
+        # 2. Create interestingness measures with the knowledge graph
+        interestingness_measures = self._get_interestingness_measures()
+        
+        # 3. Initialize the policy based on its type
+        if cfg.policy._target_ == 'frame.policies.heuristic_policy.HeuristicPolicy':
+            # For HeuristicPolicy, we need to instantiate it directly with interestingness_measures
+            from frame.policies.heuristic_policy import HeuristicPolicy
+            
+            # Get other parameters from the config
+            params = {}
+            if hasattr(cfg.policy, 'params'):
+                params = OmegaConf.to_container(cfg.policy.params, resolve=True)
+            
+            # Remove interestingness_measures from params if it exists
+            params.pop('interestingness_measures', None)
+            
+            # Create the policy with our interestingness measures
+            self.policy = HeuristicPolicy(
+                interestingness_measures=interestingness_measures,
+                **params
+            )
+        else:
+            # For other policies, use Hydra's instantiate
+            self.policy = hydra.utils.instantiate(cfg.policy)
+        
+        # 4. Initialize the environment
         self.env = MathEnv(
             initial_graph=self.initial_graph,
             production_rules=self._get_production_rules(cfg),
-            interestingness_measures=self._get_interestingness_measures(),
+            interestingness_measures=interestingness_measures,
             max_steps=self.config.max_steps,
             enumerate_actions=self.policy.requires_enumeration  # Set based on policy requirement
         )
         
-        # Set rules and interestingness measures for the policy
+        # 5. Set rules for the policy
         if hasattr(self.policy, 'set_rules'):
             self.policy.set_rules(self.env.rules)
-        if hasattr(self.policy, 'set_interestingness_measures'):
-            self.policy.set_interestingness_measures(self.env.measures)
         
-        # Set random seeds
+        # 6. Set random seeds
         np.random.seed(self.config.seed)
         self.policy.set_rng(np.random.RandomState(self.config.seed))
         
@@ -127,11 +150,30 @@ class TheoryBuilder:
                 logging.warning(f"Unknown conjecture rule: {rule_name}")
                 
         return rules
-        
+    
+    # TODO(George; 3/13): Make this depend on the configuration files.
     def _get_interestingness_measures(self):
-        """Get interestingness measures based on config."""
-        # TODO: Create measures based on config
-        return []
+        """
+        Get interestingness measures initialized with the knowledge graph.
+        
+        Returns:
+            List of initialized interestingness measure objects
+        """
+        measures = []
+        try:
+            from frame.interestingness.comprehensibility import Comprehensibility
+            from frame.interestingness.parsimony import Parsimony
+            
+            # Initialize with the knowledge graph
+            measures = [
+                Comprehensibility(self.initial_graph),
+                Parsimony(self.initial_graph)
+            ]
+            logging.info(f"Created {len(measures)} interestingness measures")
+        except ImportError as e:
+            logging.warning(f"Could not import interestingness measures: {e}")
+        
+        return measures
         
     def run(self) -> None:
         """Run the theory building process for specified number of episodes."""
@@ -158,105 +200,62 @@ class TheoryBuilder:
             print(f"Initial valid actions count: {len(self.env.valid_actions)}")
         
         while not (done or truncated):
-            # Select and take action
-            if self.policy.requires_enumeration:
-                # Policy requires enumerated valid actions
-                action = self.policy.select_action(graph, self.env.valid_actions)
-            else:
-                # Policy can generate actions directly from the graph
-                action = self.policy.select_action(graph)
-                
+            # Select action
+            action = self.policy.select_action(self.env)
+            
             if action is None:
                 logging.info("No valid actions available")
                 print("No valid actions available")
                 break
-                
-            # Log the action being taken
-            if isinstance(action, int):
-                # Action is an index into valid_actions
-                action_obj = self.env.valid_actions[action]
-                rule_name = self.env.rules[action_obj.rule_idx].name
-                input_nodes = action_obj.input_nodes
-                params = action_obj.params
-                
-                # Get entity names for better logging
-                input_entity_names = []
-                for node_id in input_nodes:
-                    entity, _, _ = graph.get_node(node_id)
-                    input_entity_names.append(entity.name if hasattr(entity, 'name') else str(entity))
-                
-                logging.info(f"Step {step+1}: Taking action - Rule: {rule_name}, Inputs: {input_entity_names}, Params: {params}")
-            else:
-                # Action is a ValidAction object
-                rule_name = self.env.rules[action.rule_idx].name
-                input_nodes = action.input_nodes
-                params = action.params
-                
-                # Get entity names for better logging
-                input_entity_names = []
-                for node_id in input_nodes:
-                    entity, _, _ = graph.get_node(node_id)
-                    input_entity_names.append(entity.name if hasattr(entity, 'name') else str(entity))
-                
-                logging.info(f"Step {step+1}: Taking action - Rule: {rule_name}, Inputs: {input_entity_names}, Params: {params}")
-                
-            next_graph, reward, done, truncated, info = self.env.step(action)
             
-            # Update policy and track results
-            self.policy.update(graph, action, reward, next_graph, done)
+            # Take action
+            next_graph, reward, done, truncated, info = self.env.step(action)
             episode_reward += reward
             
-            # Log results
-            if info.get("new_entities"):
-                for entity_id in info["new_entities"]:
-                    entity = next_graph.get_node(entity_id)[0]
-                    logging.info(f"Step {step+1}: Discovered new entity: {entity.name}")
-                successful_steps += 1
-            elif info.get("error"):
-                logging.info(f"Step {step+1}: Rule application failed: {info['error']}")
+            # Update policy
+            self.policy.update(self.env, action, reward, done)
+            
+            # Update graph
+            graph = next_graph
+            
+            # Log step information
+            step += 1
+            if 'error' in info:
+                logging.warning(f"Step {step} failed: {info['error']}")
+                print(f"Step {step} failed: {info['error']}")
                 failed_steps += 1
+            elif 'new_entities' in info and info['new_entities']:
+                entity_ids = info['new_entities']
+                entity_names = []
+                for entity_id in entity_ids:
+                    entity, _, _ = graph.get_node(entity_id)
+                    name = entity.name if hasattr(entity, 'name') else str(entity)
+                    entity_names.append(name)
+                
+                logging.info(f"Step {step}: Created {len(entity_ids)} new entities: {entity_names}")
+                print(f"Step {step}: Created {len(entity_ids)} new entities: {entity_names}")
+                successful_steps += 1
             else:
-                logging.info(f"Step {step+1}: No new entities discovered (rule may have failed)")
+                logging.info(f"Step {step}: No new entities created")
+                print(f"Step {step}: No new entities created")
                 no_new_entity_steps += 1
             
-            # Log discoveries
-            if 'new_entities' in info and info['new_entities']:
-                self._log_discoveries(info['new_entities'], step)
+            # Check if we've reached the maximum number of steps
+            if step >= self.config.max_steps:
+                logging.info(f"Reached maximum number of steps ({self.config.max_steps})")
+                print(f"Reached maximum number of steps ({self.config.max_steps})")
+                break
             
-            # Log valid actions count after step
-            if self.env.enumerate_actions:
-                logging.info(f"Valid actions after step {step+1}: {len(self.env.valid_actions)}")
-                print(f"Valid actions after step {step+1}: {len(self.env.valid_actions)}")
-            
-            # Save checkpoint if needed
-            if step % self.config.checkpoint_frequency == 0:
-                self._save_checkpoint(step)
-            
-            graph = next_graph
-            step += 1
-            
-        # Log summary statistics
-        initial_entity_count = len(self.initial_graph.nodes)
-        final_entity_count = len(graph.nodes)
-        new_entities_created = final_entity_count - initial_entity_count
-        
+        # Log episode statistics
         logging.info(f"Episode finished with reward: {episode_reward}")
-        logging.info(f"Total steps taken: {step}")
         logging.info(f"Successful steps: {successful_steps}")
         logging.info(f"Failed steps: {failed_steps}")
-        logging.info(f"Steps with no new entities: {no_new_entity_steps}")
-        logging.info(f"Initial entity count: {initial_entity_count}")
-        logging.info(f"Final entity count: {final_entity_count}")
-        logging.info(f"New entities created: {new_entities_created}")
+        logging.info(f"No new entity steps: {no_new_entity_steps}")
         
-        print(f"\nEpisode finished with reward: {episode_reward}")
-        print(f"Total steps taken: {step}")
+        print(f"Episode finished with reward: {episode_reward}")
         print(f"Successful steps: {successful_steps}")
         print(f"Failed steps: {failed_steps}")
-        print(f"Steps with no new entities: {no_new_entity_steps}")
-        print(f"Initial entity count: {initial_entity_count}")
-        print(f"Final entity count: {final_entity_count}")
-        print(f"New entities created: {new_entities_created}")
+        print(f"No new entity steps: {no_new_entity_steps}")
         
     # TODO(George; 3/4): Make this depend on the configuration files.
     def _create_initial_graph(self) -> KnowledgeGraph:
