@@ -13,6 +13,7 @@ import os
 import sys
 import logging
 from datetime import datetime
+import time
 
 print("Starting run_succ_zero_with_theory_builder.py")
 print(f"Python version: {sys.version}")
@@ -178,6 +179,7 @@ def main(cfg):
         
         # Run the experiment
         logger.info("Starting experiment")
+        start_time = time.time()
         builder.run()
         
         # Get final knowledge graph
@@ -218,9 +220,20 @@ def main(cfg):
             print(f"Error generating visualizations: {viz_error}")
         
         logger.info("Experiment completed successfully!")
+        
+        # Calculate and log total duration
+        end_time = time.time()
+        duration = end_time - start_time
+        hours = int(duration // 3600)
+        minutes = int((duration % 3600) // 60)
+        seconds = duration % 60
+        duration_str = f"{hours:02d}:{minutes:02d}:{seconds:06.3f}"
+        
+        logger.info(f"Total experiment duration: {duration_str}")
+        print(f"\nTotal experiment duration: {duration_str}")
+        
         logger.info(f"Total entities discovered: {len(final_graph.nodes)}")
         logger.info(f"Results saved to: {output_dir}")
-        print(f"\nExperiment completed successfully!")
         print(f"Total entities discovered: {len(final_graph.nodes)}")
         
     except Exception as e:
