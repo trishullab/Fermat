@@ -118,6 +118,25 @@ class MathEnv(gym.Env):
                     return True
         return False
     
+    @classmethod
+    def _pattern_self_forall(cls, graph: KnowledgeGraph, rule: ProductionRule, input_nodes: List[str]) -> bool:
+        """Check for forall(P, P) pattern - using the same concept twice in a forall rule."""
+        return (rule.name == "forall" and 
+                len(input_nodes) == 2 and 
+                input_nodes[0] == input_nodes[1])
+    
+    @classmethod
+    def _get_forbidden_patterns(cls):
+        """Get the list of forbidden pattern checking methods."""
+        return [
+            cls._pattern_self_implication,
+            cls._pattern_self_equivalence,
+            cls._pattern_double_negation,
+            cls._pattern_implication_to_negation,
+            cls._pattern_equivalence_to_negation,
+            cls._pattern_self_forall,
+        ]
+
     def __init__(
         self,
         initial_graph: KnowledgeGraph,
@@ -136,20 +155,14 @@ class MathEnv(gym.Env):
         self.current_step = 0
         self.enumerate_actions = enumerate_actions
         
-        # Initialize valid actions if enumeration is enabled
-        self.valid_actions = self._compute_valid_actions() if enumerate_actions else []
+        # Initialize forbidden patterns first
+        self.forbidden_patterns = self._get_forbidden_patterns()
         
         # Track applied actions to avoid repetition
         self.applied_actions = set()
         
-        # Register forbidden patterns - each pattern is a method that checks for a specific pattern
-        self.forbidden_patterns = [
-            self._pattern_self_implication,
-            self._pattern_self_equivalence,
-            self._pattern_double_negation,
-            self._pattern_implication_to_negation,
-            self._pattern_equivalence_to_negation,
-        ]
+        # Initialize valid actions if enumeration is enabled
+        self.valid_actions = self._compute_valid_actions() if enumerate_actions else []
         
         # Action space is choosing which valid action to take if enumeration is enabled
         # Otherwise, it's a custom space for direct ValidAction objects
@@ -514,7 +527,7 @@ class MathEnv(gym.Env):
         # If only one input type, return each entity as a single-element list
         if len(input_entities_by_type) == 1:
             return [[entity] for entity in input_entities_by_type[0]]
-            
+        
         # Generate all combinations (original logic)
         combinations = [[entity] for entity in input_entities_by_type[0]]
         
