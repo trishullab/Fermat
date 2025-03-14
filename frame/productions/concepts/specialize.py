@@ -415,6 +415,7 @@ class SpecializeRule(ProductionRule):
         """
 
         # Transform positive examples
+        print("Transforming positive examples:")
         for ex in concept.examples.get_examples():
             if not isinstance(ex.value, tuple):
                 continue

@@ -1,7 +1,7 @@
-"""Random policy implementation for the FRAME system.
+"""Concept-biased random policy implementation for the FRAME system.
 
-This policy selects a random rule that can be applied, and then selects
-random inputs for that rule from the set of valid actions.
+This policy selects random actions with a bias towards concept-producing rules over
+conjecture-producing rules, giving concept rules a 75% selection preference when available.
 """
 
 from typing import List, Dict, Any, Optional, Union
@@ -9,20 +9,19 @@ from collections import defaultdict
 
 from frame.policies.base import Policy
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph
-from frame.environments.math_env import ValidAction
+from frame.environments.math_env import ValidAction, MathEnv
 
 
-class RandomPolicy(Policy):
+class ConceptBiasedRandomPolicy(Policy):
     """
-    Policy that first selects a random rule that can be applied,
-    and then selects random inputs for that rule.
+    Policy that randomly selects actions with a bias towards concept-producing rules.
     
-    This ensures each applicable rule has an equal chance of being selected,
-    regardless of how many ways it can be applied.
+    This policy gives concept-producing rules a 75% chance of being selected when available,
+    helping to build up the concept space before generating conjectures.
     """
     
     def __init__(self, **kwargs):
-        """Initialize the random policy."""
+        """Initialize the concept-biased random policy."""
         # Random policy requires enumerated actions
         super().__init__(requires_enumeration=True, **kwargs)
         self.production_rules = None
@@ -45,19 +44,18 @@ class RandomPolicy(Policy):
         """
         self.production_rules = rules
     
-    def select_action(self, 
-                     graph: KnowledgeGraph, 
-                     valid_actions: Optional[List[ValidAction]] = None) -> Optional[int]:
+    def select_action(self, env: MathEnv) -> Optional[int]:
         """
         Select a random action with preference for concept-producing rules over conjecture-producing rules.
         
         Args:
-            graph: Current knowledge graph state
-            valid_actions: List of valid actions that can be taken
+            env: The math environment containing the current state
             
         Returns:
             Index of the selected action or None if no valid actions
         """
+        valid_actions = env.valid_actions
+        
         if not valid_actions or self.production_rules is None:
             return None
         

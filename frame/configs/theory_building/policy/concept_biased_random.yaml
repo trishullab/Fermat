@@ -1,0 +1,6 @@
+# Configuration for the concept-biased random policy
+# This policy gives preference to concept-producing rules over conjecture-producing rules
+
+_target_: frame.policies.concept_biased_random_policy.ConceptBiasedRandomPolicy
+type: concept_biased_random
+params: {} 

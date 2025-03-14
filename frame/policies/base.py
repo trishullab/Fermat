@@ -8,23 +8,23 @@ from typing import List, Dict, Any, Optional, Union, Tuple
 import numpy as np
 
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph
-from frame.environments.math_env import ValidAction
+from frame.environments.math_env import ValidAction, MathEnv
 
 
 class Policy(ABC):
     """Abstract base class for policies that guide the mathematical discovery process."""
     
-    def __init__(self, requires_enumeration: bool = True, **kwargs):
+    def __init__(self, requires_enumeration: bool = True, seed: Optional[int] = None, **kwargs):
         """
-        Initialize the policy with optional parameters.
+        Initialize the policy.
         
         Args:
-            requires_enumeration: Whether this policy requires enumerated valid actions
-                                 or can generate actions directly from the graph
+            requires_enumeration: Whether this policy requires enumeration of all valid actions
+            seed: Random seed for reproducibility
             **kwargs: Additional parameters
         """
-        self.rng = np.random.RandomState()
         self.requires_enumeration = requires_enumeration
+        self.rng = np.random.RandomState(seed)
     
     def set_rng(self, rng: np.random.RandomState) -> None:
         """Set the random number generator for reproducibility."""
@@ -43,36 +43,30 @@ class Policy(ABC):
         pass
     
     @abstractmethod
-    def select_action(self, 
-                     graph: KnowledgeGraph, 
-                     valid_actions: Optional[List[ValidAction]] = None) -> Union[int, ValidAction, None]:
+    def select_action(self, env: MathEnv) -> Optional[ValidAction]:
         """
-        Select an action based on the current state and optionally valid actions.
+        Select an action based on the current environment state.
         
         Args:
-            graph: Current knowledge graph state
-            valid_actions: List of valid actions that can be taken (may be None for non-enumerated policies)
+            env: The math environment containing the current state
             
         Returns:
-            - If requires_enumeration=True: Index of the selected action or None
-            - If requires_enumeration=False: A ValidAction object or None
+            A ValidAction object or None if no valid action is available
         """
         pass
     
     def update(self, 
-              graph: KnowledgeGraph, 
+              env: MathEnv,
               action: Union[int, ValidAction], 
               reward: float, 
-              next_graph: KnowledgeGraph, 
               done: bool) -> None:
         """
         Update the policy based on the observed transition.
         
         Args:
-            graph: Previous knowledge graph state
-            action: Action that was taken (index or ValidAction object)
+            env: The math environment after taking the action
+            action: Action that was taken
             reward: Reward received
-            next_graph: Resulting knowledge graph state
             done: Whether the episode is done
         """
         # Default implementation does nothing
