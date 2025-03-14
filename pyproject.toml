@@ -29,6 +29,7 @@ dependencies = [
     "gymnasium (>=0.29.0,<0.30.0)",
     "sphinx (<7.0.0)",
     "sphinx-rtd-theme (<2.0.0)"
+    "cvc5 (>=1.2.1)"
 ]
 
 
