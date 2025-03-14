@@ -230,7 +230,7 @@ class TestFunctionComposition:
         add5 = compose_rule.apply(add3, add2, output_to_input_map={0: 0})
 
         # Test the composition name and computation
-        assert add5.name == "compose_add3_add2"
+        assert add5.name == "compose_(add3_with_add2_output_to_input_map={0: 0})"
         assert add5.compute(0) == 5, "0 -> 2 -> 5"
         assert add5.compute(1) == 6, "1 -> 3 -> 6"
         assert add5.compute(2) == 7, "2 -> 4 -> 7"
@@ -258,7 +258,7 @@ class TestFunctionComposition:
         )
 
         # Test the composition
-        assert triple_product.name == "compose_multiplication_multiplication"
+        assert triple_product.name == "compose_(multiplication_with_multiplication_output_to_input_map={0: 0})"
         assert triple_product.compute(2, 3, 4) == 24, "2 * 3 * 4 should be 24"
         assert triple_product.compute(1, 2, 3) == 6, "1 * 2 * 3 should be 6"
         assert triple_product.compute(2, 2, 2) == 8, "2 * 2 * 2 should be 8"
@@ -284,7 +284,7 @@ class TestFunctionComposition:
         add5 = compose_rule.apply(add3, add2, output_to_input_map={0: 0})
 
         # Test the intermediate composition
-        assert add5.name == "compose_add3_add2"
+        assert add5.name == "compose_(add3_with_add2_output_to_input_map={0: 0})"
         assert add5.compute(0) == 5, "0 -> 2 -> 5"
         assert add5.compute(1) == 6, "1 -> 3 -> 6"
 
@@ -293,7 +293,7 @@ class TestFunctionComposition:
         square_of_add5 = compose_rule.apply(add5, square, output_to_input_map={0: 0})
 
         # Test the final composition
-        assert square_of_add5.name == "compose_compose_add3_add2_square"
+        assert square_of_add5.name == "compose_(compose_(add3_with_add2_output_to_input_map={0: 0})_with_square_output_to_input_map={0: 0})"
 
         # Verify the computation: square(add5(x))
         # For x=0: add5(0)=5, square(5)=25
@@ -333,7 +333,7 @@ class TestPredicateComposition:
         even_square = compose_rule.apply(is_even, is_square, shared_vars={0: 0})
 
         # Test the composition name
-        assert even_square.name == "compose_is_even_is_square"
+        assert even_square.name == "compose_(is_even_with_is_square_shared_vars={0: 0})"
 
         # Test computation for various cases
         # True cases (both even and square)
@@ -383,7 +383,7 @@ class TestFunctionToPredicateComposition:
         square_is_even = compose_rule.apply(square, is_even, output_to_input_map={0: 0})
 
         # Test the composition name
-        assert square_is_even.name == "compose_square_is_even"
+        assert square_is_even.name == "compose_(square_with_is_even_output_to_input_map={0: 0})"
 
         # Test computation for various cases
         # True cases (square is even)
@@ -422,7 +422,7 @@ class TestFunctionToPredicateComposition:
         square_of_add2 = compose_rule.apply(add2, square, output_to_input_map={0: 0})
 
         # Test the intermediate composition
-        assert square_of_add2.name == "compose_add2_square"
+        assert square_of_add2.name == "compose_(add2_with_square_output_to_input_map={0: 0})"
 
         # Verify the computation: square(add2(x))
         # For x=0: add2(0)=2, square(2)=4
@@ -437,7 +437,7 @@ class TestFunctionToPredicateComposition:
         is_even_square_of_add2 = compose_rule.apply(
             square_of_add2, is_even, output_to_input_map={0: 0}
         )
-        assert is_even_square_of_add2.name == "compose_compose_add2_square_is_even"
+        assert is_even_square_of_add2.name == "compose_(compose_(add2_with_square_output_to_input_map={0: 0})_with_is_even_output_to_input_map={0: 0})"
 
         # Test computation for various cases
         # True cases (square of add2 is even)
@@ -503,7 +503,7 @@ class TestComposeRuleEdgeCases:
         add4 = compose_rule.apply(add2, add2, output_to_input_map={0: 0})
 
         # Test the composition
-        assert add4.name == "compose_add2_add2"
+        assert add4.name == "compose_(add2_with_add2_output_to_input_map={0: 0})"
         assert add4.compute(0) == 4, "0 -> 2 -> 4"
         assert add4.compute(1) == 5, "1 -> 3 -> 5"
         assert add4.compute(2) == 6, "2 -> 4 -> 6"
@@ -539,13 +539,13 @@ class TestComposeRuleEdgeCases:
         composed_func = compose_rule.apply(
             empty_func, empty_func, output_to_input_map={0: 0}
         )
-        assert composed_func.name == "compose_empty_func_empty_func"
+        assert composed_func.name == "compose_(empty_func_with_empty_func_output_to_input_map={0: 0})"
         assert composed_func.compute(0) == 2, "0 -> 1 -> 2"
 
         # Test function-to-predicate composition
         func_to_pred = compose_rule.apply(
             empty_func, empty_pred, output_to_input_map={0: 0}
         )
-        assert func_to_pred.name == "compose_empty_func_empty_pred"
+        assert func_to_pred.name == "compose_(empty_func_with_empty_pred_output_to_input_map={0: 0})"
         assert func_to_pred.compute(0), "0 -> 1 -> True"
         assert not func_to_pred.compute(-1), "-1 -> 0 -> False"

@@ -18,7 +18,9 @@ from frame.productions.concepts.map_iterate import MapIterateRule, test_map_iter
 from frame.productions.concepts.match import MatchRule, test_match
 from frame.productions.concepts.negate import NegateRule, test_negate
 from frame.productions.concepts.specialize import SpecializeRule, test_specialize
-from frame.productions.concepts.size import SizeRule
+from frame.productions.concepts.size import SizeRule, test_size
+from frame.productions.concepts.constant import ConstantRule, test_constant
+from frame.productions.concepts.forall import ForallRule, test_forall
 
 __all__ = [
     'ComposeRule',
@@ -33,5 +35,8 @@ __all__ = [
     'test_map_iteration',
     'test_match',
     'test_negate',
-    'test_specialize'
+    'test_specialize',
+    'test_size',
+    'test_constant',
+    'test_forall'
 ] 

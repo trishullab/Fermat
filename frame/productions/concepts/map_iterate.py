@@ -78,9 +78,9 @@ class MapIterateRule(ProductionRule):
             List of valid parameter dictionaries (empty for this rule as it requires no parameters)
         """
         # This rule doesn't require any parameters, so just check if we can apply it
-        if self.can_apply(*inputs):
-            return [{}]  # No parameters needed
-        return []  # Invalid inputs
+        if not self.can_apply(*inputs, verbose=False):
+            return []  # Invalid inputs
+        return [{}]
 
     def can_apply(self, *inputs: Entity, verbose: bool = True) -> bool:
         """
@@ -144,7 +144,7 @@ class MapIterateRule(ProductionRule):
         elif input_arity == 2:
             if len(inputs) != 2:
                 if verbose:
-                    print("❌ Failed: Binary function requires two inputs")
+                    print("❌ Failed: Binary function requires exactly two inputs")
                 return False
 
             acc_concept = inputs[1]
@@ -246,7 +246,7 @@ class MapIterateRule(ProductionRule):
 
         # Create the new concept that represents folding/iteration
         new_concept = Concept(
-            name=f"iterate_{base_concept.name}",
+            name=f"iterate_({base_concept.name})" if not is_binary else f"iterate_({base_concept.name}_with_{inputs[1].name}) ",
             description=f"Applies {base_concept.name} iteratively",
             symbolic_definition=lambda a, n: Fold(
                 n,  # Number of iterations

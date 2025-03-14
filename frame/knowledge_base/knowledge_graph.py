@@ -454,10 +454,42 @@ class KnowledgeGraph(nx.DiGraph):
         ]
 
     # Visualization methods
-    def _get_rule_name(self, rule) -> str:
-        """Get a clean rule name without the 'Rule' suffix."""
-        name = rule.__class__.__name__
-        return name[:-4] if name.endswith("Rule") else name
+    def _wrap_label(self, text: str, max_chars: int = 30) -> str:
+        """Helper function to wrap long labels by inserting newlines."""
+        words = text.split('_')
+        lines = []
+        current_line = []
+        current_length = 0
+        
+        for word in words:
+            if current_length + len(word) + 1 <= max_chars:  # +1 for the underscore
+                current_line.append(word)
+                current_length += len(word) + 1
+            else:
+                if current_line:
+                    lines.append('_'.join(current_line))
+                current_line = [word]
+                current_length = len(word)
+                
+        if current_line:
+            lines.append('_'.join(current_line))
+            
+        return '\\n'.join(lines)
+
+    def _get_rule_name(self, rule: ProductionRule) -> str:
+        """Helper function to get a clean rule name for visualization.
+        
+        Args:
+            rule: The production rule to get the name for
+            
+        Returns:
+            A clean, formatted name for the rule
+        """
+        # Get the rule name and remove any "Rule" suffix if present
+        name = rule.name
+        if name.endswith("Rule"):
+            name = name[:-4]
+        return name
 
     def visualize_construction_tree(self, output_file: str = None):
         """Visualize the construction tree using NetworkX's layout algorithms.
@@ -470,7 +502,10 @@ class KnowledgeGraph(nx.DiGraph):
             print(f"\nGenerating construction tree visualization: {output_file}")
 
         dot = Digraph(comment="Construction Tree", format="png")
-        dot.attr(rankdir="TB")
+        dot.attr(rankdir="TB", nodesep="0.5", ranksep="0.5")
+
+        # Initialize legend_nodes set to track which node types we've added to the legend
+        legend_nodes = set()
 
         # Create legend subgraph with vertical layout
         with dot.subgraph(name="cluster_legend") as legend:
@@ -480,9 +515,15 @@ class KnowledgeGraph(nx.DiGraph):
                 NodeType.CONJECTURE: "lightgreen",
                 NodeType.THEOREM: "lightpink",
             }
+            override_colors = {
+                NodeType.CONCEPT: "purple",
+                NodeType.CONJECTURE: "pink",
+                NodeType.THEOREM: "orange",
+            }
             # Create a vertical chain of legend nodes
             prev_node = None
             for node_type, color in colors.items():
+                # Regular node
                 curr_node = f"legend_{node_type.name}"
                 legend.node(
                     curr_node,
@@ -496,6 +537,22 @@ class KnowledgeGraph(nx.DiGraph):
                 if prev_node:
                     legend.edge(prev_node, curr_node, style="invis")
                 prev_node = curr_node
+                
+                # Override node
+                override_node = f"legend_{node_type.name}_override"
+                legend.node(
+                    override_node,
+                    f"{node_type.name}\n(Ground Truth)",
+                    style="filled",
+                    fillcolor=override_colors[node_type],
+                    width="0.75",
+                    height="0.5",
+                    fontsize="10",
+                )
+                legend.edge(prev_node, override_node, style="invis")
+                prev_node = override_node
+                legend_nodes.add(node_type)  # Add to legend_nodes set
+            
             # Add root node legend entry at the bottom
             root_node = "legend_root"
             legend.node(
@@ -503,9 +560,9 @@ class KnowledgeGraph(nx.DiGraph):
                 "Root Node\n(No inputs)",
                 style="filled,dashed",
                 fillcolor="white",
-                width="0.75",
-                height="0.5",
+                shape="ellipse",
                 fontsize="10",
+                margin="0.2,0.1"
             )
             if prev_node:
                 legend.edge(prev_node, root_node, style="invis")
@@ -520,12 +577,25 @@ class KnowledgeGraph(nx.DiGraph):
             # Check if it's a root node (no incoming edges)
             is_root = self.in_degree(node_id) == 0
             style = "filled,dashed" if is_root else "filled"
+            
+            # Choose color based on node type and override status
+            node_type = node_data["node_type"]
+            has_override = node_data.get("has_manual_override", False)
+            fillcolor = override_colors[node_type] if has_override else colors[node_type]
+            
+            # Create node with appropriate styling
+            node_attrs = {
+                'style': f'{style},rounded',  # Add rounded style to existing style
+                'fillcolor': fillcolor,
+                'shape': 'box',  # Keep box shape for text wrapping
+                'fontsize': '10',  # Slightly smaller font
+                'margin': '0.2,0.1',  # Add some margin for text
+                'label': self._wrap_label(node_data['entity'].name),  # Wrap long labels
+            }
+            
             dot.node(
                 node_id,
-                node_data["entity"].name,
-                style=style,
-                fillcolor=colors[node_data["node_type"]],
-                pos=f"{x*100},{y*100}!",
+                **node_attrs
             )
 
         # Add edges with construction rule labels
@@ -534,9 +604,7 @@ class KnowledgeGraph(nx.DiGraph):
                 # Get the construction step that created the target node
                 target_data = self.nodes[v]
                 if "construction_step" in target_data:
-                    rule_name = self._get_rule_name(
-                        target_data["construction_step"].rule
-                    )
+                    rule_name = target_data["construction_step"].rule.name
                     dot.edge(u, v, label=rule_name, fontsize="8")
                 else:
                     dot.edge(u, v)

@@ -7,6 +7,9 @@ from the knowledge graph without requiring enumeration of all valid actions.
 from typing import List, Dict, Any, Optional, Union, Tuple, Set
 import numpy as np
 from collections import defaultdict
+import copy
+import logging
+import random
 
 from frame.policies.base import Policy
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType
@@ -14,6 +17,8 @@ from frame.environments.math_env import ValidAction, MathEnv
 from frame.productions.base import ProductionRule
 from frame.interestingness.base import Interestingness
 
+# Initialize logger
+logger = logging.getLogger(__name__)
 
 class HeuristicPolicy(Policy):
     """
@@ -76,6 +81,7 @@ class HeuristicPolicy(Policy):
         2. Find valid rule applications among those concepts
         3. Sample a rule name randomly from the valid options
         4. Sample a valid action randomly for the selected rule
+        5. If the action has already been applied, try another random sample (up to 3 times)
         
         Args:
             env: The math environment containing the current state
@@ -95,9 +101,7 @@ class HeuristicPolicy(Policy):
             if not hasattr(measure, 'knowledge_graph') or measure.knowledge_graph is None:
                 measure.knowledge_graph = graph
             elif measure.knowledge_graph != graph:
-                # Update the graph if it has changed
                 measure.knowledge_graph = graph
-        
         # Get all concepts and conjectures from the graph
         all_concepts = graph.get_all_concepts()
         all_conjectures = graph.get_all_conjectures()
@@ -113,20 +117,40 @@ class HeuristicPolicy(Policy):
         if not sampled_concepts:
             return None
         
-        # 2. Find valid rule applications among those concepts
-        valid_actions_by_rule = self._find_valid_actions(env, graph, sampled_concepts, all_conjectures)
-        
+        # 2. Find valid rule applications among those concepts using MathEnv's method
+        print(f"############ COMPUTING VALID ACTIONS INSIDE HEURISTIC POLICY ############")
+        try:
+            valid_actions = env._compute_valid_actions(concepts=sampled_concepts, conjectures=[])
+        except Exception as e:
+            print(f"Error computing valid actions: {e}")
+            raise e
+        print(f"###################### Done computing valid actions.")
+
         # If we don't have any valid actions, we can't generate an action
-        if not valid_actions_by_rule:
+        if not valid_actions:
             return None
+            
+        # Filter out actions that have already been applied
+        valid_actions = [action for action in valid_actions if action not in env.applied_actions]
         
-        # 3. Sample a rule name randomly from the valid options
+        # If no valid actions remain after filtering, return None
+        if not valid_actions:
+            logger.info("No new valid actions available")
+            return None
+            
+        # Group remaining actions by rule for sampling
+        valid_actions_by_rule = defaultdict(list)
+        for action in valid_actions:
+            rule_name = env.rules[action.rule_idx].name
+            valid_actions_by_rule[rule_name].append(action)
+        
+        # Get all rule names once
         rule_names = list(valid_actions_by_rule.keys())
-        selected_rule_name = rule_names[self.rng.randint(0, len(rule_names))]
-        valid_actions = valid_actions_by_rule[selected_rule_name]
         
-        # 4. Sample an action randomly from the valid actions for this rule
-        selected_action = valid_actions[self.rng.randint(0, len(valid_actions))]
+        # Sample a random rule and then a random action from that rule
+        selected_rule_name = rule_names[self.rng.randint(0, len(rule_names))]
+        rule_actions = valid_actions_by_rule[selected_rule_name]
+        selected_action = rule_actions[self.rng.randint(0, len(rule_actions))]
         
         return selected_action
     
@@ -169,75 +193,10 @@ class HeuristicPolicy(Policy):
         indices = self.rng.choice(len(concepts), size=k, replace=True, p=probs)
         sampled_concepts = [concepts[i] for i in indices]
         
+        # deduplicate concepts
+        sampled_concepts = list(set(sampled_concepts))
+
         return sampled_concepts
-    
-    def _find_valid_actions(self, env: MathEnv, graph: KnowledgeGraph, sampled_concepts: List[Any], conjectures: List[Any]) -> Dict[str, List[ValidAction]]:
-        """
-        Find valid rule applications among the sampled concepts.
-        
-        Args:
-            env: The math environment
-            graph: Current knowledge graph state
-            sampled_concepts: List of sampled concept IDs
-            conjectures: List of all conjecture IDs
-            
-        Returns:
-            Dictionary mapping rule names to lists of valid actions
-        """
-        valid_actions_by_rule = defaultdict(list)
-        
-        # Process each rule
-        for rule_idx, rule in enumerate(self.rules):
-            # Get input types for this rule
-            input_types = rule.get_input_types()
-            
-            # Handle both formats of input_types (single list or list of alternatives)
-            if input_types and isinstance(input_types[0], list):
-                # New format: list of alternative input specifications
-                for alternative in input_types:
-                    self._find_valid_actions_for_input_types(
-                        env, graph, rule_idx, rule, alternative, 
-                        sampled_concepts, conjectures, valid_actions_by_rule
-                    )
-            else:
-                # Original format: single list of tuples
-                self._find_valid_actions_for_input_types(
-                    env, graph, rule_idx, rule, input_types, 
-                    sampled_concepts, conjectures, valid_actions_by_rule
-                )
-        
-        return valid_actions_by_rule
-    
-    def _find_valid_actions_for_input_types(
-        self, env: MathEnv, graph: KnowledgeGraph, rule_idx: int, rule: ProductionRule, 
-        input_types: List[Tuple], sampled_concepts: List[str], 
-        conjectures: List[Any], valid_actions_by_rule: Dict[str, List[ValidAction]]
-    ) -> None:
-        """
-        Find valid actions for a rule with the given input types.
-        
-        Args:
-            env: The math environment
-            graph: Current knowledge graph state
-            rule_idx: Index of the rule
-            rule: The rule object
-            input_types: Input types specification for the rule
-            sampled_concepts: List of sampled concept IDs
-            conjectures: List of all conjecture IDs
-            valid_actions_by_rule: Dictionary to update with valid actions
-        """
-        # Create a temporary list to collect valid actions
-        temp_valid_actions = []
-        
-        # Use the environment's method to generate actions
-        env._generate_actions_for_input_types(
-            rule_idx, rule, input_types, 
-            sampled_concepts, conjectures, temp_valid_actions
-        )
-        
-        # Add the valid actions to our rule-specific dictionary
-        for action in temp_valid_actions:
-            valid_actions_by_rule[rule.name].append(action)
     
     def _score_entities(self, graph: KnowledgeGraph, entities: List[str], entity_type: str) -> List[float]:
         """

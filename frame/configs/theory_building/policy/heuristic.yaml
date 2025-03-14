@@ -6,10 +6,10 @@ type: heuristic
 
 params:
   # Number of top concepts to consider for production rules
-  top_k_concepts: 5
+  top_k_concepts: 10
   
   # Temperature for sampling (higher = more uniform)
-  temperature: 1.0
+  temperature: 1.5
   
   # Interestingness measures to use
   interestingness_measures:

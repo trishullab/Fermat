@@ -183,7 +183,7 @@ class ImplicationRule(ProductionRule):
         
         # Create the conjecture with the same example structure as the input concepts
         conjecture = Conjecture(
-            name=f"{concept1.name}_implies_{concept2.name}",
+            name=f"implies_({concept1.name}_{concept2.name})",
             description=f"Conjecture that {concept1.name} implies {concept2.name}",
             symbolic_definition=lambda: expr,
             example_structure=concept1.examples.example_structure
