@@ -2,7 +2,7 @@
 This module implements the Specialize production rule for specializing predicates by fixing arguments.
 """
 
-from typing import List, Optional, Set, Tuple, Any, Dict, Type, Union
+from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Var,
@@ -410,29 +410,43 @@ class SpecializeRule(ProductionRule):
         For each example in the base concept:
         1. Check if the specialized argument matches the fixed value
         2. If it matches, create a new example without that argument
-        3. Add the new example to the specialized concept
+        3. If it doesn't match, create a nonexample (for input specialization)
+        4. Add the new example/nonexample to the specialized concept
         """
+
         # Transform positive examples
         for ex in concept.examples.get_examples():
             if not isinstance(ex.value, tuple):
                 continue
 
-            # Check if this example has the right value at the specified index
-            if ex.value[index_to_specialize] != value:
-                continue
-
             # Create a new example with the specialized argument removed
             new_args = list(ex.value)
-            new_args.pop(index_to_specialize)
 
-            # Add the new example to the new concept
-            try:
-                if new_args:  # If there are still arguments left
-                    new_concept.add_example(tuple(new_args))
-                else:  # If no arguments left, add a simple True example
-                    new_concept.add_example((True,))
-            except ValueError:
-                continue
+            # Check if this example has the right value at the specified index
+            if ex.value[index_to_specialize] == value:
+                # Remove the specialized argument
+                new_args.pop(index_to_specialize)
+
+                # Add the new example to the new concept
+                try:
+                    if new_args:  # If there are still arguments left
+                        new_concept.add_example(tuple(new_args))
+                    else:  # If no arguments left, add a simple True example
+                        new_concept.add_example((True,))
+                except ValueError:
+                    continue
+            else:
+                # For input specialization, examples that don't match become nonexamples
+                # Remove the specialized argument
+                new_args.pop(index_to_specialize)
+
+                # Add as nonexample
+                try:
+                    if new_args:  # If there are still arguments left
+                        new_concept.add_nonexample(tuple(new_args))
+                except ValueError:
+                    continue
+                # add non example
 
         # Transform negative examples (if available)
         if hasattr(concept.examples, "get_nonexamples"):
@@ -440,22 +454,22 @@ class SpecializeRule(ProductionRule):
                 if not isinstance(ex.value, tuple):
                     continue
 
-                # Check if this example has the right value at the specified index
-                if ex.value[index_to_specialize] != value:
-                    continue
-
                 # Create a new example with the specialized argument removed
                 new_args = list(ex.value)
-                new_args.pop(index_to_specialize)
 
-                # Add the new example to the new concept
-                try:
-                    if new_args:  # If there are still arguments left
-                        new_concept.add_nonexample(tuple(new_args))
-                    else:  # If no arguments left, add a simple False example
-                        new_concept.add_nonexample((False,))
-                except ValueError:
-                    continue
+                # Check if this example has the right value at the specified index
+                if ex.value[index_to_specialize] == value:
+                    # Remove the specialized argument
+                    new_args.pop(index_to_specialize)
+
+                    # Add the new nonexample to the new concept
+                    try:
+                        if new_args:  # If there are still arguments left
+                            new_concept.add_nonexample(tuple(new_args))
+                        else:  # If no arguments left, add a simple False example
+                            new_concept.add_nonexample((False,))
+                    except ValueError:
+                        continue
 
 
 def create_proper_divisors_count_concept():
