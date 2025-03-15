@@ -65,9 +65,9 @@ class NonexistenceRule(ProductionRule):
             List of valid parameter dictionaries (empty dict for this rule as it requires no additional parameters)
         """
         # Check if the rule can be applied to these inputs
-        if self.can_apply(*inputs, verbose=False):
-            return [{}]
-        return []
+        if not self.can_apply(*inputs, verbose=False):
+            return [] # Invalid inputs
+        return [{}]
     
     def can_apply(self, *inputs: Entity, verbose: bool = True) -> bool:
         """

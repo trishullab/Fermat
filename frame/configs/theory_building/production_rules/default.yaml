@@ -8,6 +8,8 @@ concepts:
   - MatchRule
   - SpecializeRule
   - SizeRule
+  - ForallRule
+  - ConstantRule
 
 conjectures:
   - EquivalenceRule

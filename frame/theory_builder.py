@@ -23,7 +23,7 @@ from frame.knowledge_base.demonstrations import Zero, Succ
 # Import production rules
 from frame.productions.concepts import (
     MapIterateRule, ComposeRule, NegateRule, ExistsRule,
-    MatchRule, SpecializeRule, SizeRule
+    MatchRule, SpecializeRule, SizeRule, ConstantRule, ForallRule
 )
 from frame.productions.conjectures import (
     EquivalenceRule, ImplicationRule, NonexistenceRule
@@ -37,7 +37,9 @@ CONCEPT_RULES = {
     'ExistsRule': ExistsRule,
     'MatchRule': MatchRule,
     'SpecializeRule': SpecializeRule,
-    'SizeRule': SizeRule
+    'SizeRule': SizeRule,
+    'ConstantRule': ConstantRule,
+    'ForallRule': ForallRule,
 }
 
 CONJECTURE_RULES = {
@@ -105,7 +107,7 @@ class TheoryBuilder:
             max_steps=self.config.max_steps,
             enumerate_actions=self.policy.requires_enumeration  # Set based on policy requirement
         )
-        
+
         # 5. Set rules for the policy
         if hasattr(self.policy, 'set_rules'):
             self.policy.set_rules(self.env.rules)

@@ -176,7 +176,7 @@ class SizeRule(ProductionRule):
                     return None
 
             new_concept = Concept(
-                name=f"size_of_{concept.name}",
+                name=f"size_of_({concept.name}_indices_{indices_to_quantify})",
                 description=f"Cardinality of the set returned by {concept.name}",
                 symbolic_definition=lambda *args: ConceptApplication(
                     SetCardinality, ConceptApplication(concept, *args)
@@ -247,7 +247,7 @@ class SizeRule(ProductionRule):
         new_comp_types = [comp_types[i] for i in free_indices] + [ExampleType.NUMERIC]
 
         new_concept = Concept(
-            name=f"size_of_{concept.name}_quantified_over_{'_'.join(str(i) for i in indices_to_quantify)}",
+            name=f"size_of_({concept.name}_indices_{indices_to_quantify})",
             description=(
                 f"Cardinality of the set of values for arguments {indices_to_quantify} satisfying {concept.name}"
             ),

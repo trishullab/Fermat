@@ -221,7 +221,7 @@ class MatchRule(ProductionRule):
         
         # Create the new concept
         new_concept = Concept(
-            name=f"matched_{concept.name}",
+            name=f"matched_({concept.name}_indices_{indices_to_match})",
             description=f"Specialization of {concept.name} with arguments {indices_to_match} made equal",
             symbolic_definition=lambda *args: ConceptApplication(
                 concept,
