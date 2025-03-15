@@ -420,9 +420,7 @@ class SpecializeRule(ProductionRule):
 
             # Check if this example has the right value at the specified index
             if ex.value[index_to_specialize] != value:
-                print(
-                    f"    Skipping: value at index {index_to_specialize} is {ex.value[index_to_specialize]}, not {value}"
-                )
+                print(f"    Skipping: value at index {index_to_specialize} is {ex.value[index_to_specialize]}, not {value}")
                 continue
 
             # Create a new example with the specialized argument removed
@@ -446,9 +444,7 @@ class SpecializeRule(ProductionRule):
 
                 # Check if this example has the right value at the specified index
                 if ex.value[index_to_specialize] != value:
-                    print(
-                        f"    Skipping: value at index {index_to_specialize} is {ex.value[index_to_specialize]}, not {value}"
-                    )
+                    print(f"    Skipping: value at index {index_to_specialize} is {ex.value[index_to_specialize]}, not {value}")
                     continue
 
                 # Create a new example with the specialized argument removed
