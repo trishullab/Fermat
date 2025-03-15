@@ -72,7 +72,7 @@ class SpecializeRule(ProductionRule):
             ),  # First input: function or predicate
             (
                 Concept,
-                [ConceptType.CONSTANT, ConceptType.FUNCTION, ConceptType.PREDICATE],
+                [ConceptType.CONSTANT, ConceptType.FUNCTION],
             ),  # Second input: constant preferred
         ]
 
@@ -100,8 +100,10 @@ class SpecializeRule(ProductionRule):
             value_output_type = (
                 value_concept.examples.example_structure.component_types[0]
             )
+        elif value_type == ConceptType.PREDICATE:
+            return []
         else:
-            # For functions and predicates, use their output type
+            # For functions, use their output type
             value_output_type = (
                 value_concept.examples.example_structure.component_types[-1]
             )
@@ -175,7 +177,6 @@ class SpecializeRule(ProductionRule):
         if value_type not in [
             ConceptType.CONSTANT,
             ConceptType.FUNCTION,
-            ConceptType.PREDICATE,
         ]:
             if verbose:
                 print(

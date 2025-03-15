@@ -392,7 +392,61 @@ def successor_concept():
         ),
     )
 
+    # Add examples
+    for i in range(10):
+        concept.add_example((i, i + 1))
+
     return concept
+
+
+@pytest.fixture
+def specialized_successor_at_0_to_0(specialize_rule, successor_concept, zero_concept):
+    """Create a specialized successor concept where the input is fixed to 0."""
+    return specialize_rule.apply(successor_concept, zero_concept, index_to_specialize=0)
+
+
+@pytest.fixture
+def complex_specialized_concept(specialize_rule, successor_concept, zero_concept):
+    """
+    Create the complex concept 'specialized_(size_of_(exists_(successor_indices_[0])_indices_[0])_output_eq_0)'.
+
+    This represents a concept that:
+    1. Creates a set using existential quantification over the successor function
+    2. Computes the size (cardinality) of this set
+    3. Specializes this to check if the size equals 0
+    """
+    # First, create a variable for the existential quantifier
+    var_name = "x"
+
+    # Create an existential quantifier over the successor function
+    # This represents the set of elements where successor(x) holds for some x
+    exists_expr = Exists(
+        var_name,
+        NatDomain(),  # Domain of natural numbers
+        ConceptApplication(successor_concept, Var(var_name)),
+    )
+
+    # Create a concept that computes the size of this set
+    size_concept = Concept(
+        name="size_of_(exists_(successor_indices_[0])_indices_[0])",
+        description="Size of the set defined by existential quantification over successor",
+        symbolic_definition=lambda: SetCardinality(exists_expr),
+        computational_implementation=lambda: float(
+            "inf"
+        ),  # This set is infinite in size
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=0,
+        ),
+    )
+
+    # Now specialize this concept to check if the size equals 0
+    specialized_concept = specialize_rule.apply(
+        size_concept, zero_concept, index_to_specialize=0
+    )
+
+    return specialized_concept
 
 
 # ==============================
@@ -418,7 +472,6 @@ class TestSpecializeRuleBasics:
         assert input_types[1][1] == [
             ConceptType.CONSTANT,
             ConceptType.FUNCTION,
-            ConceptType.PREDICATE,
         ]
 
     def test_can_apply_valid_input_specialization(
@@ -768,7 +821,21 @@ class TestValidParameterizations:
         } in params, "Should allow specializing second argument"
         assert len(params) == 2, "Should have exactly two valid parameterizations"
 
-    def test_function_parameterizations(self, specialize_rule, add2, two_concept):
+        specialized_concept = specialize_rule.apply(
+            proper_divisors_count, one_concept, index_to_specialize=0
+        )
+
+        params = specialize_rule.get_valid_parameterizations(specialized_concept)
+        assert (
+            len(params) == 0
+        ), "Should have no valid parameterization if input is predicate of arity 1"
+
+    def test_constant_parameterizations(self, specialize_rule, one_concept):
+        """Test valid parameterizations for constants."""
+        params = specialize_rule.get_valid_parameterizations(one_concept)
+        assert len(params) == 0, "Should have exactly zero valid parameterizations"
+
+    def test_add2_function_parameterizations(self, specialize_rule, add2, two_concept):
         """Test valid parameterizations for functions."""
         params = specialize_rule.get_valid_parameterizations(add2, two_concept)
 
@@ -776,6 +843,23 @@ class TestValidParameterizations:
         assert {"index_to_specialize": 0} in params, "Should allow specializing input"
         assert {"index_to_specialize": 1} in params, "Should allow specializing output"
         assert len(params) == 2, "Should have exactly two valid parameterizations"
+
+    def test_successor_function_parameterizations(
+        self, specialize_rule, successor_concept, complex_specialized_concept
+    ):
+        """Test valid parameterizations for functions."""
+        print(complex_specialized_concept.name)
+        assert (
+            complex_specialized_concept.name
+            == "specialized_(size_of_(exists_(successor_indices_[0])_indices_[0])_output_eq_0)"
+        )
+        params = specialize_rule.get_valid_parameterizations(
+            successor_concept, complex_specialized_concept
+        )
+
+        assert (
+            len(params) == 0
+        ), "Should have no valid parameterization because value is predicate"
 
     def test_binary_function_parameterizations(
         self, specialize_rule, multiplication_concept, two_concept
@@ -792,7 +876,9 @@ class TestValidParameterizations:
         assert {
             "index_to_specialize": 1
         } in params, "Should allow specializing second input"
-        assert {"index_to_specialize": 2} in params, "Should allow specializing output"
+        assert {
+            "index_to_specialize": 2
+        } in params, "Should allow specializing the output"
         assert len(params) == 3, "Should have exactly three valid parameterizations"
 
     def test_invalid_parameterizations(self, specialize_rule, one_concept, two_concept):
@@ -912,3 +998,9 @@ class TestSpecializeIntegration:
             multiply_by_six.examples.example_structure.concept_type
             == ConceptType.FUNCTION
         ), "Should still be a function"
+
+
+# Error with inputs
+# ['specialized_(successor_at_0_to_0)',
+# '']:
+# tuple index out of range
