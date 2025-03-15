@@ -516,7 +516,10 @@ class TestInputSpecialization:
             "Specialization of proper_divisors_count"
             in has_one_proper_divisor.description
         )
-
+        assert (
+            has_one_proper_divisor.name
+            == "specialized_(proper_divisors_count_at_1_to_1)"
+        )
         # Test computation for various cases
         assert has_one_proper_divisor.compute(7), "7 has exactly one proper divisor"
         assert not has_one_proper_divisor.compute(
@@ -561,6 +564,8 @@ class TestInputSpecialization:
         is_less_than_5 = specialize_rule.apply(
             greater_than, five_concept, index_to_specialize=0
         )
+
+        assert is_less_than_5.name == "specialized_(greater_than_at_0_to_5)"
 
         # Test the specialized concept
         assert is_less_than_5.compute(3), "5 > 3 should be True"
@@ -848,7 +853,6 @@ class TestValidParameterizations:
         self, specialize_rule, successor_concept, complex_specialized_concept
     ):
         """Test valid parameterizations for functions."""
-        print(complex_specialized_concept.name)
         assert (
             complex_specialized_concept.name
             == "specialized_(size_of_(exists_(successor_indices_[0])_indices_[0])_output_eq_0)"
