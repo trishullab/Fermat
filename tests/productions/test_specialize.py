@@ -1002,9 +1002,3 @@ class TestSpecializeIntegration:
             multiply_by_six.examples.example_structure.concept_type
             == ConceptType.FUNCTION
         ), "Should still be a function"
-
-
-# Error with inputs
-# ['specialized_(successor_at_0_to_0)',
-# '']:
-# tuple index out of range
