@@ -44,6 +44,28 @@ echo "ANTHROPIC_API_KEY=your_key_here" > secrets/api_keys.py
 python -m pytest
 ```
 
+## Generating Documentation 
+
+1. **Generated API Documentation**: We used `sphinx-apidoc` to automatically generate RST files for all your Python modules.
+
+2. **Built the Documentation**: We built the HTML documentation using the `make html` command.
+
+3. **Created a Script**: We created a `generate_docs.sh` script to make it easy to regenerate the documentation in the future.
+
+## How to Use the Documentation
+
+1. **View the Documentation**: Open `docs/build/html/index.html` in your web browser to view the documentation.
+
+2. **Regenerate the Documentation**: When you make changes to the codebase, run `./generate_docs.sh` from the `docs` directory to regenerate the documentation.
+
+## What's Included in the Documentation
+
+- **Module Documentation**: Documentation for all your Python modules, including classes, functions, and variables.
+- **Class Hierarchy**: Inheritance diagrams for your classes.
+- **Search Functionality**: A search feature to find specific items in your documentation.
+- **Cross-References**: Links between related items in your documentation.
+
+
 ## Usage
 
 Basic usage:
