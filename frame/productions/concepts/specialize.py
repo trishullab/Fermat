@@ -145,7 +145,7 @@ class SpecializeRule(ProductionRule):
         Requirements:
         1. Two input concepts:
            - First must be function or predicate
-           - Second can be constant, function, or predicate
+           - Second can be constant, function of arity 0
         2. For input specialization: index must be < input_arity
         3. For output specialization: index must equal input_arity and concept must be a function
         4. Types must match at specialization point
@@ -184,6 +184,11 @@ class SpecializeRule(ProductionRule):
                 )
             return False
 
+        if value_concept.examples.example_structure.input_arity != 0:
+            if verbose:
+                print("❌ Failed: Value concept must have arity 0")
+            return False
+
         input_arity = concept.examples.example_structure.input_arity
 
         # Check if we're specializing the output (index equals input_arity)
@@ -213,14 +218,9 @@ class SpecializeRule(ProductionRule):
             function_output_type = concept.examples.example_structure.component_types[
                 -1
             ]
-            if value_type == ConceptType.CONSTANT:
-                value_output_type = (
-                    value_concept.examples.example_structure.component_types[0]
-                )
-            else:
-                value_output_type = (
-                    value_concept.examples.example_structure.component_types[-1]
-                )
+            value_output_type = (
+                value_concept.examples.example_structure.component_types[0]
+            )
 
             if function_output_type != value_output_type:
                 if verbose:
@@ -249,14 +249,7 @@ class SpecializeRule(ProductionRule):
         concept_type_at_index = concept.examples.example_structure.component_types[
             index_to_specialize
         ]
-        if value_type == ConceptType.CONSTANT:
-            value_output_type = (
-                value_concept.examples.example_structure.component_types[0]
-            )
-        else:
-            value_output_type = (
-                value_concept.examples.example_structure.component_types[-1]
-            )
+        value_output_type = value_concept.examples.example_structure.component_types[0]
 
         if concept_type_at_index != value_output_type:
             if verbose:
