@@ -28,6 +28,7 @@ from frame.knowledge_base.demonstrations import (
     proper_divisors,
     divides,
     less_than,
+    is_prime,
 )
 
 
@@ -140,7 +141,7 @@ def proper_divisors_count():
 
 @pytest.fixture
 def tau_function_concept():
-    """Create a cocnept for the tau funciton."""
+    """Create a concept for the tau function."""
     concept = Concept(
         name="tau",
         description="The number of divisors of n",
@@ -593,13 +594,47 @@ def equals_predicate():
 
 
 @pytest.fixture
-def greater_than_predicate():
-    """Create a binary greater than predicate for testing."""
+def set_of_divisors_concept():
+    """Create a concept that returns a set."""
     concept = Concept(
-        name="greater_than",
-        description="Checks if the first number is greater than the second",
-        symbolic_definition=lambda a, b: ConceptApplication(less_than, b, a),
-        computational_implementation=lambda a, b: a > b,
+        name="set_of_divisors",
+        description="Returns the set of divisors of a number",
+        symbolic_definition=lambda n: Set(
+            domain=NatDomain(),
+            predicate=Lambda("x", ConceptApplication(divides, Var("x"), n)),
+        ),
+        computational_implementation=lambda n: {
+            i for i in range(1, n + 1) if n % i == 0
+        },
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.SET),
+            input_arity=1,
+        ),
+    )
+
+    # Add examples
+    concept.add_example((1, {1}))
+    concept.add_example((2, {1, 2}))
+    concept.add_example((3, {1, 3}))
+    concept.add_example((4, {1, 2, 4}))
+    concept.add_example((6, {1, 2, 3, 6}))
+    concept.add_example((8, {1, 2, 4, 8}))
+    concept.add_example((12, {1, 2, 3, 4, 6, 12}))
+
+    return concept
+
+
+@pytest.fixture
+def divides_predicate():
+    """Create a divides predicate for testing."""
+    concept = Concept(
+        name="divides",
+        description="Checks if one number divides another",
+        symbolic_definition=lambda a, b: Equals(
+            ConceptApplication(divides, a, b),
+        ),
+        computational_implementation=lambda a, b: b % a == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
@@ -607,12 +642,95 @@ def greater_than_predicate():
         ),
     )
 
-    # Add examples
-    for i in range(5):
-        for j in range(5):
-            if i > j:
+    # Add some examples for testing
+    for i in range(1, 20):
+        for j in range(1, 20):
+            if j % i == 0:
                 concept.add_example((i, j))
             else:
                 concept.add_nonexample((i, j))
+
+    return concept
+
+
+@pytest.fixture
+def prime_of_form_n2_plus_n_plus_1_predicate():
+    """Create a unary predicate for prime numbers of the form n^2 + n + 1."""
+    concept = Concept(
+        name="is_prime_of_form_n2_plus_n_plus_1",
+        description="Checks if a number is prime and of the form n^2 + n + 1",
+        symbolic_definition=lambda p: Exists(
+            "n",
+            NatDomain(),
+            And(
+                ConceptApplication(is_prime, p),
+                Equals(
+                    ConceptApplication(
+                        addition,
+                        ConceptApplication(
+                            addition,
+                            ConceptApplication(multiplication, Var("n"), Var("n")),
+                            Var("n"),
+                        ),
+                        Nat(1),
+                    ),
+                    p,
+                ),
+            ),
+        ),
+        computational_implementation=lambda p: p > 1
+        and all(p % i != 0 for i in range(2, int(p**0.5) + 1))
+        and any(p == n**2 + n + 1 for n in range(int(p**0.5) + 1)),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1,
+        ),
+    )
+
+    # Add examples
+    for i in range(2, 20):
+        if all(i % j != 0 for j in range(2, int(i**0.5) + 1)) and any(
+            i == n**2 + n + 1 for n in range(int(i**0.5) + 1)
+        ):
+            concept.add_example((i,))
+        else:
+            concept.add_nonexample((i,))
+
+    return concept
+
+
+@pytest.fixture
+def multi_arg_predicate():
+    """Create a predicate with multiple arguments for testing different quantification patterns."""
+    concept = Concept(
+        name="sum_equals_product",
+        description="Checks if a + b + c = a * b * c",
+        symbolic_definition=lambda a, b, c: Equals(
+            ConceptApplication(addition, ConceptApplication(addition, a, b), c),
+            ConceptApplication(
+                multiplication, ConceptApplication(multiplication, a, b), c
+            ),
+        ),
+        computational_implementation=lambda a, b, c: a + b + c == a * b * c,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+            ),
+            input_arity=3,
+        ),
+    )
+
+    # Add examples
+    for i in range(10):
+        for j in range(10):
+            for k in range(10):
+                if i + j + k == i * j * k:
+                    concept.add_example((i, j, k))
+                else:
+                    concept.add_nonexample((i, j, k))
 
     return concept

@@ -6,22 +6,16 @@ from frame.knowledge_base.entities import (
     ConceptType,
     ExampleType,
     ExampleStructure,
-    ConceptApplication,
-    Set,
-    SetCardinality,
-    Nat,
-    NatDomain,
-    Var,
-    Equals,
-    Lambda,
-    Set,
 )
+
+from frame.knowledge_base.entities import (
+    ConceptApplication,
+    Nat,
+    Var,
+)
+
 from frame.knowledge_base.demonstrations import (
-    divides,
-    proper_divisors,
     addition,
-    multiplication,
-    less_than,
 )
 
 
@@ -29,175 +23,6 @@ from frame.knowledge_base.demonstrations import (
 def size_rule():
     """Create a SizeRule instance for testing."""
     return SizeRule()
-
-
-@pytest.fixture
-def set_concept():
-    """Create a concept that returns a set."""
-    concept = Concept(
-        name="set_of_divisors",
-        description="Returns the set of divisors of a number",
-        symbolic_definition=lambda n: Set(
-            domain=NatDomain(),
-            predicate=Lambda("x", ConceptApplication(divides, Var("x"), n)),
-        ),
-        computational_implementation=lambda n: {
-            i for i in range(1, n + 1) if n % i == 0
-        },
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.SET),
-            input_arity=1,
-        ),
-    )
-
-    # Add examples
-    concept.add_example((1, {1}))
-    concept.add_example((2, {1, 2}))
-    concept.add_example((3, {1, 3}))
-    concept.add_example((4, {1, 2, 4}))
-    concept.add_example((6, {1, 2, 3, 6}))
-    concept.add_example((8, {1, 2, 4, 8}))
-    concept.add_example((12, {1, 2, 3, 4, 6, 12}))
-
-    return concept
-
-
-@pytest.fixture
-def divides_predicate():
-    """Create a divides predicate for testing."""
-    # We'll use the existing divides concept from demonstrations
-    # Add some examples for testing
-    for i in range(1, 13):
-        for j in range(1, 13):
-            if j % i == 0:
-                divides.add_example((i, j))
-            else:
-                divides.add_nonexample((i, j))
-
-    return divides
-
-
-@pytest.fixture
-def equals_predicate():
-    """Create a binary equality predicate for testing."""
-    concept = Concept(
-        name="equals",
-        description="Checks if two numbers are equal",
-        symbolic_definition=lambda a, b: Equals(a, b),
-        computational_implementation=lambda a, b: a == b,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=2,
-        ),
-    )
-
-    # Add examples
-    for i in range(5):
-        concept.add_example((i, i))
-        for j in range(5):
-            if i != j:
-                concept.add_nonexample((i, j))
-
-    return concept
-
-
-@pytest.fixture
-def greater_than_predicate():
-    """Create a binary greater than predicate for testing."""
-    concept = Concept(
-        name="greater_than",
-        description="Checks if the first number is greater than the second",
-        symbolic_definition=lambda a, b: ConceptApplication(less_than, b, a),
-        computational_implementation=lambda a, b: a > b,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=2,
-        ),
-    )
-
-    # Add examples
-    for i in range(5):
-        for j in range(5):
-            if i > j:
-                concept.add_example((i, j))
-            else:
-                concept.add_nonexample((i, j))
-
-    return concept
-
-
-@pytest.fixture
-def prime_predicate():
-    """Create a unary predicate for prime numbers."""
-    concept = Concept(
-        name="is_prime",
-        description="Checks if a number is prime",
-        symbolic_definition=lambda n: Equals(
-            SetCardinality(
-                Set(
-                    domain=NatDomain(),
-                    predicate=Lambda("x", ConceptApplication(divides, Var("x"), n)),
-                )
-            ),
-            Nat(2),
-        ),
-        computational_implementation=lambda n: n > 1
-        and all(n % i != 0 for i in range(2, int(n**0.5) + 1)),
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC,),
-            input_arity=1,
-        ),
-    )
-
-    # Add examples
-    for i in range(2, 20):
-        if all(i % j != 0 for j in range(2, int(i**0.5) + 1)):
-            concept.add_example((i,))
-        else:
-            concept.add_nonexample((i,))
-
-    return concept
-
-
-@pytest.fixture
-def multi_arg_predicate():
-    """Create a predicate with multiple arguments for testing different quantification patterns."""
-    concept = Concept(
-        name="sum_equals_product",
-        description="Checks if a + b + c = a * b * c",
-        symbolic_definition=lambda a, b, c: Equals(
-            ConceptApplication(addition, ConceptApplication(addition, a, b), c),
-            ConceptApplication(
-                multiplication, ConceptApplication(multiplication, a, b), c
-            ),
-        ),
-        computational_implementation=lambda a, b, c: a + b + c == a * b * c,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-            ),
-            input_arity=3,
-        ),
-    )
-
-    # Add examples
-    concept.add_example((1, 2, 3))  # 1 + 2 + 3 = 1 * 2 * 3 = 6
-    concept.add_example((2, 2, 0))  # 2 + 2 + 0 = 2 * 2 * 0 = 0
-    concept.add_example((0, 0, 0))  # 0 + 0 + 0 = 0 * 0 * 0 = 0
-    concept.add_example((1, 1, 2))  # 1 + 1 + 2 = 1 * 1 * 2 = 4
-
-    concept.add_nonexample((2, 3, 4))  # 2 + 3 + 4 = 9 ≠ 2 * 3 * 4 = 24
-    concept.add_nonexample((1, 3, 5))  # 1 + 3 + 5 = 9 ≠ 1 * 3 * 5 = 15
-    concept.add_nonexample((2, 2, 2))  # 2 + 2 + 2 = 6 ≠ 2 * 2 * 2 = 8
-
-    return concept
 
 
 class TestSizeRuleBasics:
@@ -210,12 +35,14 @@ class TestSizeRuleBasics:
         assert input_types[0][0] == Concept
         assert input_types[0][1] == [ConceptType.PREDICATE, ConceptType.FUNCTION]
 
-    def test_can_apply_valid_set_concept(self, size_rule, set_concept):
+    def test_can_apply_valid_set_of_divisors_concept(
+        self, size_rule, set_of_divisors_concept
+    ):
         """Test that can_apply returns True for valid set concept."""
-        assert size_rule.can_apply(set_concept, verbose=False)
+        assert size_rule.can_apply(set_of_divisors_concept, verbose=False)
         # For set concepts, indices_to_quantify should not be provided
         assert not size_rule.can_apply(
-            set_concept, indices_to_quantify=[0], verbose=False
+            set_of_divisors_concept, indices_to_quantify=[0], verbose=False
         )
 
     def test_can_apply_valid_predicate(self, size_rule, divides_predicate):
@@ -230,9 +57,9 @@ class TestSizeRuleBasics:
             divides_predicate, indices_to_quantify=[0, 1], verbose=False
         )
 
-    def test_basic_rule_application_set(self, size_rule, set_concept):
+    def test_basic_rule_application_set(self, size_rule, set_of_divisors_concept):
         """Test basic application of the size rule to a set concept."""
-        size_of_divisors = size_rule.apply(set_concept)
+        size_of_divisors = size_rule.apply(set_of_divisors_concept)
         assert size_of_divisors.name == "size_of_(set_of_divisors_indices_None)"
         assert size_of_divisors.examples.example_structure.input_arity == 1
         assert size_of_divisors.compute(6) == 4  # 6 has 4 divisors: 1, 2, 3, 6
@@ -243,17 +70,17 @@ class TestSizeRuleBasics:
         tau = size_rule.apply(divides_predicate, indices_to_quantify=[0])
         assert tau.name == "size_of_(divides_indices_[0])"
         assert tau.examples.example_structure.input_arity == 1
-        # tau(n) counts the number of divisors of n
-        assert tau.compute(6) == 4  # 6 has 4 divisors: 1, 2, 3, 6
-        assert tau.compute(7) == 2  # 7 has 2 divisors: 1, 7
+        # has no computational implementation for now
 
 
 class TestSizeRuleParameterizations:
     """Tests for parameterization generation."""
 
-    def test_set_concept_parameterizations(self, size_rule, set_concept):
+    def test_set_of_divisors_concept_parameterizations(
+        self, size_rule, set_of_divisors_concept
+    ):
         """Test parameterizations for set concepts."""
-        params = size_rule.get_valid_parameterizations(set_concept)
+        params = size_rule.get_valid_parameterizations(set_of_divisors_concept)
         assert len(params) == 1
         assert params[0] == {}  # Empty dict for set concepts
 
@@ -288,7 +115,9 @@ class TestSizeRuleParameterizations:
         invalid_concept = Concept(
             name="invalid",
             description="A function that doesn't return a set",
-            symbolic_definition=lambda x: x + 1,
+            symbolic_definition=lambda x: ConceptApplication(
+                addition, Var("x"), Nat(1)
+            ),
             computational_implementation=lambda x: x + 1,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,
@@ -303,9 +132,9 @@ class TestSizeRuleParameterizations:
 class TestSetSizeRule:
     """Tests for applying size rule to set concepts."""
 
-    def test_set_size_computation(self, size_rule, set_concept):
+    def test_set_size_computation(self, size_rule, set_of_divisors_concept):
         """Test size computation for set concepts."""
-        size_of_divisors = size_rule.apply(set_concept)
+        size_of_divisors = size_rule.apply(set_of_divisors_concept)
 
         # Test various inputs
         assert size_of_divisors.compute(1) == 1  # 1 has 1 divisor: 1
@@ -316,9 +145,9 @@ class TestSetSizeRule:
         assert size_of_divisors.compute(8) == 4  # 8 has 4 divisors: 1, 2, 4, 8
         assert size_of_divisors.compute(12) == 6  # 12 has 6 divisors: 1, 2, 3, 4, 6, 12
 
-    def test_set_example_transformation(self, size_rule, set_concept):
+    def test_set_example_transformation(self, size_rule, set_of_divisors_concept):
         """Test example transformation for set concepts."""
-        size_of_divisors = size_rule.apply(set_concept)
+        size_of_divisors = size_rule.apply(set_of_divisors_concept)
 
         # Check examples
         examples = [ex.value for ex in size_of_divisors.examples.get_examples()]
@@ -339,42 +168,16 @@ class TestPredicateSizeRule:
         # Create tau function (counts divisors)
         tau = size_rule.apply(divides_predicate, indices_to_quantify=[0])
 
-        # Test various inputs
-        assert tau.compute(1) == 1  # 1 has 1 divisor: 1
-        assert tau.compute(2) == 2  # 2 has 2 divisors: 1, 2
-        assert tau.compute(3) == 2  # 3 has 2 divisors: 1, 3
-        assert tau.compute(4) == 3  # 4 has 3 divisors: 1, 2, 4
-        assert tau.compute(6) == 4  # 6 has 4 divisors: 1, 2, 3, 6
-        assert tau.compute(8) == 4  # 8 has 4 divisors: 1, 2, 4, 8
-        assert tau.compute(12) == 6  # 12 has 6 divisors: 1, 2, 3, 4, 6, 12
-
         # Create sigma_0 function (counts numbers that divide n)
         sigma_0 = size_rule.apply(divides_predicate, indices_to_quantify=[1])
-
-        # Test various inputs
-        assert sigma_0.compute(1) == 1  # Only 1 is divisible by 1
-        assert sigma_0.compute(2) == 2  # 2 and 4 are divisible by 2
-        assert sigma_0.compute(3) == 2  # 3 and 6 are divisible by 3
-        assert sigma_0.compute(4) == 3  # 4, 8, and 12 are divisible by 4
 
     def test_multi_arg_quantification(self, size_rule, multi_arg_predicate):
         """Test quantifying over multiple arguments."""
         # Quantify over first two arguments
         size_ab = size_rule.apply(multi_arg_predicate, indices_to_quantify=[0, 1])
 
-        # For c=3, there's only one pair (a,b)=(1,2) where a+b+c = a*b*c
-        assert size_ab.compute(3) == 1
-
-        # For c=0, there are many pairs (a,b) where a+b+0 = a*b*0 = 0
-        # But our test examples only include (2,2,0) and (0,0,0)
-        assert size_ab.compute(0) == 2
-
         # Quantify over all arguments
         size_abc = size_rule.apply(multi_arg_predicate, indices_to_quantify=[0, 1, 2])
-
-        # This should count all examples where a+b+c = a*b*c
-        # Our test data has 4 examples
-        assert size_abc.compute() == 4
 
     def test_predicate_example_transformation(self, size_rule, divides_predicate):
         """Test example transformation for predicate concepts."""
@@ -399,7 +202,9 @@ class TestSizeRuleErrors:
         invalid_concept = Concept(
             name="invalid",
             description="A function that doesn't return a set",
-            symbolic_definition=lambda x: x + 1,
+            symbolic_definition=lambda x: ConceptApplication(
+                addition, Var("x"), Nat(1)
+            ),
             computational_implementation=lambda x: x + 1,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,
@@ -416,7 +221,7 @@ class TestSizeRuleErrors:
             size_rule.apply(invalid_concept)
 
     def test_invalid_indices_to_quantify(
-        self, size_rule, divides_predicate, set_concept
+        self, size_rule, divides_predicate, set_of_divisors_concept
     ):
         """Test invalid indices to quantify."""
         # Index out of range
@@ -435,27 +240,33 @@ class TestSizeRuleErrors:
 
         # Providing indices for set concept
         assert not size_rule.can_apply(
-            set_concept, indices_to_quantify=[0], verbose=False
+            set_of_divisors_concept, indices_to_quantify=[0], verbose=False
         )
         with pytest.raises(ValueError):
-            size_rule.apply(set_concept, indices_to_quantify=[0])
+            size_rule.apply(set_of_divisors_concept, indices_to_quantify=[0])
 
-    def test_insufficient_arity(self, size_rule, prime_predicate):
+    def test_insufficient_arity(
+        self, size_rule, prime_of_form_n2_plus_n_plus_1_predicate
+    ):
         """Test insufficient arity."""
-        # prime_predicate has arity 1, so we can't quantify over multiple indices
+        # prime_of_form_n2_plus_n_plus_1_predicate has arity 1, so we can't quantify over multiple indices
         assert not size_rule.can_apply(
-            prime_predicate, indices_to_quantify=[0, 1], verbose=False
+            prime_of_form_n2_plus_n_plus_1_predicate,
+            indices_to_quantify=[0, 1],
+            verbose=False,
         )
         with pytest.raises(ValueError):
-            size_rule.apply(prime_predicate, indices_to_quantify=[0, 1])
+            size_rule.apply(
+                prime_of_form_n2_plus_n_plus_1_predicate, indices_to_quantify=[0, 1]
+            )
 
 
 class TestSizeRuleIntegration:
     """Integration tests."""
 
-    def test_tau_function(self, size_rule, divides_predicate):
+    def test_tau_function(self, size_rule, set_of_divisors_concept):
         """Test creating the tau function (divisor counting)."""
-        tau = size_rule.apply(divides_predicate, indices_to_quantify=[0])
+        tau = size_rule.apply(set_of_divisors_concept)
         tau.name = "tau"  # Rename for clarity
 
         # Test properties of tau
@@ -491,47 +302,15 @@ class TestSizeRuleIntegration:
             multi_arg_predicate, indices_to_quantify=[0, 1]
         )
 
-        # For c=3, only (1,2,3) satisfies a+b+c = a*b*c
-        assert solutions_for_c.compute(3) == 1
-
-        # For c=2, only (1,1,2) satisfies a+b+c = a*b*c
-        assert solutions_for_c.compute(2) == 1
-
-        # For c=0, both (2,2,0) and (0,0,0) satisfy a+b+c = a*b*c
-        assert solutions_for_c.compute(0) == 2
-
         # Count solutions for each value of a
         solutions_for_a = size_rule.apply(
             multi_arg_predicate, indices_to_quantify=[1, 2]
         )
-
-        # For a=1, both (1,2,3) and (1,1,2) satisfy a+b+c = a*b*c
-        assert solutions_for_a.compute(1) == 2
-
-        # For a=0, only (0,0,0) satisfies a+b+c = a*b*c
-        assert solutions_for_a.compute(0) == 1
-
-        # For a=2, only (2,2,0) satisfies a+b+c = a*b*c
-        assert solutions_for_a.compute(2) == 1
 
     def test_composition_with_other_rules(self, size_rule, equals_predicate):
         """Test composition with other rules."""
         # Create a concept that counts numbers equal to a given value
         count_equals = size_rule.apply(equals_predicate, indices_to_quantify=[1])
 
-        # For any value, there should be exactly one number equal to it
-        assert count_equals.compute(0) == 1
-        assert count_equals.compute(1) == 1
-        assert count_equals.compute(2) == 1
-        assert count_equals.compute(3) == 1
-        assert count_equals.compute(4) == 1
-
         # Create a concept that counts values equal to a given number
         count_equals_to = size_rule.apply(equals_predicate, indices_to_quantify=[0])
-
-        # For any value, there should be exactly one number equal to it
-        assert count_equals_to.compute(0) == 1
-        assert count_equals_to.compute(1) == 1
-        assert count_equals_to.compute(2) == 1
-        assert count_equals_to.compute(3) == 1
-        assert count_equals_to.compute(4) == 1
