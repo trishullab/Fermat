@@ -18,7 +18,7 @@ from frame.knowledge_base.entities import (
     Set,
     SetCardinality,
     Lambda,
-    TupleDomain
+    TupleDomain,
 )
 from itertools import combinations
 
@@ -42,34 +42,41 @@ class SizeRule(ProductionRule):
     def __init__(self):
         super().__init__(
             name="size",
-            description="Creates a concept returning the size (cardinality) of a set or a predicate-defined set by quantifying over specified arguments",
+            description=(
+                "Creates a concept returning the size (cardinality) of a set or a "
+                "predicate-defined set by quantifying over specified arguments"
+            ),
             type="Concept",
         )
 
-    def get_input_types(self) -> List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]:
+    def get_input_types(
+        self,
+    ) -> List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]:
         """
         Get the types of inputs this rule expects.
-        
+
         Returns:
-            List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]: 
+            List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]:
                 A list containing a single tuple for the concept (set or predicate)
         """
         # This rule accepts either:
         # 1. A set concept (output type is SET)
         # 2. A predicate concept
-        return [(Concept, [ConceptType.PREDICATE, ConceptType.FUNCTION])]  # Function with SET output is also valid
-    
+        return [
+            (Concept, [ConceptType.PREDICATE, ConceptType.FUNCTION])
+        ]  # Function with SET output is also valid
+
     def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
         """
         Get valid parameterizations for applying the size rule to the given concept.
-        
+
         Args:
             *inputs: A single concept (set or predicate)
-            
+
         Returns:
             List of valid parameter dictionaries, each containing:
             - indices_to_quantify: List of indices to quantify over (for predicates)
-            
+
         Note:
             For set concepts, returns a single empty dictionary (no parameters needed).
             For predicate concepts, returns dictionaries for all valid combinations of indices.
@@ -78,40 +85,45 @@ class SizeRule(ProductionRule):
         # Check if we have the right number and types of inputs
         if len(inputs) != 1 or not isinstance(inputs[0], Concept):
             return []
-            
+
         concept = inputs[0]
         comp_types = concept.examples.example_structure.component_types
         input_arity = concept.examples.example_structure.input_arity
-        
-        if len(comp_types) == 0: # Requires at least one component type (otherwise this is not a valid concept) TODO(George; 3/7): This needs to be modified when we add Constants everywhere.
+
+        if (
+            len(comp_types) == 0
+        ):  # Requires at least one component type (otherwise this is not a valid concept) TODO(George; 3/7): This needs to be modified when we add Constants everywhere.
             return []
 
         # Case 1: Set concept (output type is SET)
         if comp_types[-1] == ExampleType.SET:
             return [{}]  # No parameters needed for set concepts
-        
+
         # Case 2: Predicate concept
         if concept.examples.example_structure.concept_type != ConceptType.PREDICATE:
             return []  # Not a predicate or set concept
-        
+
         valid_parameterizations = []
-        
+
         # Generate all possible combinations of indices to quantify
         # We need at least one index to quantify
         for size in range(1, input_arity + 1):
             for indices in combinations(range(input_arity), size):
                 valid_parameterizations.append({"indices_to_quantify": list(indices)})
-        
+
         # Limit the number of parameterizations to 100 if needed
         if len(valid_parameterizations) > 100:
             # Sort by the size of indices_to_quantify (smaller is better - more specific)
             valid_parameterizations.sort(key=lambda p: len(p["indices_to_quantify"]))
             valid_parameterizations = valid_parameterizations[:100]
-        
+
         return valid_parameterizations
 
     def can_apply(
-        self, *inputs: Entity, indices_to_quantify: Optional[List[int]] = None, verbose: bool = True
+        self,
+        *inputs: Entity,
+        indices_to_quantify: Optional[List[int]] = None,
+        verbose: bool = True,
     ) -> bool:
         # Expect exactly one input concept.
         if len(inputs) != 1 or not isinstance(inputs[0], Concept):
@@ -156,9 +168,14 @@ class SizeRule(ProductionRule):
         return True
 
     def apply(
-        self, *inputs: Entity, indices_to_quantify: Optional[List[int]] = None, verbose: bool = False
+        self,
+        *inputs: Entity,
+        indices_to_quantify: Optional[List[int]] = None,
+        verbose: bool = False,
     ) -> Entity:
-        if not self.can_apply(*inputs, indices_to_quantify=indices_to_quantify, verbose=verbose):
+        if not self.can_apply(
+            *inputs, indices_to_quantify=indices_to_quantify, verbose=verbose
+        ):
             raise ValueError("Cannot apply SizeRule to these inputs")
 
         concept = inputs[0]
@@ -222,7 +239,6 @@ class SizeRule(ProductionRule):
         else:
             default_domain = TupleDomain(tuple(domains))
 
-
         def symbolic_definition(*args):
             # args corresponds to free argument translations.
             free_args = list(args)
@@ -274,8 +290,9 @@ class SizeRule(ProductionRule):
 
         self._transform_examples_predicate(new_concept, concept, indices_to_quantify)
         return new_concept
-    
-    def _insert_quantified_placeholders(self,
+
+    def _insert_quantified_placeholders(
+        self,
         args: Tuple[str, ...],
         indices_to_quantify: List[int],
         input_arity: int,
@@ -299,9 +316,7 @@ class SizeRule(ProductionRule):
                 full.append(args[free_index])
                 free_index += 1
         return tuple(full)
-    
-    
-    
+
     def _transform_examples_set(self, new_concept: Entity, concept: Entity):
         for ex in concept.examples.get_examples():
             if not isinstance(ex.value, tuple):
@@ -375,12 +390,12 @@ class SizeRule(ProductionRule):
 def test_tau_example_transformation():
     """
     Test that the example transformation for tau works as expected.
-    
+
     We add several examples to the divides concept:
       - For n=4, we add examples (1,4), (2,4), (4,4) → expected tau(4)=3.
       - For n=6, we add examples (1,6), (2,6), (3,6), (6,6) → expected tau(6)=4.
       - For n=12, we add examples (1,12), (2,12), (3,12), (4,12), (6,12), (12,12) → expected tau(12)=6.
-    
+
     After applying the SizeRule (with indices_to_quantify=[0]), the tau concept's
     examples should group by the free argument (n) and count the distinct divisors.
     """
@@ -388,12 +403,12 @@ def test_tau_example_transformation():
 
     # Create a size rule
     size_rule = SizeRule()
-    
+
     # Test get_input_types
     print("\nTesting get_input_types:")
     input_types = size_rule.get_input_types()
     print(f"Expected input types: {input_types}")
-    
+
     # Test get_valid_parameterizations for divides
     print("\nTesting get_valid_parameterizations for divides:")
     valid_params = size_rule.get_valid_parameterizations(divides)
@@ -438,7 +453,7 @@ def test_tau_example_transformation():
 def test_size():
     """Test the size production rule"""
     print("\n=== Testing Size Production Rule ===")
-    
+
     # Test tau example transformation
     print("\nRunning tau example transformation test...")
     test_tau_example_transformation()
