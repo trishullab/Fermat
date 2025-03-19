@@ -167,6 +167,9 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
     equivalence_idx = next(
         i for i, rule in enumerate(env.rules) if isinstance(rule, EquivalenceRule)
     )
+    applicability_idx = next(
+        i for i, rule in enumerate(env.rules) if isinstance(rule, ApplicabilityRule)
+    )
 
     # Step 1: Create successor concept and add it to the graph
     successor = create_successor_concept()

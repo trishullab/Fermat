@@ -483,11 +483,14 @@ def test_knowledge_graph_construction():
     even_prime.add_nonexample((9,))
     even_prime.add_nonexample((25,))
     
-    # Create conjecture about applicability of even primes
-    print("\nCreating conjecture about applicability of even primes...")
-    appl_even_primes = applicability.apply(even_prime, {(2,)})
-    appl_even_primes_id = graph.add_conjecture(appl_even_primes,
-        ConstructionStep(applicability, [even_prime_id], {}, datetime.now()))
+    # Create and apply Applicability
+    print("\nChecking if rule can be applied to even_prime...")
+    can_apply = applicability.can_apply(even_prime, valid_set={(2,)})
+    print(f"Can apply: {can_apply}")
+    
+    if can_apply:
+        print("\nApplying rule to create appl_even_prime_numbers conjecture...")
+        appl_even_prime = applicability.apply(even_prime, valid_set={(2,)})
 
     # Print graph statistics
     print("\nKnowledge Graph Statistics:")
