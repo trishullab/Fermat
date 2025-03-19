@@ -42,7 +42,10 @@ class SizeRule(ProductionRule):
     def __init__(self):
         super().__init__(
             name="size",
-            description="Creates a concept returning the size (cardinality) of a set or a predicate-defined set by quantifying over specified arguments",
+            description=(
+                "Creates a concept returning the size (cardinality) of a set or a "
+                "predicate-defined set by quantifying over specified arguments"
+            ),
             type="Concept",
         )
 
