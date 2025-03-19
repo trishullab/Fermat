@@ -124,17 +124,27 @@ class ApplicabilityRule(ProductionRule):
         print("✓ Valid concept for applicability conjecture")
         return True
     
-    def apply(self, *inputs: Entity, valid_set: Set, target_value: Optional[Any] = None) -> Entity:
+    def apply(self, *inputs: Entity, valid_set: Optional[Set] = None, target_value: Optional[Any] = None, **params) -> Entity:
         """
-        Apply the applicability rule to create a new conjecture.
+        Apply the applicability rule to generate a conjecture.
         
-        For predicates P: A₁ × ... × Aₙ → Bool, produces:
-        ∀x₁...xₙ. P(x₁,...,xₙ) ↔ x₁,...,xₙ ∈ S        
-        For functions f: A₁ × ... × Aₙ → B and value v, produces:
-        ∀x₁...xₙ. f(x₁,...,xₙ) = v ↔ x₁,...,xₙ ∈ S
+        Args:
+            *inputs: Either:
+                    - A predicate concept and a set of valid tuples
+                    - A function concept, target value concept, and a set of valid tuples
+            valid_set: Set of tuples that satisfy the concept (can also be provided in params)
+            target_value: Optional target value for function concepts (can also be provided in params)
+            **params: Additional parameters including valid_set and target_value if not provided as kwargs
+            
+        Returns:
+            A conjecture stating that the concept is satisfied exactly on the valid set
         """
+        # Extract valid_set and target_value from either kwargs or params
+        valid_set = valid_set if valid_set is not None else params.get('valid_set')
+        target_value = target_value if target_value is not None else params.get('target_value')
+        
         if not self.can_apply(*inputs, valid_set=valid_set, target_value=target_value):
-            raise ValueError("Cannot apply Applicability to these inputs")
+            raise ValueError("Cannot apply Applicability rule with given inputs and parameters")
             
         concept = inputs[0]
         arity = concept.examples.example_structure.input_arity

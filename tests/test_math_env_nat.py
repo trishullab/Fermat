@@ -670,10 +670,10 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 # Get the ID of the newly created even_square concept
                 even_prime_id = info['new_entities'][0]
                 
-                # Rename the concept to "even_square"
+                # Rename the concept to "even_prime"
                 graph.nodes[even_prime_id]["entity"].name = "even_prime"
                 
-                # Add examples for even_square
+                # Add examples for even_prime
                 even_prime = graph.nodes[even_prime_id]["entity"]
                 even_prime.add_example((2,)) 
                 even_prime.add_nonexample((1,))  # 1 is odd
@@ -685,7 +685,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                     ValidAction(
                         rule_idx=applicability_idx,
                         input_nodes=[even_prime_id],
-                        params={}
+                        params={"valid_set": {(2,)}}
                     )
                 )
                 
@@ -694,7 +694,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 next_graph, reward, done, truncated, info = env.step(action)
                 graph = next_graph
                 
-                # Get the ID of the newly created even_square_div4 conjecture
+                # Get the ID of the newly created appl_even_prime conjecture
                 appl_even_prime = info['new_entities'][0]
 
             # If we want to add more actions that depend on the newly created entities,
@@ -753,8 +753,8 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
     print(f"Conjectures created: {conjecture_names}")
 
     assert (
-        len(graph.get_all_conjectures()) == 2
-    )  # no_prime_squares and even_square_div4
+        len(graph.get_all_conjectures()) == 3
+    )  # no_prime_squares, even_square_div4, and appl_even_prime
 
 
 def test_action_enumeration_validation(initial_graph, production_rules):

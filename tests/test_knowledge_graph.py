@@ -474,7 +474,7 @@ def test_knowledge_graph_construction():
         ConstructionStep(compose, [is_even_id, is_prime_id], {}, datetime.now()))
 
     # Add construction edges
-    graph.add_construction_edge(is_even_id, is_prime_id)
+    graph.add_construction_edge(is_even_id, even_prime_id)
     graph.add_construction_edge(is_prime_id, even_prime_id)
 
     # Add examples for even_prime
