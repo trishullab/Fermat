@@ -11,6 +11,7 @@ frame.interestingness.base module
    :members:
    :undoc-members:
    :show-inheritance:
+   :noindex:
 
 frame.interestingness.comprehensibility module
 ----------------------------------------------
@@ -19,6 +20,7 @@ frame.interestingness.comprehensibility module
    :members:
    :undoc-members:
    :show-inheritance:
+   :noindex:
 
 frame.interestingness.parsimony module
 --------------------------------------
@@ -27,6 +29,7 @@ frame.interestingness.parsimony module
    :members:
    :undoc-members:
    :show-inheritance:
+   :noindex:
 
 Module contents
 ---------------
@@ -35,3 +38,4 @@ Module contents
    :members:
    :undoc-members:
    :show-inheritance:
+   :noindex:

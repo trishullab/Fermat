@@ -1,31 +1,48 @@
 #!/bin/bash
-# Script to regenerate the documentation
+# Script to update documentation modules and build HTML
 
-# Parse command line arguments
-SERVE=false
-while [[ "$#" -gt 0 ]]; do
-    case $1 in
-        --serve) SERVE=true ;;
-        *) echo "Unknown parameter: $1"; exit 1 ;;
-    esac
-    shift
-done
+# =================================================
+#  FRAME Documentation Generator
+#  This script generates Sphinx documentation
+#  including all modules: productions, environments,
+#  interestingness metrics, policies,
+#  and demonstrations
+# =================================================
 
-# Remove the build directory to force a complete rebuild
-rm -rf build
+# Set script to exit on any error
+set -e
 
-# Generate API documentation
-sphinx-apidoc -o source/api ../frame -f
+# Display header
+echo "=========================================="
+echo "  Generating FRAME Documentation"
+echo "=========================================="
 
-# Build HTML documentation
+# Get the directory of this script
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+cd "$SCRIPT_DIR"
+
+echo "Updating production rules documentation..."
+python update_production_docs.py
+
+echo "Updating environments documentation..."
+python update_environments_docs.py
+
+echo "Updating interestingness metrics documentation..."
+python update_interestingness_docs.py
+
+echo "Updating policies documentation..."
+python update_policies_docs.py
+
+echo "Updating demonstrations documentation..."
+python update_demonstrations_docs.py
+
+echo "Building HTML documentation..."
 make html
 
-echo "Documentation built in build/html/"
-echo "Open build/html/index.html in your web browser to view it."
-
-# Serve the documentation if requested
-if [ "$SERVE" = true ]; then
-    echo "Starting local server at http://localhost:8000"
-    echo "Press Ctrl+C to stop the server"
-    cd build/html && python -m http.server 8000
-fi 
+echo "=========================================="
+echo "  Documentation built successfully!"
+echo "  HTML output is in build/html/"
+echo "  To view documentation, run:"
+echo "  python -m http.server -d build/html 8000"
+echo "  And open http://localhost:8000 in your browser"
+echo "==========================================" 

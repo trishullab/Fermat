@@ -10,7 +10,12 @@ Welcome to FRAME's documentation!
    :maxdepth: 2
    :caption: Contents:
 
-   api/modules
+   overview
+   frame/knowledge_base
+   frame/productions
+   frame/environments
+   frame/interestingness
+   frame/policies
 
 
 Indices and tables

@@ -11,6 +11,7 @@ frame.policies.base module
    :members:
    :undoc-members:
    :show-inheritance:
+   :noindex:
 
 frame.policies.concept\_biased\_random\_policy module
 -----------------------------------------------------
@@ -19,6 +20,7 @@ frame.policies.concept\_biased\_random\_policy module
    :members:
    :undoc-members:
    :show-inheritance:
+   :noindex:
 
 frame.policies.heuristic\_policy module
 ---------------------------------------
@@ -27,6 +29,7 @@ frame.policies.heuristic\_policy module
    :members:
    :undoc-members:
    :show-inheritance:
+   :noindex:
 
 frame.policies.rule\_balanced\_random\_policy module
 ----------------------------------------------------
@@ -35,6 +38,7 @@ frame.policies.rule\_balanced\_random\_policy module
    :members:
    :undoc-members:
    :show-inheritance:
+   :noindex:
 
 Module contents
 ---------------
@@ -43,3 +47,4 @@ Module contents
    :members:
    :undoc-members:
    :show-inheritance:
+   :noindex:

@@ -58,6 +58,8 @@ python -m pytest
 
 2. **Regenerate the Documentation**: When you make changes to the codebase, run `./generate_docs.sh` from the `docs` directory to regenerate the documentation.
 
+3. **Serving the Documentation**: When you want to serve the documentation, run `./serve_docs.sh` from the `docs` directory to serve the generated documentation.
+
 ## What's Included in the Documentation
 
 - **Module Documentation**: Documentation for all your Python modules, including classes, functions, and variables.
