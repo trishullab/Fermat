@@ -167,17 +167,29 @@ class TestPredicateSizeRule:
         """Test quantifying over a single argument."""
         # Create tau function (counts divisors)
         tau = size_rule.apply(divides_predicate, indices_to_quantify=[0])
+        assert tau.name == "size_of_(divides_indices_[0])"
+        assert tau.examples.example_structure.input_arity == 1
+        # has no computational implementation for now
 
         # Create sigma_0 function (counts numbers that divide n)
         sigma_0 = size_rule.apply(divides_predicate, indices_to_quantify=[1])
+        assert sigma_0.name == "size_of_(divides_indices_[1])"
+        assert sigma_0.examples.example_structure.input_arity == 1
+        # has no computational implementation for now
 
     def test_multi_arg_quantification(self, size_rule, multi_arg_predicate):
         """Test quantifying over multiple arguments."""
         # Quantify over first two arguments
         size_ab = size_rule.apply(multi_arg_predicate, indices_to_quantify=[0, 1])
+        assert size_ab.name == "size_of_(sum_equals_product_indices_[0, 1])"
+        assert size_ab.examples.example_structure.input_arity == 1
+        # has no computational implementation for now
 
         # Quantify over all arguments
         size_abc = size_rule.apply(multi_arg_predicate, indices_to_quantify=[0, 1, 2])
+        assert size_abc.name == "size_of_(sum_equals_product_indices_[0, 1, 2])"
+        assert size_abc.examples.example_structure.input_arity == 0
+        # has no computational implementation for now
 
     def test_predicate_example_transformation(self, size_rule, divides_predicate):
         """Test example transformation for predicate concepts."""
@@ -301,16 +313,28 @@ class TestSizeRuleIntegration:
         solutions_for_c = size_rule.apply(
             multi_arg_predicate, indices_to_quantify=[0, 1]
         )
+        assert solutions_for_c.name == "size_of_(sum_equals_product_indices_[0, 1])"
+        assert solutions_for_c.examples.example_structure.input_arity == 1
+        # has no computational implementation for now
 
         # Count solutions for each value of a
         solutions_for_a = size_rule.apply(
             multi_arg_predicate, indices_to_quantify=[1, 2]
         )
+        assert solutions_for_a.name == "size_of_(sum_equals_product_indices_[1, 2])"
+        assert solutions_for_a.examples.example_structure.input_arity == 1
+        # has no computational implementation for now
 
     def test_composition_with_other_rules(self, size_rule, equals_predicate):
         """Test composition with other rules."""
         # Create a concept that counts numbers equal to a given value
         count_equals = size_rule.apply(equals_predicate, indices_to_quantify=[1])
+        assert count_equals.name == "size_of_(equals_indices_[1])"
+        assert count_equals.examples.example_structure.input_arity == 1
+        # has no computational implementation for now
 
         # Create a concept that counts values equal to a given number
         count_equals_to = size_rule.apply(equals_predicate, indices_to_quantify=[0])
+        assert count_equals_to.name == "size_of_(equals_indices_[0])"
+        assert count_equals_to.examples.example_structure.input_arity == 1
+        # has no computational implementation for now
