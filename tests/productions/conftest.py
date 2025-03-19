@@ -1,0 +1,736 @@
+import pytest
+
+from frame.productions.concepts.match import MatchRule
+from frame.productions.concepts.compose import ComposeRule
+from frame.productions.concepts.specialize import SpecializeRule
+from frame.productions.concepts.size import SizeRule
+from frame.knowledge_base.entities import (
+    ConceptApplication,
+    Concept,
+    ExampleType,
+    ExampleStructure,
+    ConceptType,
+    Set,
+    NatDomain,
+    Equals,
+    Exists,
+    And,
+    Lambda,
+    Zero,
+    Succ,
+    Nat,
+    Var,
+)
+from frame.knowledge_base.demonstrations import (
+    multiplication,
+    addition,
+    SetCardinality,
+    proper_divisors,
+    divides,
+    less_than,
+    is_prime,
+)
+
+
+@pytest.fixture
+def square():
+    """Create a concept that squares a number."""
+    concept = Concept(
+        name="square",
+        description="Square a number",
+        symbolic_definition=lambda x: ConceptApplication(multiplication, x, x),
+        computational_implementation=lambda x: x * x,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=1,
+        ),
+    )
+    # Add examples for 0 through 9
+    for i in range(20):
+        concept.add_example((i, i * i))
+
+    return concept
+
+
+@pytest.fixture
+def is_square():
+    """Create a concept that tests if a number is a perfect square."""
+    concept = Concept(
+        name="is_square",
+        description="Test if a number is a perfect square",
+        symbolic_definition=lambda n: Exists(
+            "k",
+            NatDomain(),
+            Equals(n, ConceptApplication(multiplication, Var("k"), Var("k"))),
+        ),
+        computational_implementation=lambda n: int(n**0.5) ** 2 == n,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1,
+        ),
+    )
+    # Add examples for perfect squares 0 through 16
+    for i in range(20):
+        concept.add_example((i * i,))
+
+    # Add nonexamples for non-squares
+    for i in range(1, 20):
+        concept.add_nonexample((i * i + 1,))
+
+    return concept
+
+
+@pytest.fixture
+def is_even():
+    """Create a concept that tests if a number is even."""
+    concept = Concept(
+        name="is_even",
+        description="A number divisible by 2",
+        symbolic_definition=lambda n: ConceptApplication(divides, Nat(2), n),
+        computational_implementation=lambda n: n % 2 == 0,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1,
+        ),
+    )
+    # Add examples for even numbers 0 through 16
+    for i in range(20):
+        if i % 2 == 0:
+            concept.add_example((i,))
+
+    # Add nonexamples for odd numbers 1 through 15
+    for i in range(20):
+        if i % 2 == 1:
+            concept.add_nonexample((i,))
+
+    return concept
+
+
+@pytest.fixture
+def proper_divisors_count():
+    """Create a concept for checking number of proper divisors."""
+    concept = Concept(
+        name="proper_divisors_count",
+        description="Checks if k is the number of proper divisors of n",
+        symbolic_definition=lambda n, k: Equals(
+            k, SetCardinality(ConceptApplication(proper_divisors, n))
+        ),
+        computational_implementation=lambda n, k: len(proper_divisors.compute(n)) == k,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=2,
+        ),
+    )
+
+    # Add examples
+    for i in range(1, 20):
+        concept.add_example((i, len(proper_divisors.compute(i))))
+
+    # Add nonexamples (not exhaustive)
+    concept.add_nonexample((4, 3))  # 4 doesn't have three proper divisors
+    concept.add_nonexample((6, 2))  # 6 doesn't have two proper divisors
+    concept.add_nonexample((8, 2))  # 8 doesn't have two proper divisors
+    concept.add_nonexample((7, 2))  # 7 doesn't have two proper divisors
+
+    return concept
+
+
+@pytest.fixture
+def tau_function_concept():
+    """Create a concept for the tau function."""
+    concept = Concept(
+        name="tau",
+        description="The number of divisors of n",
+        symbolic_definition=lambda n: SetCardinality(
+            Set(
+                domain=NatDomain(),
+                predicate=Lambda(
+                    "d",
+                    And(
+                        ConceptApplication(divides, Var("d"), n),
+                        ConceptApplication(less_than, Zero(), Var("d")),
+                    ),
+                ),
+            )
+        ),
+        computational_implementation=lambda n: len(
+            {i for i in range(1, n + 1) if n % i == 0},
+        ),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=1,
+        ),
+    )
+
+    # Add examples
+    for n in range(1, 20):
+        concept.add_example((n, len({i for i in range(1, n + 1) if n % i == 0})))
+
+    return concept
+
+
+@pytest.fixture
+def greater_than():
+    """Create a binary predicate for greater than."""
+    concept = Concept(
+        name="greater_than",
+        description="a > b if not (a ≤ b)",
+        symbolic_definition=lambda a, b: Exists(
+            "m", NatDomain(), Equals(b, addition(a, Var("m")))
+        ),
+        computational_implementation=lambda a, b: a > b,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=2,
+        ),
+        lean4_translation=lambda a, b: f"({a} > {b})",
+        prolog_translation=lambda a, b: f"({a} > {b})",
+        z3_translation=lambda a, b: f"(> {a} {b})",
+    )
+
+    # Add examples
+    for i in range(1, 10):
+        for j in range(1, 10):
+            if i > j:
+                concept.add_example((i, j))
+
+    # Add nonexamples (not exhaustive)
+    concept.add_nonexample((3, 5))  # 3 is not > 5
+    concept.add_nonexample((2, 2))  # 2 is not > 2
+    concept.add_nonexample((1, 7))  # 1 is not > 7
+
+    return concept
+
+
+@pytest.fixture
+def zero_concept():
+    """Create a constant concept for zero."""
+    concept = Concept(
+        name="zero",
+        description="The number zero",
+        symbolic_definition=lambda: Nat(0),
+        computational_implementation=lambda: 0,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=0,
+        ),
+    )
+    concept.add_example((0,))
+    return concept
+
+
+@pytest.fixture
+def one_concept():
+    """Create a constant concept for one."""
+    concept = Concept(
+        name="one",
+        description="The number one",
+        symbolic_definition=lambda: Nat(1),
+        computational_implementation=lambda: 1,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=0,
+        ),
+    )
+    concept.add_example((1,))
+    return concept
+
+
+@pytest.fixture
+def two_concept():
+    """Create a constant concept for two."""
+    concept = Concept(
+        name="two",
+        description="The number two",
+        symbolic_definition=lambda: Nat(2),
+        computational_implementation=lambda: 2,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=0,
+        ),
+    )
+    concept.add_example((2,))
+    return concept
+
+
+@pytest.fixture
+def three_concept():
+    """Create a constant concept for three."""
+    concept = Concept(
+        name="three",
+        description="The number three",
+        symbolic_definition=lambda: Nat(3),
+        computational_implementation=lambda: 3,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=0,
+        ),
+    )
+    concept.add_example((3,))
+    return concept
+
+
+@pytest.fixture
+def multi_output_function():
+    """Create a function with multiple outputs (for testing error cases)."""
+    concept = Concept(
+        name="multi_output",
+        description="A function that returns multiple values",
+        symbolic_definition=lambda x: (x, x + 1),
+        computational_implementation=lambda x: (x, x + 1),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+            ),
+            input_arity=1,
+        ),
+    )
+    # Add examples
+    for i in range(5):
+        concept.add_example((i, i, i + 1))
+    return concept
+
+
+@pytest.fixture
+def successor_concept():
+    """Create a concept for the successor function."""
+    concept = Concept(
+        name="successor",
+        description="The successor function n -> n+1",
+        symbolic_definition=lambda n: Succ(n),
+        computational_implementation=lambda n: n + 1,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=1,
+        ),
+    )
+
+    # Add examples
+    for i in range(10):
+        concept.add_example((i, i + 1))
+
+    return concept
+
+
+@pytest.fixture
+def multiply():
+    """Create a binary multiplication concept for testing."""
+    concept = Concept(
+        name="multiply",
+        description="Multiplication of two numbers",
+        symbolic_definition=lambda a, b: ConceptApplication(multiplication, a, b),
+        computational_implementation=lambda a, b: a * b,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+            ),
+            input_arity=2,
+        ),
+        lean4_translation=lambda a, b: f"({a} * {b})",
+        prolog_translation=lambda a, b: f"times({a}, {b}, Result)",
+        z3_translation=lambda a, b: f"(* {a} {b})",
+    )
+
+    # Add examples
+    for i in range(10):
+        for j in range(10):
+            concept.add_example((i, j, i * j))
+    for i in range(10):
+        for j in range(10):
+            concept.add_nonexample((i, j, i * j + 1))
+
+    return concept
+
+
+@pytest.fixture
+def multiply3():
+    """Create a ternary multiplication concept for testing."""
+    concept = Concept(
+        name="multiply3",
+        description="Multiplication of three numbers",
+        symbolic_definition=lambda a, b, c: ConceptApplication(
+            multiplication,
+            ConceptApplication(multiplication, a, b),
+            c,
+        ),
+        computational_implementation=lambda a, b, c: a * b * c,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+            ),
+            input_arity=3,
+        ),
+        lean4_translation=lambda a, b, c: f"({a} * {b} * {c})",
+        prolog_translation=lambda a, b, c: f"times3({a}, {b}, {c}, Result)",
+        z3_translation=lambda a, b, c: f"(* {a} (* {b} {c}))",
+    )
+
+    # Add examples
+    for i in range(10):
+        for j in range(10):
+            for k in range(10):
+                concept.add_example((i, j, k, i * j * k))
+
+    for i in range(5):
+        for j in range(5):
+            for k in range(5):
+                concept.add_nonexample((i, j, k, i * j * k + 1))
+
+    return concept
+
+
+@pytest.fixture
+def add2():
+    """Create a concept that adds 2 to a number."""
+    concept = Concept(
+        name="add2",
+        description="Add 2 to a number",
+        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(2)),
+        computational_implementation=lambda x: x + 2,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=1,
+        ),
+    )
+    # Add examples for 0 through 9
+    for i in range(10):
+        concept.add_example((i, i + 2))
+    return concept
+
+
+@pytest.fixture
+def add3():
+    """Create a concept that adds 3 to a number."""
+    concept = Concept(
+        name="add3",
+        description="Add 3 to a number",
+        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(3)),
+        computational_implementation=lambda x: x + 3,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=1,
+        ),
+    )
+    # Add examples for 0 through 9
+    for i in range(10):
+        concept.add_example((i, i + 3))
+
+    return concept
+
+
+@pytest.fixture
+def add_two_numbers():
+    """Create a binary addition concept for testing."""
+    concept = Concept(
+        name="add_two_numbers",
+        description="Addition of two numbers",
+        symbolic_definition=lambda a, b: ConceptApplication(addition, a, b),
+        computational_implementation=lambda a, b: a + b,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+            ),
+            input_arity=2,
+        ),
+    )
+
+    # Add examples
+    for i in range(10):
+        for j in range(10):
+            concept.add_example((i, j, i + j))
+    for i in range(10):
+        for j in range(10):
+            concept.add_nonexample((i, j, i + j + 1))
+
+    return concept
+
+
+@pytest.fixture
+def add_three_numbers():
+    """Create a ternary addition concept for testing."""
+    concept = Concept(
+        name="add_three_numbers",
+        description="Addition of three numbers",
+        symbolic_definition=lambda a, b, c: ConceptApplication(
+            addition,
+            ConceptApplication(addition, a, b),
+            c,
+        ),
+        computational_implementation=lambda a, b, c: a + b + c,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+            ),
+            input_arity=3,
+        ),
+    )
+
+    # Add examples
+    for i in range(10):
+        for j in range(10):
+            for k in range(10):
+                concept.add_example((i, j, k, i + j + k))
+    # Add nonexamples
+    for i in range(10):
+        for j in range(10):
+            for k in range(10):
+                concept.add_nonexample((i, j, k, i + j + k + 1))
+
+    return concept
+
+
+@pytest.fixture
+def many_args_concept():
+    """Create a concept with many arguments for testing."""
+    concept = Concept(
+        name="many_args",
+        description="A function with many arguments",
+        symbolic_definition=lambda a, b, c, d, e, f, g, h: Set(
+            domain=NatDomain(), elements=[a, b, c, d, e, f, g, h]
+        ),
+        computational_implementation=lambda a, b, c, d, e, f, g, h: {
+            a,
+            b,
+            c,
+            d,
+            e,
+            f,
+            g,
+            h,
+        },
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC,) * 8 + (ExampleType.SET,),
+            input_arity=8,
+        ),
+    )
+    return concept
+
+
+@pytest.fixture
+def mixed_types_concept():
+    """Create a concept with mixed argument types for testing type compatibility."""
+    concept = Concept(
+        name="mixed_types",
+        description="A function with mixed argument types",
+        symbolic_definition=lambda a, b, c: ConceptApplication(
+            ConceptApplication(
+                addition,
+                a,
+                ConceptApplication(SetCardinality, b),
+            ),
+            c,
+        ),
+        computational_implementation=lambda a, b, c: a + len(b) + c,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(
+                ExampleType.NUMERIC,
+                ExampleType.SET,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+            ),
+            input_arity=3,
+        ),
+    )
+    return concept
+
+
+@pytest.fixture
+def equals_predicate():
+    """Create a predicate concept for testing."""
+    concept = Concept(
+        name="equals",
+        description="Equality of two numbers",
+        symbolic_definition=lambda a, b: Equals(a, b),
+        computational_implementation=lambda a, b: a == b,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=2,
+        ),
+    )
+
+    for i in range(10):
+        for j in range(10):
+            concept.add_example((i, i))
+
+    for i in range(10):
+        for j in range(10):
+            if i != j:
+                concept.add_nonexample((i, j))
+
+    return concept
+
+
+@pytest.fixture
+def set_of_divisors_concept():
+    """Create a concept that returns a set."""
+    concept = Concept(
+        name="set_of_divisors",
+        description="Returns the set of divisors of a number",
+        symbolic_definition=lambda n: Set(
+            domain=NatDomain(),
+            predicate=Lambda("x", ConceptApplication(divides, Var("x"), n)),
+        ),
+        computational_implementation=lambda n: {
+            i for i in range(1, n + 1) if n % i == 0
+        },
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.SET),
+            input_arity=1,
+        ),
+    )
+
+    # Add examples
+    concept.add_example((1, {1}))
+    concept.add_example((2, {1, 2}))
+    concept.add_example((3, {1, 3}))
+    concept.add_example((4, {1, 2, 4}))
+    concept.add_example((6, {1, 2, 3, 6}))
+    concept.add_example((8, {1, 2, 4, 8}))
+    concept.add_example((12, {1, 2, 3, 4, 6, 12}))
+
+    return concept
+
+
+@pytest.fixture
+def divides_predicate():
+    """Create a divides predicate for testing."""
+    concept = Concept(
+        name="divides",
+        description="Checks if one number divides another",
+        symbolic_definition=lambda a, b: Equals(
+            ConceptApplication(divides, a, b),
+        ),
+        computational_implementation=lambda a, b: b % a == 0,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=2,
+        ),
+    )
+
+    # Add some examples for testing
+    for i in range(1, 20):
+        for j in range(1, 20):
+            if j % i == 0:
+                concept.add_example((i, j))
+            else:
+                concept.add_nonexample((i, j))
+
+    return concept
+
+
+@pytest.fixture
+def prime_of_form_n2_plus_n_plus_1_predicate():
+    """Create a unary predicate for prime numbers of the form n^2 + n + 1."""
+    concept = Concept(
+        name="is_prime_of_form_n2_plus_n_plus_1",
+        description="Checks if a number is prime and of the form n^2 + n + 1",
+        symbolic_definition=lambda p: Exists(
+            "n",
+            NatDomain(),
+            And(
+                ConceptApplication(is_prime, p),
+                Equals(
+                    ConceptApplication(
+                        addition,
+                        ConceptApplication(
+                            addition,
+                            ConceptApplication(multiplication, Var("n"), Var("n")),
+                            Var("n"),
+                        ),
+                        Nat(1),
+                    ),
+                    p,
+                ),
+            ),
+        ),
+        computational_implementation=lambda p: p > 1
+        and all(p % i != 0 for i in range(2, int(p**0.5) + 1))
+        and any(p == n**2 + n + 1 for n in range(int(p**0.5) + 1)),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1,
+        ),
+    )
+
+    # Add examples
+    for i in range(2, 20):
+        if all(i % j != 0 for j in range(2, int(i**0.5) + 1)) and any(
+            i == n**2 + n + 1 for n in range(int(i**0.5) + 1)
+        ):
+            concept.add_example((i,))
+        else:
+            concept.add_nonexample((i,))
+
+    return concept
+
+
+@pytest.fixture
+def multi_arg_predicate():
+    """Create a predicate with multiple arguments for testing different quantification patterns."""
+    concept = Concept(
+        name="sum_equals_product",
+        description="Checks if a + b + c = a * b * c",
+        symbolic_definition=lambda a, b, c: Equals(
+            ConceptApplication(addition, ConceptApplication(addition, a, b), c),
+            ConceptApplication(
+                multiplication, ConceptApplication(multiplication, a, b), c
+            ),
+        ),
+        computational_implementation=lambda a, b, c: a + b + c == a * b * c,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+            ),
+            input_arity=3,
+        ),
+    )
+
+    # Add examples
+    for i in range(10):
+        for j in range(10):
+            for k in range(10):
+                if i + j + k == i * j * k:
+                    concept.add_example((i, j, k))
+                else:
+                    concept.add_nonexample((i, j, k))
+
+    return concept

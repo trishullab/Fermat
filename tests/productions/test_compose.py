@@ -4,18 +4,8 @@ from frame.knowledge_base.entities import (
     ConceptType,
     ExampleType,
     ExampleStructure,
-    Nat,
-    NatDomain,
-    Var,
-    Equals,
-    Exists,
-    ConceptApplication,
 )
-from frame.knowledge_base.demonstrations import (
-    addition,
-    multiplication,
-    divides,
-)
+
 from frame.productions.concepts.compose import ComposeRule
 
 # ==============================
@@ -27,151 +17,6 @@ from frame.productions.concepts.compose import ComposeRule
 def compose_rule():
     """Create a fresh ComposeRule instance for each test."""
     return ComposeRule()
-
-
-@pytest.fixture
-def add2():
-    """Create a concept that adds 2 to a number."""
-    concept = Concept(
-        name="add2",
-        description="Add 2 to a number",
-        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(2)),
-        computational_implementation=lambda x: x + 2,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-    # Add examples for 0 through 9
-    for i in range(10):
-        concept.add_example((i, i + 2))
-    return concept
-
-
-@pytest.fixture
-def add3():
-    """Create a concept that adds 3 to a number."""
-    concept = Concept(
-        name="add3",
-        description="Add 3 to a number",
-        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(3)),
-        computational_implementation=lambda x: x + 3,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-    # Add examples for 0 through 9
-    for i in range(10):
-        concept.add_example((i, i + 3))
-
-    return concept
-
-
-@pytest.fixture
-def square():
-    """Create a concept that squares a number."""
-    concept = Concept(
-        name="square",
-        description="Square a number",
-        symbolic_definition=lambda x: ConceptApplication(multiplication, x, x),
-        computational_implementation=lambda x: x * x,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-    # Add examples for 0 through 9
-    for i in range(10):
-        concept.add_example((i, i * i))
-
-    return concept
-
-
-@pytest.fixture
-def is_square():
-    """Create a concept that tests if a number is a perfect square."""
-    concept = Concept(
-        name="is_square",
-        description="Test if a number is a perfect square",
-        symbolic_definition=lambda n: Exists(
-            "k",
-            NatDomain(),
-            Equals(n, ConceptApplication(multiplication, Var("k"), Var("k"))),
-        ),
-        computational_implementation=lambda n: int(n**0.5) ** 2 == n,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC,),
-            input_arity=1,
-        ),
-    )
-    # Add examples for perfect squares 0 through 16
-    for i in range(17):
-        concept.add_example((i * i,))
-
-    # Add nonexamples for non-squares
-    for i in range(17):
-        if i * i != 0:
-            concept.add_nonexample((i * i + 1,))
-
-    return concept
-
-
-@pytest.fixture
-def is_even():
-    """Create a concept that tests if a number is even."""
-    concept = Concept(
-        name="is_even",
-        description="A number divisible by 2",
-        symbolic_definition=lambda n: ConceptApplication(divides, Nat(2), n),
-        computational_implementation=lambda n: n % 2 == 0,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC,),
-            input_arity=1,
-        ),
-    )
-    # Add examples for even numbers 0 through 16
-    for i in range(17):
-        if i % 2 == 0:
-            concept.add_example((i,))
-
-    # Add nonexamples for odd numbers 1 through 15
-    for i in range(17):
-        if i % 2 == 1:
-            concept.add_nonexample((i,))
-
-    return concept
-
-
-@pytest.fixture
-def multiplication():
-    """Create a concept that multiplies two numbers."""
-    concept = Concept(
-        name="multiplication",
-        description="Multiply two numbers",
-        symbolic_definition=lambda x, y: ConceptApplication(multiplication, x, y),
-        computational_implementation=lambda x, y: x * y,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-            ),
-            input_arity=2,
-        ),
-    )
-    # Add examples for multiplication
-    for i in range(10):
-        for j in range(10):
-            concept.add_example((i, j, i * j))
-
-    return concept
 
 
 # ==============================
@@ -250,15 +95,18 @@ class TestFunctionComposition:
                 ex.value == expected for ex in examples
             ), f"Should have example {expected}"
 
-    def test_binary_function_composition(self, compose_rule, multiplication):
+    def test_binary_function_composition(self, compose_rule, multiply):
         """Test composing multiplication with itself to create triple product."""
         # Map output of first multiplication to first input of second multiplication
         triple_product = compose_rule.apply(
-            multiplication, multiplication, output_to_input_map={0: 0}
+            multiply, multiply, output_to_input_map={0: 0}
         )
 
         # Test the composition
-        assert triple_product.name == "compose_(multiplication_with_multiplication_output_to_input_map={0: 0})"
+        assert (
+            triple_product.name
+            == "compose_(multiply_with_multiply_output_to_input_map={0: 0})"
+        )
         assert triple_product.compute(2, 3, 4) == 24, "2 * 3 * 4 should be 24"
         assert triple_product.compute(1, 2, 3) == 6, "1 * 2 * 3 should be 6"
         assert triple_product.compute(2, 2, 2) == 8, "2 * 2 * 2 should be 8"
@@ -293,7 +141,10 @@ class TestFunctionComposition:
         square_of_add5 = compose_rule.apply(add5, square, output_to_input_map={0: 0})
 
         # Test the final composition
-        assert square_of_add5.name == "compose_(compose_(add3_with_add2_output_to_input_map={0: 0})_with_square_output_to_input_map={0: 0})"
+        assert (
+            square_of_add5.name
+            == "compose_(compose_(add3_with_add2_output_to_input_map={0: 0})_with_square_output_to_input_map={0: 0})"
+        )
 
         # Verify the computation: square(add5(x))
         # For x=0: add5(0)=5, square(5)=25
@@ -383,7 +234,10 @@ class TestFunctionToPredicateComposition:
         square_is_even = compose_rule.apply(square, is_even, output_to_input_map={0: 0})
 
         # Test the composition name
-        assert square_is_even.name == "compose_(square_with_is_even_output_to_input_map={0: 0})"
+        assert (
+            square_is_even.name
+            == "compose_(square_with_is_even_output_to_input_map={0: 0})"
+        )
 
         # Test computation for various cases
         # True cases (square is even)
@@ -422,7 +276,10 @@ class TestFunctionToPredicateComposition:
         square_of_add2 = compose_rule.apply(add2, square, output_to_input_map={0: 0})
 
         # Test the intermediate composition
-        assert square_of_add2.name == "compose_(add2_with_square_output_to_input_map={0: 0})"
+        assert (
+            square_of_add2.name
+            == "compose_(add2_with_square_output_to_input_map={0: 0})"
+        )
 
         # Verify the computation: square(add2(x))
         # For x=0: add2(0)=2, square(2)=4
@@ -437,7 +294,10 @@ class TestFunctionToPredicateComposition:
         is_even_square_of_add2 = compose_rule.apply(
             square_of_add2, is_even, output_to_input_map={0: 0}
         )
-        assert is_even_square_of_add2.name == "compose_(compose_(add2_with_square_output_to_input_map={0: 0})_with_is_even_output_to_input_map={0: 0})"
+        assert (
+            is_even_square_of_add2.name
+            == "compose_(compose_(add2_with_square_output_to_input_map={0: 0})_with_is_even_output_to_input_map={0: 0})"
+        )
 
         # Test computation for various cases
         # True cases (square of add2 is even)
@@ -539,13 +399,19 @@ class TestComposeRuleEdgeCases:
         composed_func = compose_rule.apply(
             empty_func, empty_func, output_to_input_map={0: 0}
         )
-        assert composed_func.name == "compose_(empty_func_with_empty_func_output_to_input_map={0: 0})"
+        assert (
+            composed_func.name
+            == "compose_(empty_func_with_empty_func_output_to_input_map={0: 0})"
+        )
         assert composed_func.compute(0) == 2, "0 -> 1 -> 2"
 
         # Test function-to-predicate composition
         func_to_pred = compose_rule.apply(
             empty_func, empty_pred, output_to_input_map={0: 0}
         )
-        assert func_to_pred.name == "compose_(empty_func_with_empty_pred_output_to_input_map={0: 0})"
+        assert (
+            func_to_pred.name
+            == "compose_(empty_func_with_empty_pred_output_to_input_map={0: 0})"
+        )
         assert func_to_pred.compute(0), "0 -> 1 -> True"
         assert not func_to_pred.compute(-1), "-1 -> 0 -> False"
