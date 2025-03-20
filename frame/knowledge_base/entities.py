@@ -1493,7 +1493,7 @@ class ExampleCollection:
                 if "verification failed" in str(e):
                     raise e
                 raise ValueError(f"Verification failed: {str(e)}")
-                
+
         # Add to appropriate set
         target_set.add(example)
 
@@ -1570,6 +1570,14 @@ class Entity:
     def get_smallest_nonexamples(self, n: int) -> "List[Example]":
         """Get the n smallest nonexamples"""
         return self.examples.get_smallest_nonexamples(n)
+
+    def get_input_arity(self) -> int:
+        """Get the arity of the input"""
+        return self.examples.example_structure.input_arity
+
+    def get_component_types(self) -> Tuple[ConceptType, ...]:
+        """Get the component types"""
+        return self.examples.example_structure.component_types
 
     def verify_example(self, value: "Union[Any, Tuple[Any, ...]]") -> bool:
         """

@@ -801,11 +801,11 @@ def is_proper_divisor():
     concept = Concept(
         name="is_proper_divisor",
         description="Tests if d is a proper divisor of n (d divides n and d != n)",
-        symbolic_definition=lambda d, n: And(
+        symbolic_definition=lambda n, d: And(
             ConceptApplication(divides, d, n),
             ConceptApplication(less_than, d, n),
         ),
-        computational_implementation=lambda d, n: d > 1 and n % d == 0,
+        computational_implementation=lambda n, d: n != d and n % d == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
@@ -827,8 +827,6 @@ def is_proper_divisor():
 @pytest.fixture
 def divisor_mod_k_equals_r():
     """Create a concept that tests if d divides n and d % k == r."""
-    from frame.knowledge_base.demonstrations import divides
-    from frame.knowledge_base.entities import And, ConceptApplication, Equals
 
     concept = Concept(
         name="divisor_mod_k_equals_r",
@@ -853,14 +851,14 @@ def divisor_mod_k_equals_r():
     )
 
     # Add examples
-    for i in range(1, 20):
-        for j in range(1, 20):
+    for n in range(1, 20):
+        for d in range(n):
             for k in range(1, 20):
-                for l in range(1, 20):
-                    if i % j == 0 and j % k == l:
-                        concept.add_example((i, j, k, l))
+                for r in range(k):
+                    if d != 0 and n % d == 0 and d % k == r:
+                        concept.add_example((n, d, k, r))
                     else:
-                        concept.add_nonexample((i, j, k, l))
+                        concept.add_nonexample((n, d, k, r))
 
     return concept
 
