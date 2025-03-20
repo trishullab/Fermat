@@ -754,12 +754,12 @@ def divides_and_even():
     )
 
     # Add examples
-    for i in range(1, 20):
-        for j in range(1, 20):
-            if j % i == 0 and j % 2 == 0:
-                concept.add_example((i, j))
+    for a in range(1, 20):
+        for b in range(1, 20):
+            if a % b == 0 and b % 2 == 0:
+                concept.add_example((a, b))
             else:
-                concept.add_nonexample((i, j))
+                concept.add_nonexample((a, b))
 
     return concept
 
