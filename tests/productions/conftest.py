@@ -734,3 +734,67 @@ def multi_arg_predicate():
                     concept.add_nonexample((i, j, k))
 
     return concept
+
+
+@pytest.fixture
+def divides_and_even():
+    """Create a concept that tests if b divides a and b is even."""
+    concept = Concept(
+        name="divides_and_even",
+        description="Tests if b divides a and b is even",
+        symbolic_definition=lambda a, b: And(
+            ConceptApplication(divides, b, a), ConceptApplication(is_even, b)
+        ),
+        computational_implementation=lambda a, b: b != 0 and a % b == 0 and b % 2 == 0,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=2,
+        ),
+    )
+
+    # Add examples
+    concept.add_example((4, 2))  # 2 divides 4 and is even -> True
+    concept.add_example((6, 2))  # 2 divides 6 and is even -> True
+    concept.add_example((8, 4))  # 4 divides 8 and is even -> True
+    concept.add_example((12, 6))  # 6 divides 12 and is even -> True
+
+    # Add nonexamples
+    concept.add_nonexample((4, 3))  # 3 divides 4 but isn't even -> False
+    concept.add_nonexample((7, 2))  # 2 is even but doesn't divide 7 -> False
+    concept.add_nonexample((9, 3))  # 3 isn't even -> False
+    concept.add_nonexample((10, 5))  # 5 isn't even -> False
+
+    return concept
+
+
+@pytest.fixture
+def add_subtract():
+    """Create a function that returns multiple outputs: f(x,y) = (x+y, x*y)"""
+    concept = Concept(
+        name="add_subtract",
+        description="Function that returns both sum and product of inputs",
+        symbolic_definition=lambda x, y: (
+            ConceptApplication(addition, x, y),
+            ConceptApplication(multiplication, x, y),
+        ),
+        computational_implementation=lambda x, y: (x + y, x * y),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(
+                ExampleType.NUMERIC,  # First input
+                ExampleType.NUMERIC,  # Second input
+                ExampleType.NUMERIC,  # First output (sum)
+                ExampleType.NUMERIC,  # Second output (product)
+            ),
+            input_arity=2,  # Takes two inputs
+        ),
+    )
+
+    # Add examples
+    concept.add_example((3, 2, 5, 6))  # 3+2=5, 3*2=6
+    concept.add_example((5, 3, 8, 15))  # 5+3=8, 5*3=15
+    concept.add_example((2, 2, 4, 4))  # 2+2=4, 2*2=4
+    concept.add_example((4, 1, 5, 4))  # 4+1=5, 4*1=4
+
+    return concept
