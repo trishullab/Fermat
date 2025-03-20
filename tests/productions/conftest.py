@@ -754,25 +754,21 @@ def divides_and_even():
     )
 
     # Add examples
-    concept.add_example((4, 2))  # 2 divides 4 and is even -> True
-    concept.add_example((6, 2))  # 2 divides 6 and is even -> True
-    concept.add_example((8, 4))  # 4 divides 8 and is even -> True
-    concept.add_example((12, 6))  # 6 divides 12 and is even -> True
-
-    # Add nonexamples
-    concept.add_nonexample((4, 3))  # 3 divides 4 but isn't even -> False
-    concept.add_nonexample((7, 2))  # 2 is even but doesn't divide 7 -> False
-    concept.add_nonexample((9, 3))  # 3 isn't even -> False
-    concept.add_nonexample((10, 5))  # 5 isn't even -> False
+    for i in range(1, 20):
+        for j in range(1, 20):
+            if j % i == 0 and j % 2 == 0:
+                concept.add_example((i, j))
+            else:
+                concept.add_nonexample((i, j))
 
     return concept
 
 
 @pytest.fixture
-def add_subtract():
+def add_multiply():
     """Create a function that returns multiple outputs: f(x,y) = (x+y, x*y)"""
     concept = Concept(
-        name="add_subtract",
+        name="add_multiply",
         description="Function that returns both sum and product of inputs",
         symbolic_definition=lambda x, y: (
             ConceptApplication(addition, x, y),
@@ -792,9 +788,124 @@ def add_subtract():
     )
 
     # Add examples
-    concept.add_example((3, 2, 5, 6))  # 3+2=5, 3*2=6
-    concept.add_example((5, 3, 8, 15))  # 5+3=8, 5*3=15
-    concept.add_example((2, 2, 4, 4))  # 2+2=4, 2*2=4
-    concept.add_example((4, 1, 5, 4))  # 4+1=5, 4*1=4
+    for i in range(1, 20):
+        for j in range(1, 20):
+            concept.add_example((i, j, i + j, i * j))
+
+    return concept
+
+
+@pytest.fixture
+def is_proper_divisor():
+    """Create a concept that tests if d is a proper divisor of n."""
+    concept = Concept(
+        name="is_proper_divisor",
+        description="Tests if d is a proper divisor of n (d divides n and d != n)",
+        symbolic_definition=lambda d, n: And(
+            ConceptApplication(divides, d, n),
+            ConceptApplication(less_than, d, n),
+        ),
+        computational_implementation=lambda d, n: d > 1 and n % d == 0,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=2,
+        ),
+    )
+
+    # Add examples for is_proper_divisor
+    for i in range(1, 20):
+        for j in range(1, 20):
+            if i != j and i % j == 0:
+                concept.add_example((i, j))
+            else:
+                concept.add_nonexample((i, j))
+
+    return concept
+
+
+@pytest.fixture
+def divisor_mod_k_equals_r():
+    """Create a concept that tests if d divides n and d % k == r."""
+    from frame.knowledge_base.demonstrations import divides
+    from frame.knowledge_base.entities import And, ConceptApplication, Equals
+
+    concept = Concept(
+        name="divisor_mod_k_equals_r",
+        description="Tests if d divides n and d % k == r",
+        symbolic_definition=lambda n, d, k, r: And(
+            ConceptApplication(divides, d, n),
+            Equals(ConceptApplication(lambda x, y: x % y, d, k), r),
+        ),
+        computational_implementation=lambda n, d, k, r: (
+            d != 0 and n % d == 0 and d % k == r
+        ),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+            ),
+            input_arity=4,
+        ),
+    )
+
+    # Add examples
+    for i in range(1, 20):
+        for j in range(1, 20):
+            for k in range(1, 20):
+                for l in range(1, 20):
+                    if i % j == 0 and j % k == l:
+                        concept.add_example((i, j, k, l))
+                    else:
+                        concept.add_nonexample((i, j, k, l))
+
+    return concept
+
+
+@pytest.fixture
+def commutes():
+    """Create a concept that tests if two elements commute under group operation."""
+    from frame.knowledge_base.entities import Equals, Apply
+    from frame.knowledge_base.demonstrations import Z2, Z3, S3
+
+    concept = Concept(
+        name="commutes",
+        description="Tests if two elements commute under group operation",
+        symbolic_definition=lambda G, a, b: Equals(
+            Apply(G.op, a, b), Apply(G.op, b, a)
+        ),
+        computational_implementation=lambda G, a, b: G.op(a, b) == G.op(b, a),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(
+                ExampleType.GROUP,
+                ExampleType.GROUPELEMENT,
+                ExampleType.GROUPELEMENT,
+            ),
+            input_arity=3,
+        ),
+    )
+
+    # Z2 is abelian, all elements commute
+    concept.add_example((Z2(), 0, 0))
+    concept.add_example((Z2(), 0, 1))
+    concept.add_example((Z2(), 1, 0))
+    concept.add_example((Z2(), 1, 1))
+
+    # Z3 is abelian, all elements commute
+    concept.add_example((Z3(), 0, 1))
+    concept.add_example((Z3(), 1, 2))
+
+    # S3 is non-abelian, not all elements commute
+    s3 = S3()
+    id_perm = (0, 1, 2)
+    perm12 = (1, 0, 2)
+    perm23 = (0, 2, 1)
+    concept.add_example((s3, id_perm, perm12))  # Identity commutes with everything
+    concept.add_example((s3, perm12, perm12))  # Element commutes with itself
+    concept.add_nonexample((s3, perm12, perm23))  # These don't commute
 
     return concept

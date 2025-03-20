@@ -227,21 +227,21 @@ class TestFunctionQuantification:
             0
         ), "0 is not considered a valid product for our implementation"
 
-    def test_multi_output_function_quantification(self, exists_rule, add_subtract):
+    def test_multi_output_function_quantification(self, exists_rule, add_multiply):
         """Test quantifying over arguments of a function with multiple outputs."""
-        # Create can_add_subtract_to(y, sum, product) = ∃x. add_subtract(x, y) = (sum, product)
-        can_add_subtract_to = exists_rule.apply(add_subtract, indices_to_quantify=[0])
+        # Create can_add_multiply_to(y, sum, product) = ∃x. add_multiply(x, y) = (sum, product)
+        can_add_multiply_to = exists_rule.apply(add_multiply, indices_to_quantify=[0])
 
         # Set computational implementation
-        can_add_subtract_to.set_computational_implementation(
+        can_add_multiply_to.set_computational_implementation(
             lambda y, target_sum, target_product: target_sum - y >= 0
             and (target_sum - y) * y == target_product
         )
 
         # Test computation for various cases
-        assert can_add_subtract_to.compute(2, 5, 6), "∃x. x+2=5, x*2=6 (true for x=3)"
-        assert can_add_subtract_to.compute(3, 8, 15), "∃x. x+3=8, x*3=15 (true for x=5)"
-        assert not can_add_subtract_to.compute(
+        assert can_add_multiply_to.compute(2, 5, 6), "∃x. x+2=5, x*2=6 (true for x=3)"
+        assert can_add_multiply_to.compute(3, 8, 15), "∃x. x+3=8, x*3=15 (true for x=5)"
+        assert not can_add_multiply_to.compute(
             2, 5, 7
         ), "∃x. x+2=5, x*2=7 (false for all x)"
 
