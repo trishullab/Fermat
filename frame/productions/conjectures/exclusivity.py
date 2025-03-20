@@ -1,5 +1,5 @@
 """
-This module implements the Applicability production rule for generating conjectures about the
+This module implements the Exclusivity (Applicability) production rule for generating conjectures about the
 restriction of concept examples to a particular finite set.
 
 For example:
@@ -20,7 +20,7 @@ from frame.knowledge_base.demonstrations import (
     is_prime, is_even
 )
 
-class ApplicabilityRule(ProductionRule):
+class ExclusivityRule(ProductionRule):
     """
     Production rule that takes a concept and produces a conjecture stating that.
     
@@ -37,7 +37,7 @@ class ApplicabilityRule(ProductionRule):
 
     def __init__(self):
         super().__init__(
-            name="applicability",
+            name="exclusivity",
             description="Creates a conjecture stating that a particular finite set of inputs satisfies a concept",
             type="Conjecture"
         )
@@ -57,7 +57,7 @@ class ApplicabilityRule(ProductionRule):
     
     def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
         """
-        Get valid parameterizations for applying the applicability rule.
+        Get valid parameterizations for applying the Exclusivity rule.
         
         Args:
             *inputs: Either:
@@ -68,9 +68,9 @@ class ApplicabilityRule(ProductionRule):
             List of valid parameter dictionaries (empty dict for this rule as it requires no additional parameters)
         """
         # Check if the rule can be applied to these inputs
-        if self.can_apply(*inputs, verbose=False):
-            return [{}]
-        return []
+        if not self.can_apply(*inputs, verbose=False):
+            return [] # Invalid inputs
+        return [{}]
     
     def can_apply(self, *inputs: Entity, valid_set: Set[Tuple], target_value: Optional[Any] = None) -> bool:
         """
@@ -118,20 +118,20 @@ class ApplicabilityRule(ProductionRule):
         
         # Must have some nonexamples to support conjecture
         if not concept.examples.get_nonexamples():
-            print("❌ Failed: Must have nonexamples to support applicability")
+            print("❌ Failed: Must have nonexamples to support exclusivity")
             return False
             
-        print("✓ Valid concept for applicability conjecture")
+        print("✓ Valid concept for exclusivity conjecture")
         return True
     
     def apply(self, *inputs: Entity, valid_set: Optional[Set] = None, target_value: Optional[Any] = None, **params) -> Entity:
         """
-        Apply the applicability rule to generate a conjecture.
+        Apply the exclusivity rule to generate a conjecture.
         
         Args:
             *inputs: Either:
-                    - A predicate concept and a set of valid tuples
-                    - A function concept, target value concept, and a set of valid tuples
+                    - A predicate concept and a set of tuples over which the concept is true
+                    - A function concept, target value concept, and a set of tuples over which the function = target value
             valid_set: Set of tuples that satisfy the concept (can also be provided in params)
             target_value: Optional target value for function concepts (can also be provided in params)
             **params: Additional parameters including valid_set and target_value if not provided as kwargs
@@ -144,7 +144,7 @@ class ApplicabilityRule(ProductionRule):
         target_value = target_value if target_value is not None else params.get('target_value')
         
         if not self.can_apply(*inputs, valid_set=valid_set, target_value=target_value):
-            raise ValueError("Cannot apply Applicability rule with given inputs and parameters")
+            raise ValueError("Cannot apply Exclusivity rule with given inputs and parameters")
             
         concept = inputs[0]
         arity = concept.examples.example_structure.input_arity
@@ -160,10 +160,10 @@ class ApplicabilityRule(ProductionRule):
         valid_tuples = [TupleExpr([Nat(x) for x in t]) for t in valid_set]
         valid_set_expr = SetExpr(tuple_domain, elements=valid_tuples)
         
-        # Build the applicability expression
+        # Build the exclusivity expression
         if concept.examples.example_structure.concept_type == ConceptType.PREDICATE:
             # For predicates: P(x₁,...,xₙ) ↔ (x₁,...,xₙ) ∈ S
-            appl_expr = And(
+            exclusivity_expr = And(
                 Implies( # (P → in_set)
                     ConceptApplication(concept, *vars), 
                     In(TupleExpr(vars), valid_set_expr),  # Use ExprTuple
@@ -173,9 +173,10 @@ class ApplicabilityRule(ProductionRule):
                     ConceptApplication(concept, *vars),
                 ),
             )
+            name_suffix = ""
         else:
             # For functions: f(x₁,...,xₙ) = v ↔ (x₁,...,xₙ) ∈ S
-            appl_expr = And(
+            exclusivity_expr = And(
                 Implies(
                     Equals(ConceptApplication(concept, *vars), Nat(target_value)),
                     In(TupleExpr(vars), valid_set_expr),  # Use ExprTuple
@@ -185,17 +186,18 @@ class ApplicabilityRule(ProductionRule):
                     Equals(ConceptApplication(concept, *vars), Nat(target_value)),
                 ),
             )
+            name_suffix = f"_equals_{target_value}"
 
         
         # Note(George; 2/18): If we expand quantification to support many variables without nesting, modify here.
         # Wrap with universal quantifiers
-        expr = appl_expr
+        expr = exclusivity_expr
         for i in reversed(range(arity)):
             expr = Forall(f"x{i}", NatDomain(), expr)
         
         # Create the conjecture with the same example structure as the input concept
         conjecture = Conjecture(
-            name=f"appl_{concept.name}", 
+            name=f"excl_({concept.name}{name_suffix}_{valid_set})", 
             description=f"Conjecture that limited inputs satisfy {concept.name}",
             symbolic_definition=lambda: expr,
             example_structure=concept.examples.example_structure
@@ -267,9 +269,9 @@ def create_sum_equals_concept():
 
     return concept
 
-def test_applicability():
-    """Test the Applicability production rule"""
-    print("\n=== Testing Applicability Production Rule ===")
+def test_exclusivity():
+    """Test the Exclusivity production rule"""
+    print("\n=== Testing Exclusivity Production Rule ===")
     
     # Test 1: The only even prime number is 2
     print("\n--- Testing Even Prime Numbers ---")
@@ -278,19 +280,19 @@ def test_applicability():
     print(f"Examples: {[ex.value for ex in even_prime.examples.get_examples()]}")
     print(f"Nonexamples: {[ex.value for ex in even_prime.examples.get_nonexamples()]}")
     
-    # Create and apply Applicability
-    applicability = ApplicabilityRule()
+    # Create and apply Exclusivity
+    exclusivity = ExclusivityRule()
     print("\nChecking if rule can be applied to even_prime...")
-    can_apply = applicability.can_apply(even_prime, valid_set={(2,)})
+    can_apply = exclusivity.can_apply(even_prime, valid_set={(2,)})
     print(f"Can apply: {can_apply}")
     
     if can_apply:
-        print("\nApplying rule to create appl_even_prime_numbers conjecture...")
-        appl_even_prime = applicability.apply(even_prime, valid_set={(2,)})
+        print("\nApplying rule to create excl_even_prime_numbers conjecture...")
+        excl_even_prime = exclusivity.apply(even_prime, valid_set={(2,)})
         
         # Show symbolic form
         print("\nSymbolic form of conjecture:")
-        symbolic_expr = appl_even_prime.symbolic()
+        symbolic_expr = excl_even_prime.symbolic()
         
         print("\nLean4 translation:")
         print(symbolic_expr.to_lean4())
@@ -310,16 +312,16 @@ def test_applicability():
 
     valid_pairs = {(0, 4), (1, 3), (2, 2), (3, 1), (4, 0)}
     print("\nChecking if rule can be applied to sum_equals_4...")
-    can_apply = applicability.can_apply(sum_equals_4, valid_set=valid_pairs)
+    can_apply = exclusivity.can_apply(sum_equals_4, valid_set=valid_pairs)
     print(f"Can apply: {can_apply}")
 
     if can_apply:
-        print("\nApplying rule to create appl_sum_equals_4 conjecture...")
-        appl_sum_equals_4 = applicability.apply(sum_equals_4, valid_set=valid_pairs)
+        print("\nApplying rule to create excl_sum_equals_4 conjecture...")
+        excl_sum_equals_4 = exclusivity.apply(sum_equals_4, valid_set=valid_pairs)
 
         # Show symbolic form
         print("\nSymbolic form of conjecture:")
-        symbolic_expr = appl_sum_equals_4.symbolic()
+        symbolic_expr = excl_sum_equals_4.symbolic()
 
         print("\nLean4 translation:")
         print(symbolic_expr.to_lean4())
@@ -328,9 +330,9 @@ def test_applicability():
         print("\nZ3 translation:")
         print(symbolic_expr.to_z3())
 
-        return appl_even_prime, appl_sum_equals_4
+        return excl_even_prime, excl_sum_equals_4
 
     return None
 
 if __name__ == "__main__":
-    test_applicability() 
+    test_exclusivity() 

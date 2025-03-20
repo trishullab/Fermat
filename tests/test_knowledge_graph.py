@@ -22,7 +22,7 @@ from frame.productions.concepts.forall import ForallRule
 from frame.productions.conjectures.equivalence import EquivalenceRule
 from frame.productions.conjectures.implication import ImplicationRule
 from frame.productions.conjectures.nonexistence import NonexistenceRule
-from frame.productions.conjectures.applicability import ApplicabilityRule
+from frame.productions.conjectures.exclusivity import ExclusivityRule
 
 
 from frame.knowledge_base.knowledge_graph import (
@@ -68,7 +68,7 @@ def test_knowledge_graph_construction():
     compose = ComposeRule()
     nonexistence = NonexistenceRule()
     equivalence = EquivalenceRule()
-    applicability = ApplicabilityRule()
+    exclusivity = ExclusivityRule()
     
     # Create successor concept using helper function
     successor = create_successor_concept()
@@ -483,14 +483,20 @@ def test_knowledge_graph_construction():
     even_prime.add_nonexample((9,))
     even_prime.add_nonexample((25,))
     
-    # Create and apply Applicability
+    # Create and apply Exclusivity
     print("\nChecking if rule can be applied to even_prime...")
-    can_apply = applicability.can_apply(even_prime, valid_set={(2,)})
+    can_apply = exclusivity.can_apply(even_prime, valid_set={(2,)})
     print(f"Can apply: {can_apply}")
     
     if can_apply:
-        print("\nApplying rule to create appl_even_prime_numbers conjecture...")
-        appl_even_prime = applicability.apply(even_prime, valid_set={(2,)})
+        print("\nApplying rule to create excl_even_prime_numbers conjecture...")
+        excl_even_prime = exclusivity.apply(even_prime, valid_set={(2,)})
+        graph.add_conjecture(
+            excl_even_prime,
+            ConstructionStep(
+                exclusivity, [even_prime_id], {}, datetime.now()
+            ),
+        )
 
     # Print graph statistics
     print("\nKnowledge Graph Statistics:")

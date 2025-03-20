@@ -47,7 +47,7 @@ from frame.productions.concepts.forall import ForallRule
 from frame.productions.conjectures.equivalence import EquivalenceRule
 from frame.productions.conjectures.implication import ImplicationRule
 from frame.productions.conjectures.nonexistence import NonexistenceRule
-from frame.productions.conjectures.applicability import ApplicabilityRule
+from frame.productions.conjectures.exclusivity import ExclusivityRule
 from frame.policies.base import Policy
 from frame.productions.base import ProductionRule
 from frame.interestingness.base import Interestingness
@@ -120,7 +120,7 @@ def production_rules():
         NonexistenceRule(),
         EquivalenceRule(),
         ImplicationRule(),
-        ApplicabilityRule(),
+        ExclusivityRule(),
         ForallRule(),
     ]
 
@@ -167,8 +167,8 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
     equivalence_idx = next(
         i for i, rule in enumerate(env.rules) if isinstance(rule, EquivalenceRule)
     )
-    applicability_idx = next(
-        i for i, rule in enumerate(env.rules) if isinstance(rule, ApplicabilityRule)
+    exclusivity_idx = next(
+        i for i, rule in enumerate(env.rules) if isinstance(rule, ExclusivityRule)
     )
 
     # Step 1: Create successor concept and add it to the graph
@@ -680,10 +680,10 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 even_prime.add_nonexample((4,))  # 2 is not a prime
                 even_prime.add_nonexample((5,))  # 5 is odd                
 
-                # Create appl_even_prime by creating an applicability conjecture
+                # Create appl_even_prime by creating an exclusivity conjecture
                 policy.action_sequence.append(
                     ValidAction(
-                        rule_idx=applicability_idx,
+                        rule_idx=exclusivity_idx,
                         input_nodes=[even_prime_id],
                         params={"valid_set": {(2,)}}
                     )
@@ -800,8 +800,8 @@ def test_action_enumeration_validation(initial_graph, production_rules):
     equivalence_idx = next(
         i for i, rule in enumerate(env.rules) if isinstance(rule, EquivalenceRule)
     )
-    applicability_idx = next(
-        i for i, rule in enumerate(env.rules) if isinstance(rule, ApplicabilityRule)
+    exclusivity_idx = next(
+        i for i, rule in enumerate(env.rules) if isinstance(rule, ExclusivityRule)
     )
 
 
@@ -960,7 +960,7 @@ if __name__ == "__main__":
     from frame.productions.conjectures.implication import ImplicationRule
     from frame.productions.conjectures.nonexistence import NonexistenceRule
     from frame.productions.conjectures.equivalence import EquivalenceRule
-    from frame.productions.conjectures.applicability import ApplicabilityRule
+    from frame.productions.conjectures.exclusivity import ExclusivityRule
 
     # Create fixtures manually
     graph = initial_graph()
