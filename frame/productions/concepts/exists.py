@@ -82,7 +82,7 @@ class ExistsRule(ProductionRule):
             return []
 
         # Get the input arity of the concept
-        input_arity = concept.examples.example_structure.input_arity
+        input_arity = concept.get_input_arity()
 
         # Generate all possible combinations of indices to quantify
         # We start from combinations of size 1 (quantify over one index)
@@ -139,7 +139,7 @@ class ExistsRule(ProductionRule):
 
         try:
             # Get input arity from example structure
-            arity = concept.examples.example_structure.input_arity
+            arity = concept.get_input_arity()
             is_function = (
                 concept.examples.example_structure.concept_type == ConceptType.FUNCTION
             )
@@ -178,7 +178,7 @@ class ExistsRule(ProductionRule):
 
             # Add check in can_apply to prevent quantifying over outputs
             if is_function:
-                num_inputs = concept.examples.example_structure.input_arity
+                num_inputs = concept.get_input_arity()
                 if any(i >= num_inputs for i in indices_to_quantify):
                     if verbose:
                         print("❌ Failed: Cannot quantify over function outputs")
@@ -220,7 +220,7 @@ class ExistsRule(ProductionRule):
 
         if is_function:
             # For functions, keep unquantified inputs and all outputs
-            num_inputs = concept.examples.example_structure.input_arity
+            num_inputs = concept.get_input_arity()
             num_outputs = len(component_types) - num_inputs
 
             # For functions, keep unquantified inputs and all outputs
@@ -298,7 +298,7 @@ class ExistsRule(ProductionRule):
 
             if is_function:
                 # For functions, keep unquantified inputs and all outputs
-                num_inputs = concept.examples.example_structure.input_arity
+                num_inputs = concept.get_input_arity()
                 inputs = ex.value[:num_inputs]  # All inputs
                 outputs = ex.value[num_inputs:]  # All outputs (could be multiple)
 
@@ -344,10 +344,8 @@ class ExistsRule(ProductionRule):
             # First create the inner equality expression
             inner_args = []
             arg_idx = 0
-            num_inputs = concept.examples.example_structure.input_arity
-            num_outputs = (
-                len(concept.examples.example_structure.component_types) - num_inputs
-            )
+            num_inputs = concept.get_input_arity()
+            num_outputs = len(concept.get_component_types()) - num_inputs
 
             # Build argument list, using Vars for quantified indices
             for i in range(num_inputs):
@@ -376,13 +374,13 @@ class ExistsRule(ProductionRule):
             # For predicates, use original logic
             arg_map = {}
             arg_idx = 0
-            for i in range(concept.examples.example_structure.input_arity):
+            for i in range(concept.get_input_arity()):
                 if i not in indices_to_quantify:
                     arg_map[i] = args[arg_idx]
                     arg_idx += 1
 
             inner_args = []
-            for i in range(concept.examples.example_structure.input_arity):
+            for i in range(concept.get_input_arity()):
                 if i in indices_to_quantify:
                     inner_args.append(Var(f"y{i}"))
                 else:

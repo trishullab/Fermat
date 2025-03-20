@@ -129,7 +129,7 @@ class MapIterateRule(ProductionRule):
             return False
 
         # Get input arity
-        input_arity = base_concept.examples.example_structure.input_arity
+        input_arity = base_concept.get_input_arity()
 
         # Unary function case
         if input_arity == 1:
@@ -153,7 +153,7 @@ class MapIterateRule(ProductionRule):
                     print("❌ Failed: Second input must be a concept")
                 return False
 
-            if acc_concept.examples.example_structure.input_arity != 0:
+            if acc_concept.get_input_arity() != 0:
                 if verbose:
                     print("❌ Failed: Second input must be a constant (arity 0)")
                 return False
@@ -166,7 +166,7 @@ class MapIterateRule(ProductionRule):
             return False
 
         # Check that all types are numeric
-        component_types = base_concept.examples.example_structure.component_types
+        component_types = base_concept.get_component_types()
         if not all(t == ExampleType.NUMERIC for t in component_types):
             if verbose:
                 print("❌ Failed: Function must map numeric domain to numeric domain")
@@ -193,7 +193,7 @@ class MapIterateRule(ProductionRule):
                 not hasattr(acc_concept.examples, "example_structure")
                 or acc_concept.examples.example_structure.concept_type
                 not in [ConceptType.FUNCTION, ConceptType.CONSTANT]
-                or acc_concept.examples.example_structure.input_arity != 0
+                or acc_concept.get_input_arity() != 0
             ):
                 if verbose:
                     print(
@@ -224,7 +224,7 @@ class MapIterateRule(ProductionRule):
             raise ValueError("Cannot apply MapIteration to these inputs")
 
         base_concept = inputs[0]
-        is_binary = base_concept.examples.example_structure.input_arity == 2
+        is_binary = base_concept.get_input_arity() == 2
 
         def iterate_compute(a, n):
             """Helper function to compute iteration"""
@@ -246,7 +246,11 @@ class MapIterateRule(ProductionRule):
 
         # Create the new concept that represents folding/iteration
         new_concept = Concept(
-            name=f"iterate_({base_concept.name})" if not is_binary else f"iterate_({base_concept.name}_with_{inputs[1].name}) ",
+            name=(
+                f"iterate_({base_concept.name})"
+                if not is_binary
+                else f"iterate_({base_concept.name}_with_{inputs[1].name}) "
+            ),
             description=f"Applies {base_concept.name} iteratively",
             symbolic_definition=lambda a, n: Fold(
                 n,  # Number of iterations
@@ -281,7 +285,7 @@ class MapIterateRule(ProductionRule):
         """Transform examples from the base concept into examples for the iterated concept."""
         # Get a sample of examples from the base concept
         examples = base_concept.examples.get_examples()
-        is_binary = base_concept.examples.example_structure.input_arity == 2
+        is_binary = base_concept.get_input_arity() == 2
 
         for ex in examples:
             if not isinstance(ex.value, tuple):

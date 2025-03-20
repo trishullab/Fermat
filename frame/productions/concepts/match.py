@@ -6,16 +6,14 @@ For example:
 - Applying MatchRule with indices [0,1] produces square(n) = n * n
 """
 
-from typing import List, Optional, Set, Tuple, Any, Dict, Type, Union
+from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from itertools import combinations
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression,
     Var,
     ConceptApplication,
     Entity,
     Concept,
-    Example,
     ExampleType,
     ExampleStructure,
     ConceptType,
@@ -80,12 +78,12 @@ class MatchRule(ProductionRule):
 
         try:
             # Get input arity from example structure
-            arity = concept.examples.example_structure.input_arity
+            arity = concept.get_input_arity()
             if arity <= 1:
                 return []  # Concept must take multiple arguments
 
             # Get component types
-            component_types = concept.examples.example_structure.component_types
+            component_types = concept.get_component_types()
 
             # Generate all possible combinations of indices to match
             valid_parameterizations = []
@@ -143,7 +141,7 @@ class MatchRule(ProductionRule):
 
         try:
             # Get input arity from example structure
-            arity = concept.examples.example_structure.input_arity
+            arity = concept.get_input_arity()
             if arity <= 1:
                 if verbose:
                     print("❌ Failed: Concept must take multiple arguments")
@@ -164,7 +162,7 @@ class MatchRule(ProductionRule):
                 return False
 
             # Check that all indices have the same type
-            component_types = concept.examples.example_structure.component_types
+            component_types = concept.get_component_types()
             base_type = component_types[indices_to_match[0]]
             if not all(component_types[i] == base_type for i in indices_to_match):
                 if verbose:
@@ -192,8 +190,8 @@ class MatchRule(ProductionRule):
             raise ValueError("Cannot apply Match to these inputs")
 
         concept = inputs[0]
-        input_arity = concept.examples.example_structure.input_arity
-        component_types = concept.examples.example_structure.component_types
+        input_arity = concept.get_input_arity()
+        component_types = concept.get_component_types()
 
         # Create mapping from old indices to new indices
         # Indices being matched will map to the same new index
@@ -271,7 +269,7 @@ class MatchRule(ProductionRule):
         """
         indices_to_match = new_concept._indices_to_match
         old_to_new = new_concept._old_to_new
-        input_arity = concept.examples.example_structure.input_arity
+        input_arity = concept.get_input_arity()
 
         for ex in concept.examples.get_examples():
             if not isinstance(ex.value, tuple):

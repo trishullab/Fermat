@@ -87,8 +87,8 @@ class SizeRule(ProductionRule):
             return []
 
         concept = inputs[0]
-        comp_types = concept.examples.example_structure.component_types
-        input_arity = concept.examples.example_structure.input_arity
+        comp_types = concept.get_component_types()
+        input_arity = concept.get_input_arity()
 
         if (
             len(comp_types) == 0
@@ -132,8 +132,8 @@ class SizeRule(ProductionRule):
             return False
 
         concept = inputs[0]
-        comp_types = concept.examples.example_structure.component_types
-        input_arity = concept.examples.example_structure.input_arity
+        comp_types = concept.get_component_types()
+        input_arity = concept.get_input_arity()
 
         # If the concept's output is a set, then indices_to_quantify should not be provided.
         if comp_types[-1] == ExampleType.SET:
@@ -179,8 +179,8 @@ class SizeRule(ProductionRule):
             raise ValueError("Cannot apply SizeRule to these inputs")
 
         concept = inputs[0]
-        comp_types = concept.examples.example_structure.component_types
-        input_arity = concept.examples.example_structure.input_arity
+        comp_types = concept.get_component_types()
+        input_arity = concept.get_input_arity()
 
         # --- Case 1: Set concept (output type is SET) ---
         if comp_types[-1] == ExampleType.SET:
@@ -352,7 +352,7 @@ class SizeRule(ProductionRule):
         self, new_concept: Entity, concept: Entity, indices_to_quantify: List[int]
     ):
         groups = {}
-        input_arity = concept.examples.example_structure.input_arity
+        input_arity = concept.get_input_arity()
         for ex in concept.examples.get_examples():
             if not isinstance(ex.value, tuple):
                 continue

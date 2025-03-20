@@ -92,44 +92,34 @@ class SpecializeRule(ProductionRule):
 
         concept, value_concept = inputs
         concept_type = concept.examples.example_structure.concept_type
-        input_arity = concept.examples.example_structure.input_arity
+        input_arity = concept.get_input_arity()
 
         # Get value type based on concept type
         value_type = value_concept.examples.example_structure.concept_type
         if value_type == ConceptType.CONSTANT:
-            value_output_type = (
-                value_concept.examples.example_structure.component_types[0]
-            )
+            value_output_type = value_concept.get_component_types()[0]
         elif value_type == ConceptType.PREDICATE:
             return []
         else:
             # For functions, use their output type
-            value_output_type = (
-                value_concept.examples.example_structure.component_types[-1]
-            )
+            value_output_type = value_concept.get_component_types()[-1]
 
         valid_parameterizations = []
 
         # Check each possible index for specialization
         for index in range(input_arity):
             # Check type compatibility for input specialization
-            concept_type_at_index = concept.examples.example_structure.component_types[
-                index
-            ]
+            concept_type_at_index = concept.get_component_types()[index]
             if concept_type_at_index == value_output_type:
                 valid_parameterizations.append({"index_to_specialize": index})
 
         # Check for output specialization (only for functions)
         if concept_type == ConceptType.FUNCTION:
             # Check type compatibility for output specialization
-            function_output_type = concept.examples.example_structure.component_types[
-                -1
-            ]
+            function_output_type = concept.get_component_types()[-1]
 
             # Check if the function has more than one output variable
-            output_count = (
-                len(concept.examples.example_structure.component_types) - input_arity
-            )
+            output_count = len(concept.get_component_types()) - input_arity
 
             if function_output_type == value_output_type and output_count <= 1:
                 valid_parameterizations.append({"index_to_specialize": input_arity})
@@ -184,12 +174,12 @@ class SpecializeRule(ProductionRule):
                 )
             return False
 
-        if value_concept.examples.example_structure.input_arity != 0:
+        if value_concept.get_input_arity() != 0:
             if verbose:
                 print("❌ Failed: Value concept must have arity 0")
             return False
 
-        input_arity = concept.examples.example_structure.input_arity
+        input_arity = concept.get_input_arity()
 
         # Check if we're specializing the output (index equals input_arity)
         is_output_specialization = index_to_specialize == input_arity
@@ -204,9 +194,7 @@ class SpecializeRule(ProductionRule):
                 return False
 
             # Check if the function has more than one output variable
-            output_count = (
-                len(concept.examples.example_structure.component_types) - input_arity
-            )
+            output_count = len(concept.get_component_types()) - input_arity
             if output_count > 1:
                 if verbose:
                     print(
@@ -215,12 +203,8 @@ class SpecializeRule(ProductionRule):
                 return False
 
             # Check type compatibility between function output and value
-            function_output_type = concept.examples.example_structure.component_types[
-                -1
-            ]
-            value_output_type = (
-                value_concept.examples.example_structure.component_types[0]
-            )
+            function_output_type = concept.get_component_types()[-1]
+            value_output_type = value_concept.get_component_types()[0]
 
             if function_output_type != value_output_type:
                 if verbose:
@@ -246,10 +230,8 @@ class SpecializeRule(ProductionRule):
             return False
 
         # Check type compatibility
-        concept_type_at_index = concept.examples.example_structure.component_types[
-            index_to_specialize
-        ]
-        value_output_type = value_concept.examples.example_structure.component_types[0]
+        concept_type_at_index = concept.get_component_types()[index_to_specialize]
+        value_output_type = value_concept.get_component_types()[0]
 
         if concept_type_at_index != value_output_type:
             if verbose:
@@ -283,7 +265,7 @@ class SpecializeRule(ProductionRule):
         fixed_value = self._get_fixed_value(value_concept)
 
         # Handle output specialization for functions
-        if index_to_specialize == concept.examples.example_structure.input_arity:
+        if index_to_specialize == concept.get_input_arity():
             new_concept = self._create_output_specialized_concept(concept, fixed_value)
         else:
             new_concept = self._create_input_specialized_concept(
@@ -336,8 +318,8 @@ class SpecializeRule(ProductionRule):
             == fixed_value,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.PREDICATE,
-                component_types=concept.examples.example_structure.component_types[:-1],
-                input_arity=concept.examples.example_structure.input_arity,
+                component_types=concept.get_component_types()[:-1],
+                input_arity=concept.get_input_arity(),
             ),
         )
 
@@ -348,7 +330,7 @@ class SpecializeRule(ProductionRule):
         concept_type = concept.examples.example_structure.concept_type
 
         # Create new type tuple without the specialized argument
-        component_types = list(concept.examples.example_structure.component_types)
+        component_types = list(concept.get_component_types())
         component_types.pop(index_to_specialize)
         new_arity = (
             len(component_types) - 1
@@ -374,7 +356,7 @@ class SpecializeRule(ProductionRule):
                             args[i - 1] if i > index_to_specialize else Nat(fixed_value)
                         )
                     )
-                    for i in range(concept.examples.example_structure.input_arity)
+                    for i in range(concept.get_input_arity())
                 ],
             )
 

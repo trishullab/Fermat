@@ -162,8 +162,8 @@ class ConstantRule(ProductionRule):
                 print("✓ Concept types are valid")
 
             # Check type compatibility
-            constant_type = constant.examples.example_structure.component_types[0]
-            func_input_type = func.examples.example_structure.component_types[0]
+            constant_type = constant.get_component_types()[0]
+            func_input_type = func.get_component_types()[0]
 
             if constant_type != func_input_type:
                 if verbose:
@@ -213,15 +213,13 @@ class ConstantRule(ProductionRule):
             # Get the type of the example
             if concept.examples.example_structure.concept_type == ConceptType.FUNCTION:
                 # For functions, use the output type
-                output_type = concept.examples.example_structure.component_types[-1]
+                output_type = concept.get_component_types()[-1]
                 component_types = (output_type,)
                 if self.verbose:
                     print(f"Using function output type: {output_type}")
             else:
                 # For other concepts, use all types
-                component_types = concept.examples.example_structure.component_types[
-                    -1:
-                ]
+                component_types = concept.get_component_types()[-1:]
                 if self.verbose:
                     print(f"Using concept types: {component_types}")
 
@@ -267,7 +265,7 @@ class ConstantRule(ProductionRule):
                 return func.compute(const_val)
 
             # Get output type from function
-            output_type = func.examples.example_structure.component_types[-1]
+            output_type = func.get_component_types()[-1]
             if self.verbose:
                 print(f"Function output type: {output_type}")
 
