@@ -63,6 +63,11 @@ class TestExistsRuleBasics:
             0,
             1,
         ) in indices_combinations, "Should include quantifying over both arguments"
+        assert (
+            0,
+            1,
+            2,
+        ) not in indices_combinations, "Should not include existential conjecture"
 
     def test_can_apply_valid_predicate(self, exists_rule, divides_and_even):
         """Test that can_apply returns True for valid predicates."""
