@@ -18,6 +18,7 @@ dependencies:
   - pytest
   - mypy
   - graphviz>=0.20
+  - rich>=13.7.0
   - pip:
     - openai
     - google-generativeai 
