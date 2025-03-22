@@ -28,7 +28,8 @@ dependencies = [
     "omegaconf (>=2.3.0,<3.0.0)",
     "gymnasium (>=0.29.0,<0.30.0)",
     "sphinx (<7.0.0)",
-    "sphinx-rtd-theme (<2.0.0)"
+    "sphinx-rtd-theme (<2.0.0)",
+    "rich (>=13.7.0,<14.0.0)"
 ]
 
 
