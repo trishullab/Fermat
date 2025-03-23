@@ -8,7 +8,7 @@ from frame.repl.commands.base import BaseCommand
 from frame.repl.interface.protocols import CommandResult, REPLContext
 from frame.repl.core.events import Event, EventType
 from frame.knowledge_base.entities import Concept, Conjecture
-from frame.knowledge_base.knowledge_graph import NodeType
+from frame.knowledge_base.knowledge_graph import NodeType, ConstructionStep
 from frame.repl.core.exceptions import EntityNotFoundError, InvalidArgumentError
 
 class ApplyRuleCommand(BaseCommand):
@@ -41,14 +41,20 @@ class ApplyRuleCommand(BaseCommand):
             ))
             return CommandResult(False, f"Unknown rule: {rule_name}")
             
-        # Parse input entities
+        # Parse input entities and track their IDs
         input_entities = []
+        input_entity_ids = []
         current_arg = 1
         while current_arg < len(args) and '=' not in args[current_arg]:
-            entity = state.get_entity_by_name(args[current_arg])
+            entity_name = args[current_arg]
+            entity = state.get_entity_by_name(entity_name)
             if not entity:
-                return CommandResult(False, f"Unknown entity: {args[current_arg]}")
+                return CommandResult(False, f"Unknown entity: {entity_name}")
             input_entities.append(entity)
+            # Get and store the entity ID
+            entity_id = state.get_entity_id(entity_name)
+            if entity_id:
+                input_entity_ids.append(entity_id)
             current_arg += 1
             
         # Parse parameters
@@ -73,13 +79,26 @@ class ApplyRuleCommand(BaseCommand):
             # Get the name of the result if it has one
             result_name = result.name if hasattr(result, 'name') else str(result)
             
-            # Add the new entity to the graph
+            # Create construction step
+            from datetime import datetime
+            construction_step = ConstructionStep(
+                rule=rule,
+                input_node_ids=input_entity_ids,
+                parameters=params,
+                timestamp=datetime.now()
+            )
+            
+            # Add the new entity to the graph with construction information
             if isinstance(result, Concept):
-                entity_id = state.graph.add_concept(result)
+                entity_id = state.graph.add_concept(result, construction_step)
             elif isinstance(result, Conjecture):
-                entity_id = state.graph.add_conjecture(result)
+                entity_id = state.graph.add_conjecture(result, construction_step)
             else:
                 return CommandResult(False, f"Rule produced unknown entity type: {type(result)}")
+                
+            # Add construction edges
+            for input_id in input_entity_ids:
+                state.graph.add_construction_edge(input_id, entity_id)
                 
             # Emit NEW_ENTITY event
             state.emit_event(Event(
@@ -116,37 +135,36 @@ class ApplyRuleCommand(BaseCommand):
 class InspectCommand(BaseCommand):
     """Command to inspect entities in the knowledge graph."""
     
+    MAX_EXAMPLES = 5  # Maximum number of examples/nonexamples to show
+    
     def validate_args(self, args: tuple, kwargs: dict) -> None:
         """Validate inspect command arguments."""
-        if not args:
+        # Check if entity_name is provided either as positional or named arg
+        if not args and 'entity_name' not in kwargs:
             raise InvalidArgumentError(
                 "Entity name or ID is required",
                 self.name,
-                "entity"
+                "entity_name"
             )
-        
-        # Validate flags if present
-        valid_flags = {"examples", "nonexamples", "symbolic", "computational"}
-        for flag in kwargs:
-            if flag not in valid_flags:
-                raise InvalidArgumentError(
-                    f"Invalid flag: {flag}. Valid flags are: {', '.join(valid_flags)}",
-                    self.name,
-                    flag
-                )
     
-    def execute(self, entity_name: str, **kwargs) -> CommandResult:
+    def execute(self, context: REPLContext, *args, **kwargs) -> CommandResult:
         """Execute the inspect command.
         
         Args:
-            entity_name: Name or ID of the entity to inspect
-            **kwargs: Optional flags for what to show
+            context: The REPL context
+            *args: Positional arguments (entity_name can be passed here)
+            **kwargs: Named arguments (entity_name if passed as named arg)
             
         Returns:
             CommandResult with inspection information
         """
+        # Get entity_name from either positional args or kwargs
+        entity_name = args[0] if args else kwargs.get('entity_name')
+        if not entity_name:
+            raise InvalidArgumentError("Entity name or ID is required", self.name, "entity_name")
+        
         # Get the entity from the knowledge graph
-        entity = self.context.graph.get_entity(entity_name)
+        entity = context.get_entity_by_name(entity_name)
         if not entity:
             raise EntityNotFoundError(entity_name, self.name)
         
@@ -156,53 +174,71 @@ class InspectCommand(BaseCommand):
         table.add_column("Value", style="green")
         
         # Add basic information
-        table.add_row("Name", entity.name)
+        table.add_row("Name", entity.name if hasattr(entity, 'name') else str(entity))
         table.add_row("Type", entity.__class__.__name__)
-        table.add_row("ID", str(entity.id))
+        entity_id = context.get_entity_id(entity_name)
+        if entity_id:
+            table.add_row("ID", str(entity_id))
+            
+        # Add example structure information if available
+        if hasattr(entity, 'examples') and hasattr(entity.examples, 'example_structure'):
+            structure = entity.examples.example_structure
+            table.add_row("Concept Type", str(structure.concept_type))
+            table.add_row("Component Types", ", ".join(str(t) for t in structure.component_types))
+            if structure.input_arity is not None:
+                table.add_row("Input Arity", str(structure.input_arity))
         
-        # Add examples if requested
-        if kwargs.get("examples", True):
-            examples = entity.get_examples()
+        # Add examples if available (limited to MAX_EXAMPLES)
+        if hasattr(entity, 'examples'):
+            examples = list(entity.examples.get_examples())  # Convert set to list
             if examples:
-                table.add_row("Examples", "\n".join(str(e) for e in examples))
+                # Sort examples for consistent display
+                examples.sort(key=str)
+                formatted_examples = [self._format_example(e) for e in examples[:self.MAX_EXAMPLES]]
+                if len(examples) > self.MAX_EXAMPLES:
+                    formatted_examples.append(f"... ({len(examples) - self.MAX_EXAMPLES} more)")
+                table.add_row("Examples", "\n".join(formatted_examples))
         
-        # Add nonexamples if requested
-        if kwargs.get("nonexamples", True):
-            nonexamples = entity.get_nonexamples()
+            # Add nonexamples if available (limited to MAX_EXAMPLES)
+            nonexamples = list(entity.examples.get_nonexamples())  # Convert set to list
             if nonexamples:
-                table.add_row("Nonexamples", "\n".join(str(e) for e in nonexamples))
-        
-        # Add symbolic definition if requested
-        if kwargs.get("symbolic", True):
-            symbolic_def = entity.get_symbolic_definition()
-            if symbolic_def:
-                table.add_row("Symbolic Definition", str(symbolic_def))
-        
-        # Add computational implementation if requested
-        if kwargs.get("computational", True):
-            comp_impl = entity.get_computational_implementation()
-            if comp_impl:
-                table.add_row("Computational Implementation", str(comp_impl))
+                # Sort nonexamples for consistent display
+                nonexamples.sort(key=str)
+                formatted_nonexamples = [self._format_example(e) for e in nonexamples[:self.MAX_EXAMPLES]]
+                if len(nonexamples) > self.MAX_EXAMPLES:
+                    formatted_nonexamples.append(f"... ({len(nonexamples) - self.MAX_EXAMPLES} more)")
+                table.add_row("Nonexamples", "\n".join(formatted_nonexamples))
         
         return CommandResult(
             success=True,
-            message="Entity inspection complete",
+            message=None,  # No message needed
             data=table
         )
     
-    def get_completions(self, partial: str) -> List[str]:
-        """Get completions for entity names and flags."""
+    def get_completions(self, context: REPLContext, partial: str) -> List[str]:
+        """Get completions for entity names.
+        
+        Args:
+            context: The REPL context
+            partial: Partial input to complete
+            
+        Returns:
+            List of possible completions
+        """
         completions = []
         
         # Add entity names
-        for entity in self.context.graph.get_all_entities():
-            if entity.name.startswith(partial):
-                completions.append(entity.name)
+        for concept in context.get_concepts():
+            if hasattr(concept, 'name') and concept.name.startswith(partial):
+                completions.append(concept.name)
+        for conjecture in context.get_conjectures():
+            if hasattr(conjecture, 'name') and conjecture.name.startswith(partial):
+                completions.append(conjecture.name)
         
-        # Add flag completions
-        flags = ["--examples", "--nonexamples", "--symbolic", "--computational"]
-        for flag in flags:
-            if flag.startswith(partial):
-                completions.append(flag)
+        return completions
         
-        return completions 
+    def _format_example(self, example) -> str:
+        """Format an example in a human-readable way."""
+        if hasattr(example, 'value'):
+            return str(example.value)
+        return str(example) 
