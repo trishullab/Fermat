@@ -70,6 +70,11 @@ class MathREPLShell(RichCmd):
         self.repl.registry.register(ExitCommand())
         self.repl.registry.register(InspectCommand())
         
+        # Cache commonly used commands
+        self._inspect_cmd = self.repl.registry.get_command('inspect')
+        if not self._inspect_cmd:
+            raise RuntimeError("Failed to initialize inspect command")
+        
         # Print welcome message
         self.console.print("\nWelcome to the Mathematical Discovery REPL.", style="bold blue")
         self.console.print("Type 'help' for a list of commands.\n")
@@ -85,7 +90,6 @@ class MathREPLShell(RichCmd):
         """Handle creation of new entities."""
         name = event.data.get('name', str(event.data.get('entity', 'Unknown')))
         entity_id = event.data.get('entity_id', 'Unknown')
-        self.print_success(f"Created new entity: {name} (ID: {entity_id})")
         
     def _handle_error(self, event):
         """Handle errors during command execution."""
@@ -206,7 +210,7 @@ class MathREPLShell(RichCmd):
     def do_inspect(self, arg: str) -> bool:
         """Inspect an entity in the knowledge graph.
         
-        Usage: inspect <entity_name_or_id> [--examples|--nonexamples|--symbolic|--computational]
+        Usage: inspect <entity_name_or_id>
         """
         # Parse arguments
         args = arg.split()
@@ -214,37 +218,38 @@ class MathREPLShell(RichCmd):
             self.console.print("[red]Error: Entity name or ID is required[/red]")
             return False
             
-        # Parse flags
-        flags = {}
+        # Get entity name (first argument)
         entity_name = args[0]
-        for flag in args[1:]:
-            if flag.startswith('--'):
-                flag_name = flag[2:]  # Remove '--' prefix
-                flags[flag_name] = True
-            else:
-                self.console.print(f"[red]Error: Invalid flag format: {flag}[/red]")
+        
+        try:
+            # Get the current REPL state
+            state = self.repl.get_state()
+            
+            # Execute the command with named arguments and context
+            result = self._inspect_cmd.safe_execute(context=state, entity_name=entity_name)
+            
+            if not result.success:
+                # Handle different types of errors
+                if isinstance(result.error, EntityNotFoundError):
+                    self.console.print(f"[red]Error: Entity '{result.error.entity_name}' not found[/red]")
+                elif isinstance(result.error, InvalidArgumentError):
+                    self.console.print(f"[red]Error: {result.error.message}[/red]")
+                    if result.error.arg_name:
+                        self.console.print(f"[yellow]Hint: Check the '{result.error.arg_name}' argument[/yellow]")
+                else:
+                    self.console.print(f"[red]Error: {result.message}[/red]")
                 return False
-        
-        # Execute the command
-        result = self.repl.registry.get_command('inspect').safe_execute(entity_name, **flags)
-        
-        if not result.success:
-            # Handle different types of errors
-            if isinstance(result.error, EntityNotFoundError):
-                self.console.print(f"[red]Error: Entity '{result.error.entity_name}' not found[/red]")
-            elif isinstance(result.error, InvalidArgumentError):
-                self.console.print(f"[red]Error: {result.error.message}[/red]")
-                if result.error.arg_name:
-                    self.console.print(f"[yellow]Hint: Check the '{result.error.arg_name}' argument[/yellow]")
-            else:
-                self.console.print(f"[red]Error: {result.message}[/red]")
+            
+            # Display the result
+            if result.data:
+                self.console.print(result.data)
+            if result.message:  # Only print message if it's not None
+                self.console.print(f"[green]{result.message}[/green]")
             return False
-        
-        # Display the result
-        if result.data:
-            self.console.print(result.data)
-        self.console.print(f"[green]{result.message}[/green]")
-        return True
+            
+        except Exception as e:
+            self.console.print(f"[red]An unexpected error occurred in command 'inspect': {str(e)}[/red]")
+            return False
 
     def do_rename(self, arg: str) -> None:
         """Rename an entity.
@@ -310,7 +315,7 @@ class MathREPLShell(RichCmd):
             
         state = self.repl.get_state()
             
-        if arg == "concepts":
+        if arg.strip() == "concepts":
             concepts = state.get_concepts()
             if concepts:
                 table = Table(title="Available Concepts", box=box.ROUNDED)
@@ -329,8 +334,8 @@ class MathREPLShell(RichCmd):
                 # Sort by concept ID (numeric part after 'concept_')
                 concept_pairs.sort(key=lambda x: int(x[0].split('_')[1]) if x[0] and x[0].startswith('concept_') else float('inf'))
                 
-                # Show only first 10 concepts
-                shown_concepts = concept_pairs[:10]
+                # Show first 50 concepts
+                shown_concepts = concept_pairs[:50]
                 
                 for concept_id, concept in shown_concepts:
                     concept_type = concept.examples.example_structure.concept_type if hasattr(concept, 'examples') else "unknown type"
@@ -338,15 +343,15 @@ class MathREPLShell(RichCmd):
                 
                 # Add a note about total count if some concepts were omitted
                 total_concepts = len(concepts)
-                if total_concepts > 10:
-                    table.caption = f"Showing 10 of {total_concepts} concepts"
+                if total_concepts > 50:
+                    table.caption = f"Showing 50 of {total_concepts} concepts"
                     table.caption_style = "italic yellow"
                 
                 self.console.print(table)
             else:
                 self.console.print("[yellow]No concepts available[/yellow]")
                 
-        elif arg == "rules":
+        elif arg.strip() == "rules":
             rules = state.available_rules
             if rules:
                 # Group rules by category
@@ -367,7 +372,7 @@ class MathREPLShell(RichCmd):
             else:
                 self.console.print("[yellow]No rules available[/yellow]")
                 
-        elif arg == "conjectures":
+        elif arg.strip() == "conjectures":
             conjectures = state.get_conjectures()
             if conjectures:
                 table = Table(title="Available Conjectures", box=box.ROUNDED)
@@ -385,16 +390,16 @@ class MathREPLShell(RichCmd):
                 # Sort by conjecture ID (numeric part after 'conjecture_')
                 conjecture_pairs.sort(key=lambda x: int(x[0].split('_')[1]) if x[0] and x[0].startswith('conjecture_') else float('inf'))
                 
-                # Show only first 10 conjectures
-                shown_conjectures = conjecture_pairs[:10]
+                # Show first 50 conjectures
+                shown_conjectures = conjecture_pairs[:50]
                 
                 for conjecture_id, conjecture in shown_conjectures:
                     table.add_row(conjecture_id, conjecture.name)
                 
                 # Add a note about total count if some conjectures were omitted
                 total_conjectures = len(conjectures)
-                if total_conjectures > 10:
-                    table.caption = f"Showing 10 of {total_conjectures} conjectures"
+                if total_conjectures > 50:
+                    table.caption = f"Showing 50 of {total_conjectures} conjectures"
                     table.caption_style = "italic yellow"
                 
                 self.console.print(table)
@@ -414,6 +419,7 @@ class MathREPLShell(RichCmd):
         Examples:
         apply map_iteration successor
         apply match iterate_(iterate_(successor)) indices_to_match=[0,1]
+        apply compose tau tau output_to_input_map={0:0}
         apply match  # Will prompt for inputs and parameters
         """
         state = self.repl.get_state()
@@ -459,12 +465,27 @@ class MathREPLShell(RichCmd):
                     if value.startswith('[') and value.endswith(']'):
                         # Handle list parameters with brackets
                         value = [int(x.strip()) for x in value.strip('[]').split(',')]
+                    elif value.startswith('{') and value.endswith('}'):
+                        # Handle dictionary parameters
+                        # Remove curly braces and whitespace
+                        value = value.strip('{}').strip()
+                        # Split by comma for multiple mappings
+                        pairs = value.split(',')
+                        value_dict = {}
+                        for pair in pairs:
+                            k, v = pair.split(':')
+                            value_dict[int(k.strip())] = int(v.strip())
+                        value = value_dict
                     elif ',' in value:
                         # Handle list parameters without brackets
                         value = [int(x.strip()) for x in value.split(',')]
                     elif value.isdigit():
                         # Handle integer parameters
                         value = int(value)
+                    elif '->' in value:
+                        # Handle arrow notation for dictionaries (e.g., "0->0")
+                        src, dst = value.split('->')
+                        value = {int(src.strip()): int(dst.strip())}
                     # Otherwise keep as string
                 except ValueError as e:
                     self.console.print(f"[red]Invalid parameter value: {str(e)}[/red]")
@@ -498,6 +519,10 @@ class MathREPLShell(RichCmd):
                     if isinstance(value, list):
                         # Format list parameters with brackets and no spaces
                         cmd_parts.append(f"{name}=[{','.join(str(x) for x in value)}]")
+                    elif isinstance(value, dict):
+                        # Format dictionary parameters
+                        dict_str = "{" + ",".join(f"{k}:{v}" for k, v in value.items()) + "}"
+                        cmd_parts.append(f"{name}={dict_str}")
                     else:
                         cmd_parts.append(f"{name}={value}")
                 
@@ -569,125 +594,117 @@ class MathREPLShell(RichCmd):
         self.console.print(table)
             
         # Step 4: Get input entities
-        while True:  # Loop for retrying input entities
-            self.console.print("\n[blue]Enter input entities (space-separated). You can use either names or IDs (e.g., 'concept_0')[/blue]")
-            inputs = input("Input entities: ").strip().split()
-            if not inputs:
-                self.console.print("[red]No inputs provided[/red]")
-                retry = input("[yellow]Would you like to try again? (y/n): [/yellow]").strip().lower()
-                if retry != 'y':
-                    return
-                continue
-            
-            # Get the actual entity objects
-            input_entities = []
-            valid_inputs = True
-            for name_or_id in inputs:
-                entity = state.get_entity_by_name(name_or_id)
-                if entity is None:
-                    self.console.print(f"[red]Entity not found: {name_or_id}[/red]")
-                    valid_inputs = False
-                    break
-                input_entities.append(entity)
-            
-            if valid_inputs:
-                break
-            else:
-                retry = input("[yellow]Would you like to try again? (y/n): [/yellow]").strip().lower()
-                if retry != 'y':
-                    return
+        self.console.print("\n[blue]Enter input entities (space-separated). You can use either names or IDs (e.g., 'concept_0')[/blue]")
+        inputs = input("Input entities: ").strip().split()
+        if not inputs:
+            self.console.print("[red]No inputs provided[/red]")
+            return
+        
+        # Get the actual entity objects
+        input_entities = []
+        for name_or_id in inputs:
+            entity = state.get_entity_by_name(name_or_id)
+            if entity is None:
+                self.console.print(f"[red]Entity not found: {name_or_id}[/red]")
+                return
+            input_entities.append(entity)
 
         # Step 5: Check valid parameterizations for these inputs
-        while True:  # Loop for parameter input with retry capability
-            try:
-                valid_params = selected_rule.get_valid_parameterizations(*input_entities)
-                if not valid_params:
-                    self.console.print("[red]Rule cannot be applied to these entities: No valid parameterizations found[/red]")
-                    retry = Prompt.ask("[yellow]Would you like to try different input entities?[/yellow]", choices=["y", "n"], default="n")
-                    if retry != 'y':
-                        return
-                    # If retrying, go back to input entity selection
-                    break  # Break out of the parameter input loop to go back to input entity selection
-                    
-                # If there are parameterizations beyond empty dict, show them
-                if any(params for params in valid_params):
-                    self.console.print("\n[blue]This rule requires additional parameters for these inputs.[/blue]")
-                    
-                    # Show up to 3 example parameterizations in a table
-                    table = Table(title="Example Parameterizations", box=box.ROUNDED)
-                    table.add_column("Option", style="cyan")
-                    table.add_column("Parameters", style="yellow")
-                    
-                    for i, params in enumerate(valid_params[:3], 1):
-                        if params:  # Only show non-empty parameterizations
-                            table.add_row(str(i), str(params))
-                    self.console.print(table)
-                            
-                    # Get parameters from user
-                    params = {}
-                    for param_name in valid_params[0].keys():
-                        # Show example value based on parameter name
-                        example = ""
-                        if 'index' in param_name and 'indices' not in param_name:
-                            example = " (example: 0)"
-                            param_type = 'int'
-                        elif 'indices' in param_name:
-                            example = " (example: [0, 1] or 0,1)"
-                            param_type = 'list'
-                        else:
-                            param_type = 'str'
+        try:
+            valid_params = selected_rule.get_valid_parameterizations(*input_entities)
+            if not valid_params:
+                self.console.print("[red]Rule cannot be applied to these entities: No valid parameterizations found[/red]")
+                return
+                
+            # If there are parameterizations beyond empty dict, show them
+            if any(params for params in valid_params):
+                self.console.print("\n[blue]This rule requires additional parameters for these inputs.[/blue]")
+                
+                # Show up to 3 example parameterizations in a table
+                table = Table(title="Example Parameterizations", box=box.ROUNDED)
+                table.add_column("Option", style="cyan")
+                table.add_column("Parameters", style="yellow")
+                
+                for i, params in enumerate(valid_params[:3], 1):
+                    if params:  # Only show non-empty parameterizations
+                        table.add_row(str(i), str(params))
+                self.console.print(table)
                         
-                        while True:  # Loop for retrying parameter input
-                            value = input(f"Enter {param_name}{example}: ").strip()
-                            
-                            # Convert to appropriate type
-                            try:
-                                if param_type == 'int':
-                                    value = int(value)
-                                elif param_type == 'list':
-                                    # Handle both [0,1] and 0,1 formats
-                                    # First remove any brackets and whitespace
-                                    value = value.strip('[]').strip()
-                                    # Split by comma and convert each part to int
-                                    value = [int(x.strip()) for x in value.split(',')]
-                                break  # Break the while loop if conversion succeeds
-                            except ValueError as e:
-                                self.console.print(f"[red]Invalid value for {param_name}: {str(e)}[/red]")
-                                retry = input("[yellow]Would you like to try again? (y/n): [/yellow]").strip().lower()
-                                if retry != 'y':
-                                    return
-                                
-                        params[param_name] = value
-                else:
-                    params = {}
+                # Get parameters from user
+                params = {}
+                for param_name in valid_params[0].keys():
+                    # Show example value based on parameter name
+                    example = ""
+                    if param_name == 'output_to_input_map':
+                        example = " (example: {0: 0} or 0->0)"
+                        param_type = 'dict'
+                    elif 'index' in param_name and 'indices' not in param_name:
+                        example = " (example: 0)"
+                        param_type = 'int'
+                    elif 'indices' in param_name:
+                        example = " (example: [0, 1] or 0,1)"
+                        param_type = 'list'
+                    else:
+                        param_type = 'str'
                     
-                # Step 6: Apply the rule
-                try:
-                    cmd_parts = ["apply", selected_rule.name] + inputs
-                    for name, value in params.items():
-                        if isinstance(value, list):
-                            # Format list parameters with brackets and no spaces
-                            cmd_parts.append(f"{name}=[{','.join(str(x) for x in value)}]")
-                        else:
-                            cmd_parts.append(f"{name}={value}")
+                    value = input(f"Enter {param_name}{example}: ").strip()
                     
-                    result = self.repl.execute_command(" ".join(str(part) for part in cmd_parts))
-                    if hasattr(result, 'message'):
-                        self.console.print(f"[green]{result.message}[/green]")
-                    break  # Break the outer while loop if successful
-                except Exception as e:
-                    self.console.print(f"[red]Error applying rule: {e}[/red]")
-                    retry = Prompt.ask("[yellow]Would you like to try again?[/yellow]", choices=["y", "n"], default="n")
-                    if retry != 'y':
+                    # Convert to appropriate type
+                    try:
+                        if param_type == 'int':
+                            value = int(value)
+                        elif param_type == 'list':
+                            # Handle both [0,1] and 0,1 formats
+                            # First remove any brackets and whitespace
+                            value = value.strip('[]').strip()
+                            # Split by comma and convert each part to int
+                            value = [int(x.strip()) for x in value.split(',')]
+                        elif param_type == 'dict':
+                            # Handle both {0: 0} and 0->0 formats
+                            if '->' in value:
+                                # Handle 0->0 format
+                                src, dst = value.split('->')
+                                value = {int(src.strip()): int(dst.strip())}
+                            else:
+                                # Handle {0: 0} format
+                                # Remove curly braces and whitespace
+                                value = value.strip('{}').strip()
+                                # Split by comma for multiple mappings
+                                pairs = value.split(',')
+                                value = {}
+                                for pair in pairs:
+                                    k, v = pair.split(':')
+                                    value[int(k.strip())] = int(v.strip())
+                    except ValueError as e:
+                        self.console.print(f"[red]Invalid value for {param_name}: {str(e)}[/red]")
                         return
-                    # If retrying, go back to parameter input
-                    continue
-                    
+                        
+                    params[param_name] = value
+            else:
+                params = {}
+                
+            # Step 6: Apply the rule
+            try:
+                cmd_parts = ["apply", selected_rule.name] + inputs
+                for name, value in params.items():
+                    if isinstance(value, list):
+                        # Format list parameters with brackets and no spaces
+                        cmd_parts.append(f"{name}=[{','.join(str(x) for x in value)}]")
+                    elif isinstance(value, dict):
+                        # Format dictionary parameters
+                        dict_str = "{" + ",".join(f"{k}:{v}" for k, v in value.items()) + "}"
+                        cmd_parts.append(f"{name}={dict_str}")
+                    else:
+                        cmd_parts.append(f"{name}={value}")
+                
+                result = self.repl.execute_command(" ".join(str(part) for part in cmd_parts))
+                if hasattr(result, 'message'):
+                    self.console.print(f"[green]{result.message}[/green]")
             except Exception as e:
-                self.console.print(f"[red]Error checking parameterizations: {e}[/red]")
-                retry = input("[yellow]Would you like to try again? (y/n): [/yellow]").strip().lower()
-                if retry != 'y':
-                    return
+                self.console.print(f"[red]Error applying rule: {e}[/red]")
+                
+        except Exception as e:
+            self.console.print(f"[red]Error checking parameterizations: {e}[/red]")
 
     def do_visualize(self, arg: str) -> None:
         """Visualize the current knowledge graph.
@@ -762,4 +779,9 @@ class MathREPLShell(RichCmd):
     def completenames(self, text: str, *ignored) -> List[str]:
         """Complete command names."""
         state = self.repl.get_state()
-        return self.repl.registry.get_completions(state, text) 
+        return self.repl.registry.get_completions(state, text)
+
+    def on_entity_created(self, name: str, entity_id: str) -> None:
+        """Handle entity creation event."""
+        # No need to print here since the command result will already show the message
+        pass 
