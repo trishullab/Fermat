@@ -7,7 +7,9 @@ from typing import Any, Dict, List, Optional, Protocol
 class CommandResult:
     """Result of executing a command."""
     success: bool
-    message: str
+    message: str = None
+    data: Any = None
+    error: Any = None
 
 class Command(Protocol):
     """Protocol for command objects."""
