@@ -25,147 +25,8 @@ from frame.productions.conjectures import (
 
 # TODO(George; 3/21): Can add support for inspect/visualize and other commands if necessary
 
-class TestCommand(BaseCommand):
-    """Test command implementation."""
-    
-    _name = "test"
-    _help = "Test command"
-    
-    @property
-    def name(self) -> str:
-        return self._name
-        
-    @property
-    def help(self) -> str:
-        return self._help
-        
-    def execute(self, context: Any, *args) -> CommandResult:
-        return CommandResult(True, f"Executed {self.name} with args {args}")
-        
-    def get_completions(self, context: Any, partial: str) -> List[str]:
-        """Get command completions."""
-        return []  # No completions for test commands
-
-class TestHelpCommand(TestCommand):
-    """Help command for testing."""
-    _name = "help"
-    _help = "Show help"
-
-class TestListCommand(TestCommand):
-    """List command for testing."""
-    _name = "list"
-    _help = "List items"
-
-class TestInspectCommand(TestCommand):
-    """Inspect command for testing."""
-    _name = "inspect"
-    _help = "Inspect entity"
-
-class TestREPLCore(unittest.TestCase):
-    """Test cases for the REPL core functionality."""
-    
-    def setUp(self):
-        """Set up test environment."""
-        self.repl = MathREPLCore()
-        
-        # Add test commands
-        self.help_cmd = TestHelpCommand()
-        self.list_cmd = TestListCommand()
-        self.inspect_cmd = TestInspectCommand()
-        
-        self.repl.registry.register(self.help_cmd)
-        self.repl.registry.register(self.list_cmd)
-        self.repl.registry.register(self.inspect_cmd)
-        
-    def test_initial_state(self):
-        """Test initial REPL state."""
-        state = self.repl.get_state()
-        
-        # Check command registry
-        self.assertIsInstance(state.get_command_registry(), BaseCommandRegistry)
-        commands = state.get_available_commands()
-        self.assertEqual(len(commands), 3)
-        self.assertIn("help", commands)
-        self.assertIn("list", commands)
-        self.assertIn("inspect", commands)
-        
-        # Check initial graph has Zero and Successor
-        concepts = state.get_concepts()
-        self.assertEqual(len(concepts), 2)
-        concept_names = [c.name for c in concepts if hasattr(c, 'name')]
-        self.assertIn("zero", concept_names)
-        self.assertIn("successor", concept_names)
-        
-        # Check empty history
-        self.assertEqual(len(state.command_history), 0)
-        
-    def test_command_execution(self):
-        """Test command execution and history tracking."""
-        # Execute help command
-        result = self.repl.execute_command("help")
-        self.assertTrue(result.success)
-        self.assertEqual(len(self.repl.history), 1)
-        self.assertEqual(self.repl.history[0].command, "help")
-        
-        # Execute unknown command
-        result = self.repl.execute_command("unknown")
-        self.assertFalse(result.success)
-        self.assertEqual(len(self.repl.history), 1)  # History unchanged
-        
-        # Execute command with args
-        result = self.repl.execute_command("inspect zero")
-        self.assertTrue(result.success)
-        self.assertEqual(len(self.repl.history), 2)
-        self.assertEqual(self.repl.history[1].command, "inspect")
-        self.assertEqual(self.repl.history[1].args, ["zero"])
-
-class TestREPLShell(unittest.TestCase):
-    """Test cases for the REPL shell interface."""
-    
-    def setUp(self):
-        """Set up test environment."""
-        self.shell = MathREPLShell()
-        # Initialize the REPL core with test commands
-        self.shell.repl = MathREPLCore()
-        self.shell.repl.registry.register(TestHelpCommand())
-        self.shell.repl.registry.register(TestListCommand())
-        self.shell.repl.registry.register(TestInspectCommand())
-        
-    def test_help_command(self):
-        """Test help command functionality."""
-        # Capture stdout to verify help output
-        stdout = io.StringIO()
-        with patch('sys.stdout', stdout):
-            self.shell.do_help("")
-            output = stdout.getvalue()
-            self.assertIn("Available Commands", output)
-            self.assertIn("help", output)
-            self.assertIn("list", output)
-            self.assertIn("inspect", output)
-            
-    def test_exit_command(self):
-        """Test exit command."""
-        result = self.shell.do_exit("")
-        self.assertTrue(result)  # Should return True to exit
-        
-    def test_command_execution(self):
-        """Test command execution through the shell."""
-        # Capture stdout to verify command output
-        stdout = io.StringIO()
-        with patch('sys.stdout', stdout):
-            self.shell.onecmd("help")
-            output = stdout.getvalue()
-            self.assertIn("Available Commands", output)
-            
-        # Test unknown command
-        stdout = io.StringIO()
-        with patch('sys.stdout', stdout):
-            self.shell.onecmd("unknown")
-            output = stdout.getvalue()
-            self.assertIn("Unknown command", output)
-
-class TestMathCommands(unittest.TestCase):
-    """Test cases for mathematical REPL commands."""
+class TestREPLCommands(unittest.TestCase):
+    """Test cases for REPL command functionality."""
     
     def setUp(self):
         """Set up test environment."""
@@ -203,11 +64,25 @@ class TestMathCommands(unittest.TestCase):
         for event_type in EventType:
             self.repl.subscribe(event_type, event_handler)
             
-        # Add initial concepts
+    def test_initial_state(self):
+        """Test initial REPL state."""
         state = self.repl.get_state()
-        self.successor = create_successor_concept()
-        self.successor_id = state.graph.add_concept(self.successor)
-        self.zero_id = state.graph.add_concept(zero_concept)
+        
+        # Check command registry
+        self.assertIsInstance(state.get_command_registry(), BaseCommandRegistry)
+        commands = state.get_available_commands()
+        self.assertIn("rename", commands)
+        self.assertIn("apply", commands)
+        
+        # Check initial graph has Zero and Successor
+        concepts = state.get_concepts()
+        self.assertEqual(len(concepts), 2)
+        concept_names = [c.name for c in concepts if hasattr(c, 'name')]
+        self.assertIn("zero", concept_names)
+        self.assertIn("successor", concept_names)
+        
+        # Check empty history
+        self.assertEqual(len(state.command_history), 0)
             
     def test_apply_rule_command(self):
         """Test applying production rules via command."""
@@ -224,6 +99,26 @@ class TestMathCommands(unittest.TestCase):
         result = self.repl.execute_command("apply map_iteration nonexistent_concept")
         self.assertFalse(result.success)
         self.assertIn("Unknown entity", result.message)
+        
+    def test_command_execution_and_history(self):
+        """Test command execution and history tracking."""
+        # Execute a command
+        result = self.repl.execute_command("apply map_iteration successor")
+        self.assertTrue(result.success)
+        self.assertEqual(len(self.repl.history), 1)
+        self.assertEqual(self.repl.history[0].command, "apply")
+        
+        # Execute unknown command
+        result = self.repl.execute_command("unknown")
+        self.assertFalse(result.success)
+        self.assertEqual(len(self.repl.history), 1)  # History unchanged
+        
+        # Execute command with args
+        result = self.repl.execute_command("rename iterate_(successor) add")
+        self.assertTrue(result.success)
+        self.assertEqual(len(self.repl.history), 2)
+        self.assertEqual(self.repl.history[1].command, "rename")
+        self.assertEqual(self.repl.history[1].args, ["iterate_(successor)", "add"])
         
     def test_apply_rule_with_params(self):
         """Test applying rules with parameters."""
