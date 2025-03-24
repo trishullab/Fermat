@@ -10,6 +10,7 @@ from frame.repl.core.events import EventEmitter, Event, EventType, create_new_en
 from frame.repl.core.state import StateSnapshot, CommandHistory
 from frame.repl.commands.base import BaseCommandRegistry
 from frame.repl.interface.protocols import CommandResult
+from frame.environments.ground_truth_entities import is_ground_truth_entity, update_entity_implementation, normalize_name
 
 class MathREPLCore(EventEmitter):
     """Core logic for the mathematical discovery REPL."""
