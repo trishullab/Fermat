@@ -341,7 +341,7 @@ class SpecializeRule(ProductionRule):
             symbolic_definition=lambda *args: Equals(
                 ConceptApplication(concept, *args), Nat(fixed_value)
             ),
-            computational_implementation=lambda *args: concept.compute(*args)
+            computational_implementation=lambda *args: concept.compute(*args) == fixed_value
                 if concept.has_computational_implementation()
                 else None,
             example_structure=ExampleStructure(

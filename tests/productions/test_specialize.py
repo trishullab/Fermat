@@ -518,7 +518,7 @@ class TestInputSpecialization:
         )
         assert (
             has_one_proper_divisor.name
-            == "specialized_(proper_divisors_count_at_1_to_1)"
+            == "specialized_(proper_divisors_count_at_1_to_one)"
         )
         # Test computation for various cases
         assert has_one_proper_divisor.compute(7), "7 has exactly one proper divisor"
@@ -855,7 +855,7 @@ class TestValidParameterizations:
         """Test valid parameterizations for functions."""
         assert (
             complex_specialized_concept.name
-            == "specialized_(size_of_(exists_(successor_indices_[0])_indices_[0])_output_eq_0)"
+            == "specialized_(size_of_(exists_(successor_indices_[0])_indices_[0])_output_eq_zero)"
         )
         params = specialize_rule.get_valid_parameterizations(
             successor_concept, complex_specialized_concept
@@ -951,6 +951,8 @@ class TestSpecializeIntegration:
         # Verify the first specialization
         assert double.compute(3) == 6, "2 * 3 should be 6"
         assert double.compute(4) == 8, "2 * 4 should be 8"
+        assert double.compute(0) == 0, "2 * 0 should be 0"
+        assert double.compute(5) == 10, "2 * 5 should be 10"
 
         # Second specialization: Create a predicate that checks if double(x) == 6
         # by specializing the output to 6
