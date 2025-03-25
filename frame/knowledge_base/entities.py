@@ -1826,6 +1826,7 @@ class Entity:
             implementation: A callable that implements the computation for this entity
         """
         self._compute = implementation
+        self._has_computational_implementation = True
         return self
 
     def __eq__(self, other: "Entity") -> bool:
@@ -2014,17 +2015,23 @@ class Theorem(Entity):
 @contextmanager
 def timeout(seconds: int):
     """Context manager for timing out function calls."""
+    import threading
 
-    def handler(signum, frame):
-        raise TimeoutError("Function call timed out")
+    # Only use signals in the main thread
+    if threading.current_thread() is threading.main_thread():
+        def handler(signum, frame):
+            raise TimeoutError("Function call timed out")
 
-    # Set up the signal handler
-    old_handler = signal.signal(signal.SIGALRM, handler)
-    signal.alarm(seconds)
+        # Set up the signal handler
+        old_handler = signal.signal(signal.SIGALRM, handler)
+        signal.alarm(seconds)
 
-    try:
+        try:
+            yield
+        finally:
+            # Restore the old handler and cancel the alarm
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old_handler)
+    else:
+        # In non-main threads, just yield without timeout
         yield
-    finally:
-        # Restore the old handler and cancel the alarm
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, old_handler)

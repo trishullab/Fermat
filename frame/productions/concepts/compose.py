@@ -745,7 +745,10 @@ class ComposeRule(ProductionRule):
             name=f"compose_({inner.name}_with_{outer.name}_output_to_input_map={output_to_input_map})",
             description=f"Function composition of {inner.name} and {outer.name}",
             symbolic_definition=symbolic_definition,
-            computational_implementation=compute,
+            computational_implementation=compute
+                if inner.has_computational_implementation()
+                and outer.has_computational_implementation()
+                else None,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,
                 component_types=tuple(input_types + output_types),
@@ -823,7 +826,10 @@ class ComposeRule(ProductionRule):
                 name=f"compose_({pred1.name}_with_{pred2.name}_shared_vars={shared_vars})",
                 description=f"Predicate composition of {pred1.name} and {pred2.name}",
                 symbolic_definition=symbolic_definition,
-                computational_implementation=compute,
+                computational_implementation=compute
+                    if pred1.has_computational_implementation()
+                    and pred2.has_computational_implementation()
+                    else None,
                 example_structure=ExampleStructure(
                     concept_type=ConceptType.PREDICATE,
                     component_types=tuple(new_types),
@@ -950,7 +956,10 @@ class ComposeRule(ProductionRule):
             name=f"compose_({pred1.name}_with_{pred2.name}_shared_vars={shared_vars})",
             description=f"Predicate composition of {pred1.name} and {pred2.name}",
             symbolic_definition=symbolic_definition,
-            computational_implementation=compute,
+            computational_implementation=compute
+                if pred1.has_computational_implementation()
+                and pred2.has_computational_implementation()
+                else None,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.PREDICATE,
                 component_types=tuple(new_types),
@@ -1038,7 +1047,10 @@ class ComposeRule(ProductionRule):
                 name=f"compose_({func.name}_with_{pred.name}_output_to_input_map={output_to_input_map})",
                 description=f"Function-to-predicate composition of {func.name} and {pred.name}",
                 symbolic_definition=symbolic_definition,
-                computational_implementation=compute,
+                computational_implementation=compute
+                    if func.has_computational_implementation()
+                    and pred.has_computational_implementation()
+                    else None,
                 example_structure=ExampleStructure(
                     concept_type=ConceptType.PREDICATE,
                     component_types=tuple(new_types),
@@ -1132,7 +1144,10 @@ class ComposeRule(ProductionRule):
             name=f"compose_({func.name}_with_{pred.name}_output_to_input_map={output_to_input_map})",
             description=f"Function-to-predicate composition of {func.name} and {pred.name}",
             symbolic_definition=symbolic_definition,
-            computational_implementation=compute,
+            computational_implementation=compute
+                if func.has_computational_implementation()
+                and pred.has_computational_implementation()
+                else None,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.PREDICATE,
                 component_types=tuple(input_types),
@@ -1235,27 +1250,30 @@ class ComposeRule(ProductionRule):
 
         def process_value_pair(val1, val2):
             """Helper to process a pair of values from the predicates."""
-            if not isinstance(val1.value, tuple) or not isinstance(val2.value, tuple):
-                return
-
-            pred1_args = val1.value[:arity1]
-            pred2_args = val2.value[:arity2]
-
-            # Check if values match on shared variables
-            for idx1, idx2 in shared_vars.items():
-                if pred1_args[idx1] != pred2_args[idx2]:
+            try:
+                if not isinstance(val1.value, tuple) or not isinstance(val2.value, tuple):
                     return
 
-            # For shared variables, we only need to use the value once
-            value = (pred1_args[0],)  # Since we know both predicates share this value
+                pred1_args = val1.value[:arity1]
+                pred2_args = val2.value[:arity2]
 
-            # For AND composition:
-            # - It's an example only if both predicates return True
-            # - It's a nonexample if either predicate returns False
-            computed1 = pred1.compute(*pred1_args)
-            computed2 = pred2.compute(*pred2_args)
+                # Check if values match on shared variables
+                for idx1, idx2 in shared_vars.items():
+                    if pred1_args[idx1] != pred2_args[idx2]:
+                        return
 
-            try_add_value(value, computed1 and computed2)
+                # For shared variables, we only need to use the value once
+                value = (pred1_args[0],)  # Since we know both predicates share this value
+
+                # For AND composition:
+                # - It's an example only if both predicates return True
+                # - It's a nonexample if either predicate returns False
+                computed1 = pred1.compute(*pred1_args)
+                computed2 = pred2.compute(*pred2_args)
+
+                try_add_value(value, computed1 and computed2)
+            except (ValueError, TypeError):
+                pass
 
         # Process all combinations of examples and nonexamples
         # Case 1: Both examples

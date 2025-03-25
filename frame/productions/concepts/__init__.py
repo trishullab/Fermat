@@ -20,23 +20,22 @@ from frame.productions.concepts.negate import NegateRule, test_negate
 from frame.productions.concepts.specialize import SpecializeRule, test_specialize
 from frame.productions.concepts.size import SizeRule, test_size
 from frame.productions.concepts.constant import ConstantRule, test_constant
-from frame.productions.concepts.forall import ForallRule, test_forall
+from frame.productions.concepts.forall import ForallRule
 
 __all__ = [
-    'ComposeRule',
-    'ExistsRule',
-    'MapIterateRule',
-    'MatchRule',
-    'NegateRule',
-    'SpecializeRule',
-    'SizeRule',
-    'test_compose',
-    'test_exists',
-    'test_map_iteration',
-    'test_match',
-    'test_negate',
-    'test_specialize',
-    'test_size',
-    'test_constant',
-    'test_forall'
-] 
+    "ComposeRule",
+    "ExistsRule",
+    "MapIterateRule",
+    "MatchRule",
+    "NegateRule",
+    "SpecializeRule",
+    "SizeRule",
+    "test_compose",
+    "test_exists",
+    "test_map_iteration",
+    "test_match",
+    "test_negate",
+    "test_specialize",
+    "test_size",
+    "test_constant",
+]

@@ -177,13 +177,16 @@ class TheoryBuilder:
         
         return measures
         
-    def run(self) -> None:
+    def run(self) -> float:
         """Run the theory building process for specified number of episodes."""
+        total_reward = 0
         for episode in range(self.config.num_episodes):
             logging.info(f"Starting episode {episode}")
-            self._run_episode()
+            episode_reward = self._run_episode()
+            total_reward += episode_reward
+        return total_reward
             
-    def _run_episode(self) -> None:
+    def _run_episode(self) -> float:
         """Run a single episode of theory building."""
         graph, _ = self.env.reset()
         done = False
@@ -258,6 +261,8 @@ class TheoryBuilder:
         print(f"Successful steps: {successful_steps}")
         print(f"Failed steps: {failed_steps}")
         print(f"No new entity steps: {no_new_entity_steps}")
+        
+        return episode_reward
         
     # TODO(George; 3/4): Make this depend on the configuration files.
     def _create_initial_graph(self) -> KnowledgeGraph:

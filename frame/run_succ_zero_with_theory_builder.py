@@ -14,6 +14,7 @@ import sys
 import logging
 from datetime import datetime
 import time
+import secrets  # For generating random hash
 
 print("Starting run_succ_zero_with_theory_builder.py")
 print(f"Python version: {sys.version}")
@@ -29,6 +30,14 @@ try:
 except ImportError as e:
     print(f"Import error: {e}")
     sys.exit(1)
+
+def generate_unique_dir():
+    """Generate a unique directory name with timestamp and random hash."""
+    # Get timestamp with milliseconds
+    timestamp = datetime.now().strftime("%Y-%m-%d/%H-%M-%S-%f")[:23]  # Truncate to milliseconds
+    # Generate a random 16-char hex string
+    random_hash = secrets.token_hex(8)
+    return f"{timestamp}-{random_hash}"
 
 def print_discovered_entities(graph):
     """Print all discovered concepts and conjectures."""
@@ -127,18 +136,15 @@ def main(cfg):
     """Run the succ_zero experiment using TheoryBuilder."""
     print("Starting main function")
     
-    # Get Hydra's output directory
-    output_dir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
+    # Get the output directory from environment variables
+    output_dir = os.environ["HYDRA_RUN_DIR"]
     
-    # Create data directory for outputs
+    # Create all necessary directories
+    os.makedirs(output_dir, exist_ok=True)
     data_dir = os.path.join(output_dir, "data")
     os.makedirs(data_dir, exist_ok=True)
-    
-    # Create graphs directory inside data
     graphs_dir = os.path.join(data_dir, "graphs")
     os.makedirs(graphs_dir, exist_ok=True)
-    
-    # Create visualizations directory inside data
     viz_dir = os.path.join(data_dir, "visualizations")
     os.makedirs(viz_dir, exist_ok=True)
     
@@ -180,7 +186,7 @@ def main(cfg):
         # Run the experiment
         logger.info("Starting experiment")
         start_time = time.time()
-        builder.run()
+        total_reward = builder.run()  # Capture the total reward from run()
         
         # Get final knowledge graph
         final_graph = builder.env.graph
@@ -190,8 +196,24 @@ def main(cfg):
         new_entities_created = final_entity_count - initial_entity_count
         logger.info(f"Final entity count: {final_entity_count}")
         logger.info(f"New entities created: {new_entities_created}")
+        logger.info(f"Total reward: {total_reward}")
         print(f"Final entity count: {final_entity_count}")
         print(f"New entities created: {new_entities_created}")
+        print(f"Total reward: {total_reward}")
+        
+        # Log detailed reward information
+        logger.info("="*80)
+        logger.info("REWARD SUMMARY")
+        logger.info("="*80)
+        logger.info(f"Total reward for this run: {total_reward}")
+        logger.info(f"Output directory: {output_dir}")
+        logger.info("="*80)
+        print("\n" + "="*80)
+        print("REWARD SUMMARY")
+        print("="*80)
+        print(f"Total reward for this run: {total_reward}")
+        print(f"Output directory: {output_dir}")
+        print("="*80 + "\n")
         
         # Check for duplicate concepts
         logger.info("Checking for duplicate concepts")
@@ -207,6 +229,17 @@ def main(cfg):
         final_graph.save(graph_path)
         logger.info(f"Knowledge graph saved to {graph_path}")
         print(f"Knowledge graph saved to {graph_path}")
+
+        # Calculate and log total duration
+        end_time = time.time()
+        duration = end_time - start_time
+        hours = int(duration // 3600)
+        minutes = int((duration % 3600) // 60)
+        seconds = duration % 60
+        duration_str = f"{hours:02d}:{minutes:02d}:{seconds:06.3f}"
+        
+        logger.info(f"Total experiment duration: {duration_str}")
+        print(f"\nTotal experiment duration: {duration_str}")
         
         # Generate and save visualizations
         try:
@@ -220,21 +253,10 @@ def main(cfg):
             print(f"Error generating visualizations: {viz_error}")
         
         logger.info("Experiment completed successfully!")
-        
-        # Calculate and log total duration
-        end_time = time.time()
-        duration = end_time - start_time
-        hours = int(duration // 3600)
-        minutes = int((duration % 3600) // 60)
-        seconds = duration % 60
-        duration_str = f"{hours:02d}:{minutes:02d}:{seconds:06.3f}"
-        
-        logger.info(f"Total experiment duration: {duration_str}")
-        print(f"\nTotal experiment duration: {duration_str}")
-        
         logger.info(f"Total entities discovered: {len(final_graph.nodes)}")
         logger.info(f"Results saved to: {output_dir}")
         print(f"Total entities discovered: {len(final_graph.nodes)}")
+        print(f"Results saved to: {output_dir}")
         
     except Exception as e:
         import traceback
@@ -246,4 +268,16 @@ def main(cfg):
         sys.exit(1)
 
 if __name__ == "__main__":
+    # Set Hydra environment variables before importing hydra
+    os.environ["HYDRA_FULL_ERROR"] = "1"
+    
+    # Generate unique directory name first
+    unique_dir = generate_unique_dir()
+    output_dir = os.path.join(os.getcwd(), "outputs/succ_zero_experiment", unique_dir)
+    
+    # Set Hydra's output directory to our custom one
+    os.environ["HYDRA_RUN_DIR"] = output_dir
+    os.environ["HYDRA_OUTPUT_SUBDIR"] = "."
+    
+    # Now import and run with Hydra
     main() 
