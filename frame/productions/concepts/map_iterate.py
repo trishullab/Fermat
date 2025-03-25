@@ -201,9 +201,6 @@ class MapIterateRule(ProductionRule):
                     )
                 return False
 
-            if verbose:
-                print(f"✓ Second input is a constant concept: {acc_concept.name}")
-
         if verbose:
             print(
                 f"✓ Valid {'binary' if input_arity == 2 else 'unary'} function domain -> domain with output arity 1"
