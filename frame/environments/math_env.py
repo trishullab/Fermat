@@ -293,10 +293,14 @@ class MathEnv(gym.Env):
                     logger.info(f"Applying name override: {new_entity.name} -> {override_name}")
                     new_entity.name = override_name
                     has_override = True  # Track if we need to set the flag
+                    reward = 1.0  # Found a ground truth entity
+                    logger.info(f"Found ground truth entity: {new_entity.name}")
                 else:
                     has_override = False
+                    reward = 0.0
+                    # Note(George; 3/25): We can make the result computation more fine-grained and extract it out into another method.
             else:
-                has_override = False
+                raise ValueError(f"New entity {new_entity} does not have a name")
             
             # Add the new entity to the graph with construction information
             construction_step = ConstructionStep(
@@ -355,9 +359,6 @@ class MathEnv(gym.Env):
                     # This allows the step to complete even if there was an error updating actions
                     pass
             
-            # Compute reward
-            reward = self._compute_reward([new_entity_id])
-            
             # Update info with success data
             info['new_entities'] = [new_entity_id]
             info['rule_applied'] = rule.name
@@ -371,7 +372,7 @@ class MathEnv(gym.Env):
             
         except FuturesTimeoutError:
             # Handle timeout
-            logger.warning(f"Rule {rule.name} timed out after {RULE_APPLICATION_TIMEOUT} seconds")
+            logger.error(f"Rule {rule.name} timed out after {RULE_APPLICATION_TIMEOUT} seconds")
             # Add action to applied_actions to prevent it from being tried again
             self.applied_actions.add(action_obj)
             # Return error info
@@ -745,12 +746,6 @@ class MathEnv(gym.Env):
             logger.error(f"Error in _check_rule_with_new_entity for rule {rule.name} with new entity {new_entity_id}: {e}")
             logger.error(error_traceback)
     
-    def _compute_reward(self, new_entities: List[str]) -> float:
-        """Compute reward based on interestingness of new entities."""
-        # Simplified implementation that just returns 0
-        # TODO: Implement proper reward computation using interestingness measures
-        return 0.0
-    
     def render(self, mode='human'):
         """Render the current state."""
         logger.info(f"\nCurrent State (Step {self.current_step}):")
@@ -914,7 +909,7 @@ class MathEnv(gym.Env):
                 if existing_entities:
                     # Find the next available tag number
                     tag = 1
-                    while any(f"{canonical_name}_{tag}" in [e.name for e in existing_entities]):
+                    while any(e.name == f"{canonical_name}_{tag}" for e in existing_entities):
                         tag += 1
                     canonical_name = f"{canonical_name}_{tag}"
                 
