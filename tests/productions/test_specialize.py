@@ -565,7 +565,7 @@ class TestInputSpecialization:
             greater_than, five_concept, index_to_specialize=0
         )
 
-        assert is_less_than_5.name == "specialized_(greater_than_at_0_to_5)"
+        assert is_less_than_5.name == "specialized_(greater_than_at_0_to_five)"
 
         # Test the specialized concept
         assert is_less_than_5.compute(3), "5 > 3 should be True"
