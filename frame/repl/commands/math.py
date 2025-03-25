@@ -10,6 +10,7 @@ from frame.repl.core.events import Event, EventType
 from frame.knowledge_base.entities import Concept, Conjecture
 from frame.knowledge_base.knowledge_graph import NodeType, ConstructionStep
 from frame.repl.core.exceptions import EntityNotFoundError, InvalidArgumentError
+from frame.environments.ground_truth_entities import is_ground_truth_entity, update_entity_implementation, normalize_name
 
 class ApplyRuleCommand(BaseCommand):
     """Apply a production rule to create new concepts/conjectures.
@@ -99,6 +100,21 @@ class ApplyRuleCommand(BaseCommand):
             # Add construction edges
             for input_id in input_entity_ids:
                 state.graph.add_construction_edge(input_id, entity_id)
+                
+            # Check if this is a ground truth entity and update it
+            if hasattr(result, 'name'):
+                normalized_name = normalize_name(result.name)
+                if is_ground_truth_entity(normalized_name):
+                    old_name = result.name
+                    if update_entity_implementation(result, normalized_name, update_implementation=True):
+                        print(f"Automatically updated (ground truth) entity name from {old_name} to {result.name}")
+                        # Emit a message about the automatic rename
+                        state.emit_event(Event(
+                            type=EventType.COMMAND_EXECUTED,
+                            data={'command': 'auto_rename'},
+                            message=f"Automatically renamed '{old_name}' to '{result.name}'"
+                        ))
+                        result_name = result.name  # Update the result name for the NEW_ENTITY event
                 
             # Emit NEW_ENTITY event
             state.emit_event(Event(

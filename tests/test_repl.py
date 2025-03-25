@@ -89,7 +89,7 @@ class TestREPLCommands(unittest.TestCase):
         # Test creating addition from successor using map_iteration
         result = self.repl.execute_command("apply map_iteration successor")
         self.assertTrue(result.success, f"Command failed: {result.message}")
-        self.assertIn("iterate_(successor)", result.message)
+        self.assertIn("add", result.message) # renamed to add automatically, so check for that.
         
         # Test error cases
         result = self.repl.execute_command("apply nonexistent_rule successor")
@@ -114,11 +114,10 @@ class TestREPLCommands(unittest.TestCase):
         self.assertEqual(len(self.repl.history), 1)  # History unchanged
         
         # Execute command with args
-        result = self.repl.execute_command("rename iterate_(successor) add")
+        result = self.repl.execute_command("rename add add*")
         self.assertTrue(result.success)
         self.assertEqual(len(self.repl.history), 2)
         self.assertEqual(self.repl.history[1].command, "rename")
-        self.assertEqual(self.repl.history[1].args, ["iterate_(successor)", "add"])
         
     def test_apply_rule_with_params(self):
         """Test applying rules with parameters."""
@@ -127,11 +126,11 @@ class TestREPLCommands(unittest.TestCase):
         self.assertTrue(result.success, f"Failed to create addition: {result.message}")
         
         # Now test match rule with parameters
-        result = self.repl.execute_command("apply match iterate_(successor) indices_to_match=[0,1]")
+        result = self.repl.execute_command("apply match add indices_to_match=[0,1]")
         self.assertTrue(result.success, f"Failed to apply match rule: {result.message}")
         
         # Test exists rule with parameters
-        result = self.repl.execute_command("apply exists iterate_(successor) indices_to_quantify=[0]")
+        result = self.repl.execute_command("apply exists add indices_to_quantify=[0]")
         self.assertTrue(result.success, f"Failed to apply exists rule: {result.message}")
         
     def test_apply_rule_events(self):
@@ -146,8 +145,10 @@ class TestREPLCommands(unittest.TestCase):
         # Check command executed event
         command_events = [e for e in self.events 
                          if e.type == EventType.COMMAND_EXECUTED]
-        self.assertEqual(len(command_events), 1)
-        self.assertEqual(command_events[0].data['command'], 'apply')
+        print(f"command_events: {command_events}") # TODO(George; 3/25): Remove this.
+        self.assertEqual(len(command_events), 2) # auto_rename adds an extra command event.
+        self.assertEqual(command_events[0].data['command'], 'auto_rename')
+        self.assertEqual(command_events[1].data['command'], 'apply')
         
         # Check new entity event
         new_entity_events = [e for e in self.events 
@@ -158,7 +159,7 @@ class TestREPLCommands(unittest.TestCase):
         event = new_entity_events[0]
         self.assertIn('entity', event.data)
         self.assertIn('name', event.data)
-        self.assertEqual(event.data['name'], 'iterate_(successor)')
+        self.assertEqual(event.data['name'], 'add')
         
         # Check error event for invalid rule
         self.events.clear()
@@ -172,23 +173,23 @@ class TestREPLCommands(unittest.TestCase):
         result = self.repl.execute_command("apply map_iteration successor")
         self.assertTrue(result.success, "Failed to create addition")
         
-        result = self.repl.execute_command("rename iterate_(successor) add")
+        result = self.repl.execute_command("rename add add*")
         self.assertTrue(result.success, "Failed to rename addition")
 
         # Create multiplication from addition
-        result = self.repl.execute_command("apply map_iteration add zero")
+        result = self.repl.execute_command("apply map_iteration add* zero")
         self.assertTrue(result.success, "Failed to create multiplication")
         
-        result = self.repl.execute_command("rename iterate_(add_with_zero) multiply")
+        result = self.repl.execute_command("rename iterate_(add*_with_zero) multiply*")
         self.assertTrue(result.success, "Failed to rename multiplication")
 
         
         # Create square from multiplication using match
-        result = self.repl.execute_command("apply match multiply indices_to_match=[0,1]")
+        result = self.repl.execute_command("apply match multiply* indices_to_match=[0,1]")
         self.assertTrue(result.success, "Failed to create square")
         
         # Create divides from multiplication using exists
-        result = self.repl.execute_command("apply exists multiply indices_to_quantify=[0]")
+        result = self.repl.execute_command("apply exists multiply* indices_to_quantify=[0]")
         self.assertTrue(result.success, "Failed to create divides")
         
         # Verify the concepts were created

@@ -247,7 +247,9 @@ class MatchRule(ProductionRule):
                     args[old_to_new[i]] for i in range(input_arity)
                 ],  # Only use input indices
             ),
-            computational_implementation=matched_compute,
+            computational_implementation=matched_compute
+                if concept.has_computational_implementation()
+                else None,
             example_structure=ExampleStructure(
                 concept_type=concept.examples.example_structure.concept_type,
                 component_types=new_types,

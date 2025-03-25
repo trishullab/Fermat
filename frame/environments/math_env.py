@@ -15,15 +15,33 @@ from datetime import datetime
 import logging
 import traceback
 import copy
+import signal
+import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType, ConstructionStep
 from frame.productions.base import ProductionRule
 from frame.interestingness.base import Interestingness
 from frame.knowledge_base.entities import Concept, Conjecture, Theorem, ConceptType
-from frame.environments.name_overrides import NAME_OVERRIDES
+from frame.environments.ground_truth_entities import (
+    get_ground_truth_entity,
+    update_entity_implementation,
+    is_ground_truth_entity
+)
 
 # Define logger at the top of the file
 logger = logging.getLogger(__name__)
+
+# Timeout for rule applications in seconds
+RULE_APPLICATION_TIMEOUT = 1.0
+
+class TimeoutError(Exception):
+    """Custom exception for timeout errors."""
+    pass
+
+def timeout_handler(signum, frame):
+    """Signal handler for timeout."""
+    raise TimeoutError("Rule application timed out")
 
 @dataclass
 class ValidAction:
@@ -143,7 +161,8 @@ class MathEnv(gym.Env):
         production_rules: List[ProductionRule],
         interestingness_measures: List[Interestingness],
         max_steps: int = 1000,
-        enumerate_actions: bool = True
+        enumerate_actions: bool = True,
+        update_ground_truth_implementations: bool = False
     ):
         super().__init__()
         
@@ -154,6 +173,7 @@ class MathEnv(gym.Env):
         self.max_steps = max_steps
         self.current_step = 0
         self.enumerate_actions = enumerate_actions
+        self.update_ground_truth_implementations = update_ground_truth_implementations
         
         # Initialize forbidden patterns first
         self.forbidden_patterns = self._get_forbidden_patterns()
@@ -173,6 +193,9 @@ class MathEnv(gym.Env):
         
         # Observation space is custom - will be handled by custom methods
         self.observation_space = spaces.Space()  # Custom space for knowledge graph
+        
+        # Initialize thread pool for timeout handling
+        self.executor = ThreadPoolExecutor(max_workers=1)
         
     def reset(self, seed=None, options=None) -> Tuple[KnowledgeGraph, Dict]:
         """Reset environment to initial state."""
@@ -231,6 +254,10 @@ class MathEnv(gym.Env):
         # Get the rule and inputs
         rule = self.rules[action_obj.rule_idx]
         
+        # Check if this action has already been applied (including timeouts)
+        if action_obj in self.applied_actions:
+            raise ValueError(f"Attempted to apply action that has already been applied or timed out: {rule.name}")
+        
         # Get the actual entity objects for the input nodes
         input_entities = []
         input_entity_names = []
@@ -251,10 +278,13 @@ class MathEnv(gym.Env):
         self.current_step += 1
         done = self.current_step >= self.max_steps
 
-        # Apply the rule
+        # Apply the rule with timeout using ThreadPoolExecutor
         try:
-            # Apply the rule without verbose parameter
-            new_entity = rule.apply(*input_entities, **action_obj.params)
+            # Create a future for the rule application
+            future = self.executor.submit(rule.apply, *input_entities, **action_obj.params)
+            
+            # Wait for the result with timeout
+            new_entity = future.result(timeout=RULE_APPLICATION_TIMEOUT)
             
             # Check for name override
             if hasattr(new_entity, 'name'):
@@ -263,10 +293,14 @@ class MathEnv(gym.Env):
                     logger.info(f"Applying name override: {new_entity.name} -> {override_name}")
                     new_entity.name = override_name
                     has_override = True  # Track if we need to set the flag
+                    reward = 1.0  # Found a ground truth entity
+                    logger.info(f"Found ground truth entity: {new_entity.name}")
                 else:
                     has_override = False
+                    reward = 0.0
+                    # Note(George; 3/25): We can make the result computation more fine-grained and extract it out into another method.
             else:
-                has_override = False
+                raise ValueError(f"New entity {new_entity} does not have a name")
             
             # Add the new entity to the graph with construction information
             construction_step = ConstructionStep(
@@ -325,9 +359,6 @@ class MathEnv(gym.Env):
                     # This allows the step to complete even if there was an error updating actions
                     pass
             
-            # Compute reward
-            reward = self._compute_reward([new_entity_id])
-            
             # Update info with success data
             info['new_entities'] = [new_entity_id]
             info['rule_applied'] = rule.name
@@ -338,6 +369,15 @@ class MathEnv(gym.Env):
             
             # Return observation, reward, done, truncated, info
             return self.graph, reward, done, False, info
+            
+        except FuturesTimeoutError:
+            # Handle timeout
+            logger.error(f"Rule {rule.name} timed out after {RULE_APPLICATION_TIMEOUT} seconds")
+            # Add action to applied_actions to prevent it from being tried again
+            self.applied_actions.add(action_obj)
+            # Return error info
+            info['error'] = f"Rule {rule.name} timed out after {RULE_APPLICATION_TIMEOUT} seconds"
+            return self.graph, 0.0, done, False, info
             
         except Exception as e:
             # If rule application fails, return the current state with zero reward
@@ -706,12 +746,6 @@ class MathEnv(gym.Env):
             logger.error(f"Error in _check_rule_with_new_entity for rule {rule.name} with new entity {new_entity_id}: {e}")
             logger.error(error_traceback)
     
-    def _compute_reward(self, new_entities: List[str]) -> float:
-        """Compute reward based on interestingness of new entities."""
-        # Simplified implementation that just returns 0
-        # TODO: Implement proper reward computation using interestingness measures
-        return 0.0
-    
     def render(self, mode='human'):
         """Render the current state."""
         logger.info(f"\nCurrent State (Step {self.current_step}):")
@@ -836,28 +870,57 @@ class MathEnv(gym.Env):
 
     def _check_name_override(self, entity: Union[Concept, Conjecture]) -> Optional[str]:
         """
-        Check if an entity's name matches any override patterns.
+        Check if an entity's name matches any ground truth entity.
+        
+        This method:
+        1. Checks if the entity has a name
+        2. Uses the ground truth system to check if the name matches any known entity
+        3. If found, returns the canonical name for that entity
+        4. If the canonical name already exists, adds a distinguishing tag
         
         Args:
             entity: The entity to check for name overrides
             
         Returns:
-            Optional[str]: The override name if found, None otherwise
+            Optional[str]: The canonical name if found, None otherwise
         """
         if not hasattr(entity, 'name'):
             return None
             
-        # Determine which override dictionary to use
-        if isinstance(entity, Concept):
-            overrides = NAME_OVERRIDES.get("concepts", {})
-        elif isinstance(entity, Conjecture):
-            overrides = NAME_OVERRIDES.get("conjectures", {})
-        else:
-            return None
-            
-        # Check each target name's source set for a match
-        for target_name, source_names in overrides.items():
-            if entity.name in source_names:
-                return target_name
-                    
+        # Check if this is a ground truth entity
+        if is_ground_truth_entity(entity.name):
+            # Get the ground truth entity and update the entity's implementation
+            ground_truth = get_ground_truth_entity(entity.name)
+            if ground_truth:
+                canonical_name = ground_truth.canonical_name
+                
+                # Check if this canonical name already exists in the graph
+                existing_entities = []
+                for concept_id in self.graph.get_all_concepts():
+                    concept, _, _ = self.graph.get_node(concept_id)
+                    if hasattr(concept, 'name') and concept.name == canonical_name:
+                        existing_entities.append(concept)
+                for conjecture_id in self.graph.get_all_conjectures():
+                    conjecture, _, _ = self.graph.get_node(conjecture_id)
+                    if hasattr(conjecture, 'name') and conjecture.name == canonical_name:
+                        existing_entities.append(conjecture)
+                
+                # If there are existing entities with this name, add a distinguishing tag
+                if existing_entities:
+                    # Find the next available tag number
+                    tag = 1
+                    while any(e.name == f"{canonical_name}_{tag}" for e in existing_entities):
+                        tag += 1
+                    canonical_name = f"{canonical_name}_{tag}"
+                
+                # Update name and optionally update implementation based on configuration
+                update_entity_implementation(
+                    entity, 
+                    entity.name, 
+                    update_implementation=self.update_ground_truth_implementations
+                )
+                # Override the canonical name if we added a tag
+                entity.name = canonical_name
+                return canonical_name
+                
         return None 

@@ -1,7 +1,7 @@
 defaults:
   - _self_
   - theory_building/production_rules: default  # Use all available rules
-  - theory_building/policy: heuristic  # Use the concept-biased random policy
+  - theory_building/policy: heuristic
   - override hydra/job_logging: default
   - override hydra/hydra_logging: default
 
@@ -11,7 +11,7 @@ experiment:
   description: "Discover mathematical concepts starting from just successor and zero"
   num_episodes: 1
   seed: 42
-  max_steps: 40  # Run for 40 steps
+  max_steps: 80  # Run for 40 steps
 
 # Policy configuration
 policy:
@@ -24,7 +24,7 @@ initial_state:
   _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
   name: "succ_zero_initial"
   description: "Initial knowledge graph with just Zero and Successor function"
-  # We'll create these concepts directly in the code
+  # We'll create these concepts directly in the code (TODO(George; 3/25): This is hardcoded, fix.)
   import_from: "frame.productions.concepts.map_iterate"
   concepts:
     - "zero_concept"
@@ -43,7 +43,7 @@ output:
 
 hydra:
   run:
-    dir: outputs/${experiment.name}/${now:%Y-%m-%d}/${now:%H-%M-%S} 
+    dir: ${oc.env:HYDRA_RUN_DIR}
   sweep:
     dir: multirun/${experiment.name}/${now:%Y-%m-%d}/${now:%H-%M-%S}
   job:

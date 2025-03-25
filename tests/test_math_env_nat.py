@@ -297,7 +297,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 divides = graph.nodes[divides_id]["entity"]
                 multiplication = graph.nodes[multiplication_id]["entity"]
                 divides.set_computational_implementation(
-                    lambda a, b: b != 0 and a % b == 0
+                    lambda a, b: a != 0 and b % a == 0
                 )
 
                 # Create two_concept
@@ -320,7 +320,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                     ValidAction(
                         rule_idx=specialize_idx,
                         input_nodes=[divides_id, two_id],
-                        params={"index_to_specialize": 1},
+                        params={"index_to_specialize": 0},
                     )
                 )
 
@@ -355,6 +355,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 next_graph, reward, done, truncated, info = env.step(action)
                 graph = next_graph
 
+                print("info: ", info)
                 # Get the ID of the newly created is_odd concept
                 is_odd_id = info["new_entities"][0]
 
@@ -382,7 +383,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                     ValidAction(
                         rule_idx=specialize_idx,
                         input_nodes=[divides_id, four_id],
-                        params={"index_to_specialize": 1},
+                        params={"index_to_specialize": 0},
                     )
                 )
 
@@ -431,14 +432,24 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 tau.add_example((3, 2))  # 3 has 2 divisors (1, 3)
                 tau.add_example((4, 3))  # 4 has 3 divisors (1, 2, 4)
                 tau.add_example((6, 4))  # 6 has 4 divisors (1, 2, 3, 6)
+                tau.add_example((7, 2))  # 7 has 2 divisors (1, 7)
                 tau.add_example((8, 4))  # 8 has 4 divisors (1, 2, 4, 8)
                 tau.add_example((12, 6))  # 12 has 6 divisors (1, 2, 3, 4, 6, 12)
+                tau.add_nonexample((1, 4))  # 1 does not have 4 divisors
 
                 # Set computational implementation for tau
                 divides = graph.nodes[divides_id]["entity"]
                 tau.set_computational_implementation(
-                    lambda n: sum(1 for i in range(1, n + 1) if divides.compute(n, i))
+                    lambda n: sum(1 for i in range(1, n + 1) if divides.compute(i, n))
                 )
+
+                # check that tau's new computational implementation is correct
+                assert tau.compute(1) == 1, "1 has 1 divisor"
+                assert tau.compute(2) == 2, "2 has 2 divisors"
+                assert tau.compute(3) == 2, "3 has 2 divisors"
+                assert tau.compute(4) == 3, "4 has 3 divisors"
+                assert tau.compute(6) == 4, "6 has 4 divisors"
+                
 
                 # Create is_prime by specializing tau to check if a number has exactly 2 divisors
                 policy.action_sequence.append(
