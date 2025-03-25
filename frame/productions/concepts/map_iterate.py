@@ -249,7 +249,7 @@ class MapIterateRule(ProductionRule):
             name=(
                 f"iterate_({base_concept.name})"
                 if not is_binary
-                else f"iterate_({base_concept.name}_with_{inputs[1].name}) "
+                else f"iterate_({base_concept.name}_with_{inputs[1].name})"
             ),
             description=f"Applies {base_concept.name} iteratively",
             symbolic_definition=lambda a, n: Fold(
@@ -494,6 +494,11 @@ def test_map_iteration():
         return_concepts.append(multiplication_concept)
     if "power_concept" in locals():
         return_concepts.append(power_concept)
+
+    # print all concept names
+    print("\nCreated concepts:")
+    for concept in return_concepts:
+        print(concept.name)
 
     return tuple(return_concepts) if return_concepts else None
 

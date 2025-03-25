@@ -20,6 +20,7 @@ from frame.productions.concepts.forall import test_forall
 from frame.productions.conjectures.equivalence import test_equivalence
 from frame.productions.conjectures.implication import test_implication
 from frame.productions.conjectures.nonexistence import test_nonexistence
+from frame.productions.conjectures.exclusivity import test_exclusivity
 from frame.productions.concepts.constant import test_constant
 
 
@@ -66,6 +67,10 @@ def main():
     # Test Nonexistence
     print("\nRunning Nonexistence tests...")
     test_nonexistence()
+
+    # Test Exclusivity
+    print("\nRunning Exclusivity tests...")
+    test_exclusivity()
 
     # Test Constant
     print("\nRunning Constant tests...")
