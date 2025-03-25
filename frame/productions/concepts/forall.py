@@ -2,8 +2,9 @@
 Production rule that creates a new concept by imposing a forall quantifier.
 """
 
-from typing import Optional, Any, Tuple, List, Dict, Type, Union
 import itertools
+from typing import Optional, Any, Tuple, List, Dict, Type, Union
+
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
@@ -138,7 +139,8 @@ class ForallRule(ProductionRule):
         if len(inputs) == 1:
             if (
                 not isinstance(inputs[0], Concept)
-                or inputs[0].get_concept_type() != ConceptType.PREDICATE
+                or inputs[0].examples.example_structure.concept_type
+                != ConceptType.PREDICATE
             ):
                 if verbose:
                     print("❌ Single input must be a predicate concept")
@@ -146,7 +148,7 @@ class ForallRule(ProductionRule):
         elif len(inputs) == 2:
             if not all(
                 isinstance(inp, Concept)
-                and inp.get_concept_type() == ConceptType.PREDICATE
+                and inp.examples.example_structure.concept_type == ConceptType.PREDICATE
                 for inp in inputs
             ):
                 if verbose:
