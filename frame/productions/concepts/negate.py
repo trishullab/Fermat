@@ -116,7 +116,7 @@ class NegateRule(ProductionRule):
 
         # Create the new concept that represents the negation
         new_concept = Concept(
-            name=f"not_{concept.name}",
+            name=f"not_({concept.name})",
             description=f"Negation of {concept.name}",
             symbolic_definition=lambda *args: Not(ConceptApplication(concept, *args)),
             computational_implementation=(

@@ -61,7 +61,7 @@ from frame.knowledge_base.entities import Z2, Z3, Z4, KleinFourGroup, S3
 # =============================================================================
 
 addition = Concept(
-    name="addition",
+    name="add",
     description="Addition of natural numbers defined by repeated succession",
     symbolic_definition=lambda a, b: Fold(b, a, Lambda("x", Succ(Var("x")))),
     computational_implementation=lambda a, b: a + b,
@@ -76,7 +76,7 @@ addition = Concept(
 )
 
 multiplication = Concept(
-    name="multiplication",
+    name="multiply",
     description="Multiplication of natural numbers defined by repeated addition",
     symbolic_definition=lambda a, b: Fold(
         b, Zero(), Lambda("x", addition(Var("x"), a))

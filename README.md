@@ -84,6 +84,46 @@ builder = TheoryBuilder()
 builder.explore()
 ```
 
+## Mathematical Discovery REPL
+
+FRAME includes a REPL (Read-Eval-Print Loop) interface for interactive mathematical discovery. The REPL allows you to explore mathematical concepts, apply production rules, and discover new mathematical relationships.
+
+### Starting the REPL
+
+To start the REPL, run:
+```bash
+python -m frame.repl
+```
+
+### Basic Commands
+
+- `help`: Display available commands and their descriptions
+- `list concepts`: Show all available mathematical concepts
+- `list rules`: Display available production rules
+- `list conjectures`: Show discovered conjectures
+- `inspect <entity>`: Show detailed information about a concept or conjecture
+- `apply <rule> <inputs...>`: Apply a production rule to create new concepts/conjectures
+- `rename <old> <new>`: Rename an entity
+- `visualize`: Create a visualization of the current knowledge graph
+- `clear`: Clear the screen
+- `exit`: Exit the REPL
+
+### Example Session
+
+```
+math> list concepts
+# Shows available concepts like zero, successor, etc.
+
+math> inspect zero
+# Displays detailed information about the zero concept
+
+math> apply specialize successor zero
+# Creates a new concept by specializing successor with zero
+
+math> list conjectures
+# Shows any conjectures that have been discovered
+```
+
 ## Unimplemented Features
 
 ### Gym-like environment
