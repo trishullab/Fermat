@@ -1487,11 +1487,16 @@ class ExampleCollection:
         self._nonexamples = set()  # Set of valid nonexamples
         self._warned_duplicates = set()  # Track duplicates we've warned about
 
-    def add(self, example: Example, verify_fn: Optional[Callable] = None):
+    def add(self, example: Example, verify_fn: Optional[Callable] = None, override: bool = False):
         """
         Add an example or nonexample to the collection.
         Optionally verify it using the provided verification function.
         Duplicates are not added, and warnings are issued for repeated attempts.
+        
+        Args:
+            example: The example to add
+            verify_fn: Function to verify the example (if None, no verification is performed)
+            override: If True, bypass verification regardless of verify_fn
         """
         if (
             example.example_structure.component_types
@@ -1508,8 +1513,8 @@ class ExampleCollection:
                 self._warned_duplicates.add(example)
             return
 
-        # If verification function provided, verify the example
-        if verify_fn is not None:
+        # If verification function provided and override is False, verify the example
+        if verify_fn is not None and not override:
             try:
                 with timeout(1):  # 1 second timeout for verification
                     # Split input and output based on input_arity
@@ -1561,10 +1566,10 @@ class ExampleCollection:
                             f"Predicate nonexample verification failed: P{inputs} computed True but expected False"
                         )
             except ValueError as e:
-                # Don't wrap the error message if it's already descriptive
                 if "verification failed" in str(e):
                     raise e
-                raise ValueError(f"Verification failed: {str(e)}")
+                else:
+                    raise ValueError(f"Verification failed: {str(e)}")
                 
         # Add to appropriate set
         target_set.add(example)
@@ -1611,6 +1616,8 @@ class Entity:
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
+        can_add_examples: bool = True,  # NOTE: These names are provisional and may change
+        can_add_nonexamples: bool = True,  # NOTE: These names are provisional and may change
     ):
         """Initialize a mathematical entity with its definitions and translations"""
         self.name = name
@@ -1624,16 +1631,40 @@ class Entity:
         self._prolog = prolog_translation
         self._z3 = z3_translation
         self.examples = ExampleCollection(example_structure)
+        
+        # Flags indicating whether computational implementation can reliably verify examples/nonexamples
+        self.can_add_examples = can_add_examples
+        self.can_add_nonexamples = can_add_nonexamples
 
-    def add_example(self, value: Tuple[Any, ...]):
-        """Add an example of the concept"""
+    def add_example(self, value: Tuple[Any, ...], override: bool = False):
+        """
+        Add an example of the concept
+        
+        Args:
+            value: The example value to add
+            override: If True, bypass computational verification and add directly
+        """
         example = Example(value, self.examples.example_structure, True)
-        self.examples.add(example, self._compute)
+        self.examples.add(
+            example, 
+            None if override or not self.can_add_examples else self._compute, 
+            override=override
+        )
 
-    def add_nonexample(self, value: Tuple[Any, ...]):
-        """Add a nonexample of the concept"""
+    def add_nonexample(self, value: Tuple[Any, ...], override: bool = False):
+        """
+        Add a nonexample of the concept
+        
+        Args:
+            value: The nonexample value to add
+            override: If True, bypass computational verification and add directly
+        """
         example = Example(value, self.examples.example_structure, False)
-        self.examples.add(example, self._compute)
+        self.examples.add(
+            example, 
+            None if override or not self.can_add_nonexamples else self._compute,
+            override=override
+        )
 
     def get_smallest_examples(self, n: int) -> "List[Example]":
         """Get the n smallest examples"""
@@ -1811,14 +1842,20 @@ class Entity:
         # Otherwise just return the symbolic definition
         return self.symbolic(*args)
 
-    def set_computational_implementation(self, implementation: callable):
+    def set_computational_implementation(self, implementation: callable, 
+                                    can_add_examples: bool = True, 
+                                    can_add_nonexamples: bool = True):
         """Set or update the computational implementation after entity creation.
-
+        
         Args:
             implementation: A callable that implements the computation for this entity
+            can_add_examples: Whether this entity can reliably verify examples
+            can_add_nonexamples: Whether this entity can reliably verify nonexamples
         """
         self._compute = implementation
         self._has_computational_implementation = True
+        self.can_add_examples = can_add_examples
+        self.can_add_nonexamples = can_add_nonexamples
         return self
 
     def __eq__(self, other: "Entity") -> bool:
@@ -1911,6 +1948,8 @@ class Concept(Entity):
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
+        can_add_examples: bool = True,
+        can_add_nonexamples: bool = True,
     ):
         super().__init__(
             name,
@@ -1921,6 +1960,8 @@ class Concept(Entity):
             lean4_translation,
             prolog_translation,
             z3_translation,
+            can_add_examples,
+            can_add_nonexamples,
         )
 
 
@@ -1944,7 +1985,9 @@ class Conjecture(Entity):
         prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
         computational_implementation: callable = None,
-    ):  # Optional for conjectures
+        can_add_examples: bool = True, 
+        can_add_nonexamples: bool = True,
+    ):
         # For conjectures, computational_implementation might be a partial check
         # or a function that returns None/raises NotImplementedError
         if computational_implementation is None:
@@ -1958,17 +2001,19 @@ class Conjecture(Entity):
             lean4_translation,
             prolog_translation,
             z3_translation,
+            can_add_examples,
+            can_add_nonexamples,
         )
 
     def verify_example(self, value: "Union[Any, Tuple[Any, ...]]") -> bool:
         """Conjectures don't have examples to verify"""
         raise NotImplementedError("Conjectures don't have examples to verify")
 
-    def add_example(self, value: "Union[Any, Tuple[Any, ...]]"):
+    def add_example(self, value: "Union[Any, Tuple[Any, ...]]", override: bool = False):
         """Conjectures don't have examples"""
         raise NotImplementedError("Conjectures don't have examples")
 
-    def add_nonexample(self, value: "Union[Any, Tuple[Any, ...]]"):
+    def add_nonexample(self, value: "Union[Any, Tuple[Any, ...]]", override: bool = False):
         """Conjectures don't have non-examples"""
         raise NotImplementedError("Conjectures don't have non-examples")
 
@@ -1990,16 +2035,20 @@ class Theorem(Entity):
         prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
         computational_implementation: callable = None,
+        can_add_examples: bool = True,
+        can_add_nonexamples: bool = True,
     ):
         super().__init__(
             name=name,
             description=description,
             symbolic_definition=symbolic_definition,
+            computational_implementation=computational_implementation,
             example_structure=example_structure,
             lean4_translation=lean4_translation,
             prolog_translation=prolog_translation,
             z3_translation=z3_translation,
-            computational_implementation=computational_implementation,
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
         self.proof = proof
 
