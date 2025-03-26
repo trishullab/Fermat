@@ -30,6 +30,27 @@ class NegateRule(ProductionRule):
             type="Concept",
         )
 
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Negation flips the verification capabilities of the input concept.
+        
+        If a concept C can reliably verify examples but not non-examples,
+        then NOT(C) can reliably verify non-examples but not examples.
+        
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if not inputs:
+            return True, True
+        
+        # Get capabilities of the input concept
+        input_concept = inputs[0]
+        input_can_add_examples = getattr(input_concept, "can_add_examples", True)
+        input_can_add_nonexamples = getattr(input_concept, "can_add_nonexamples", True)
+        
+        # Negation flips the capabilities
+        return input_can_add_nonexamples, input_can_add_examples
+
     def get_input_types(
         self,
     ) -> List[Tuple[Type[Entity], Optional[Union[ConceptType, List[ConceptType]]]]]:
@@ -113,6 +134,9 @@ class NegateRule(ProductionRule):
                 return None
             except Exception:
                 raise ValueError(f"Error negating concept {concept.name}")
+                
+        # Get verification capabilities (flipped from input)
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
 
         # Create the new concept that represents the negation
         new_concept = Concept(
@@ -123,6 +147,8 @@ class NegateRule(ProductionRule):
                 negate_compute if concept.has_computational_implementation() else None
             ),
             example_structure=concept.examples.example_structure,  # Negation preserves structure
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
 
         # Transform examples from the base concept

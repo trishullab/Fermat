@@ -1,5 +1,6 @@
 from typing import Optional, Any, Tuple, List, Set, Dict, Type, Union
 import itertools
+import random
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
@@ -24,6 +25,11 @@ from frame.knowledge_base.entities import (
     SetDomain,
     GroupElementDomain,
 )
+
+# Maximum limit for searching counterexamples in universal quantification
+# TODO(future): Extract this to a configuration file or make it configurable per rule
+MAX_SEARCH_LIMIT = 100  # Maximum number of combinations to try
+MAX_VALUE_PER_VAR = 5   # Maximum value for each variable
 
 
 class ForallRule(ProductionRule):
@@ -53,6 +59,64 @@ class ForallRule(ProductionRule):
             type="Concept",
         )
         self.verbose = verbose
+
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Universal quantification cannot reliably verify positive examples (would require checking 
+        all possible values) but can reliably verify negative examples (by finding a counterexample).
+        
+        This capability is further restricted by the input concept's capabilities:
+        - If the input concept cannot reliably verify non-examples, the result also cannot
+        - If the input concept cannot reliably verify examples, it doesn't affect 
+          this rule's inherent inability to verify positive examples
+        
+        In the two-predicate case (P => Q):
+        - We need both P and Q to be reliable for their respective roles in counterexample verification
+        
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if not inputs:
+            return False, True
+        
+        # The inherent capabilities of universal quantification
+        inherent_can_add_examples = False
+        inherent_can_add_nonexamples = True
+        
+        # For single predicate case (∀x. P(x))
+        if len(inputs) == 1:
+            input_concept = inputs[0]
+            input_can_add_examples = getattr(input_concept, "can_add_examples", True)
+            input_can_add_nonexamples = getattr(input_concept, "can_add_nonexamples", True)
+            
+            # For universal quantification:
+            # - We inherently cannot add examples (even if input can)
+            # - We can add non-examples only if the input concept can reliably verify non-examples
+            can_add_examples = inherent_can_add_examples  # Always False
+            can_add_nonexamples = inherent_can_add_nonexamples and input_can_add_nonexamples
+            
+            return can_add_examples, can_add_nonexamples
+        
+        # For two predicate case (∀x. P(x) => Q(x))
+        elif len(inputs) == 2:
+            primary_concept, secondary_concept = inputs
+            primary_can_add_examples = getattr(primary_concept, "can_add_examples", True)
+            primary_can_add_nonexamples = getattr(primary_concept, "can_add_nonexamples", True)
+            secondary_can_add_examples = getattr(secondary_concept, "can_add_examples", True)
+            secondary_can_add_nonexamples = getattr(secondary_concept, "can_add_nonexamples", True)
+            
+            # For a counterexample to ∀x. P(x) => Q(x), we need:
+            # - An x where P(x) is true (requires primary concept to verify examples)
+            # - And Q(x) is false (requires secondary concept to verify non-examples)
+            can_add_examples = inherent_can_add_examples  # Always False
+            can_add_nonexamples = (inherent_can_add_nonexamples and 
+                                  primary_can_add_examples and 
+                                  secondary_can_add_nonexamples)
+            
+            return can_add_examples, can_add_nonexamples
+        
+        # Default case
+        return inherent_can_add_examples, inherent_can_add_nonexamples
 
     def get_input_types(
         self,
@@ -292,18 +356,28 @@ class ForallRule(ProductionRule):
         concept_types = concept.examples.example_structure.component_types
         new_types = tuple(concept_types[i] for i in kept_indices)
 
+        # Get verification capabilities from the rule
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(concept)
+
         new_concept = Concept(
             name=f"forall_({concept.name}_indices_{indices})",
             description=f"Universal quantification over {concept.name}",
             symbolic_definition=lambda *args: self._build_single_forall_expr(
                 concept, args, indices, kept_indices, domains
             ),
-            computational_implementation=None,
+            computational_implementation=self._build_computational_impl(
+                concept,
+                indices=indices,
+                kept_indices=kept_indices,
+                domains=domains,
+            ),
             example_structure=ExampleStructure(
                 concept_type=ConceptType.PREDICATE,
                 component_types=new_types,
                 input_arity=len(kept_indices),
             ),
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
 
         # Store metadata for use in transform_examples
@@ -337,18 +411,29 @@ class ForallRule(ProductionRule):
         primary_types = primary.examples.example_structure.component_types
         new_types = tuple(primary_types[i] for i in kept_indices)
 
+        # Get verification capabilities from the rule
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(primary, secondary)
+
         new_concept = Concept(
             name=f"forall_({primary.name}_with_{secondary.name}_indices_{indices})",
             description=f"Universal quantification over {primary.name} implying {secondary.name}",
             symbolic_definition=lambda *args: self._build_impl_forall_expr(
                 primary, secondary, args, indices, kept_indices, domains
             ),
-            computational_implementation=None,
+            computational_implementation=self._build_computational_impl(
+                primary,
+                secondary,
+                indices=indices,
+                kept_indices=kept_indices,
+                domains=domains,
+            ),
             example_structure=ExampleStructure(
                 concept_type=ConceptType.PREDICATE,
                 component_types=new_types,
                 input_arity=len(kept_indices),
             ),
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
 
         # Store metadata for use in transform_examples
@@ -579,6 +664,108 @@ class ForallRule(ProductionRule):
                 return True
 
             return check_values(0, {})
+
+    def _build_computational_impl(
+        self,
+        *inputs: Entity,
+        indices: List[int],
+        kept_indices: List[int],
+        domains: Optional[List[Entity]] = None,
+    ) -> callable:
+        """
+        Build computational implementation for the new concept.
+        
+        This implementation tries MAX_SEARCH_LIMIT randomly chosen
+        combinations of variable values, where each variable ranges from 0 to 
+        MAX_VALUE_PER_VAR (inclusive).
+        
+        Args:
+            *inputs: The input concept(s)
+            indices: Indices of arguments being quantified over
+            kept_indices: Indices of arguments that remain unquantified
+            domains: Optional domains for quantified variables
+            
+        Returns:
+            A callable implementation for the new concept
+        """
+        num_vars = len(indices)
+        
+        # Single predicate case: ∀x∈D. P(...)
+        if len(inputs) == 1:
+            concept = inputs[0]
+            
+            def impl(*args):
+                # Prepare arguments for compute call, with placeholders for quantified vars
+                full_args = [None] * concept.examples.example_structure.input_arity
+                
+                # Populate unquantified (kept) arguments
+                for i, kept_idx in enumerate(kept_indices):
+                    full_args[kept_idx] = args[i]
+                
+                # Use random sampling directly
+                for _ in range(MAX_SEARCH_LIMIT):
+                    # Generate a random combination of values for quantified variables
+                    values = tuple(random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars))
+                    
+                    # Assign values to quantified variables
+                    for idx_pos, idx in enumerate(indices):
+                        full_args[idx] = values[idx_pos]
+                    
+                    # Check if this combination satisfies the predicate
+                    try:
+                        if not concept.compute(*full_args):
+                            # Found a counterexample
+                            return False
+                    except Exception:
+                        # Skip combinations that cause errors
+                        continue
+                
+                # No counterexample found among the sampled values
+                return True
+            
+            return impl
+        
+        # Two predicate case: ∀x∈D. P(...) => Q(...)
+        elif len(inputs) == 2:
+            primary, secondary = inputs
+            
+            def impl(*args):
+                # Prepare arguments for compute call, with placeholders for quantified vars
+                primary_args = [None] * primary.examples.example_structure.input_arity
+                
+                # Populate unquantified (kept) arguments
+                for i, kept_idx in enumerate(kept_indices):
+                    primary_args[kept_idx] = args[i]
+                
+                # Use random sampling directly
+                for _ in range(MAX_SEARCH_LIMIT):
+                    # Generate a random combination of values for quantified variables
+                    values = tuple(random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars))
+                    
+                    # Assign values to quantified variables
+                    for idx_pos, idx in enumerate(indices):
+                        primary_args[idx] = values[idx_pos]
+                    
+                    # Check if this combination provides a counterexample
+                    try:
+                        # For P => Q, a counterexample is where P is true but Q is false
+                        if primary.compute(*primary_args):
+                            # P is true, now check if Q is true
+                            secondary_args = [primary_args[idx] for idx in indices]
+                            if not secondary.compute(*secondary_args):
+                                # Found a counterexample where P is true but Q is false
+                                return False
+                    except Exception:
+                        # Skip combinations that cause errors
+                        continue
+                
+                # No counterexample found among the sampled values
+                return True
+            
+            return impl
+        
+        # This should not happen if the rule is applied correctly
+        raise ValueError("Invalid number of inputs for ForallRule")
 
 
 def test_forall_two_predicates():

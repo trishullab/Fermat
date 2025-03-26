@@ -34,6 +34,34 @@ class EquivalenceRule(ProductionRule):
             type="Conjecture"
         )
     
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Determine verification capabilities for equivalence conjectures.
+        
+        For equivalence conjectures, verification capabilities depend on the constituent concepts:
+        - For examples: We can verify an example of equivalence if both concepts can verify examples.
+        - For nonexamples: We can verify a nonexample of equivalence if either concept can verify nonexamples.
+        
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if len(inputs) != 2:
+            return False, False
+            
+        concept1, concept2 = inputs
+        
+        # For equivalence (A ⟷ B), we can verify an example if both A and B can be verified
+        concept1_can_add_examples = getattr(concept1, "can_add_examples", True)
+        concept2_can_add_examples = getattr(concept2, "can_add_examples", True)
+        
+        # For nonexamples (cases where equivalence fails), we need at least one concept 
+        # to be able to verify nonexamples
+        concept1_can_add_nonexamples = getattr(concept1, "can_add_nonexamples", True)
+        concept2_can_add_nonexamples = getattr(concept2, "can_add_nonexamples", True)
+        
+        return (concept1_can_add_examples and concept2_can_add_examples,
+                concept1_can_add_nonexamples or concept2_can_add_nonexamples)
+    
     def get_input_types(self) -> List[List[Tuple[Type, Any]]]:
         """
         Returns the valid input types for this production rule.
@@ -169,6 +197,9 @@ class EquivalenceRule(ProductionRule):
         arity = concept1.examples.example_structure.input_arity
         is_predicate = concept1.examples.example_structure.concept_type == ConceptType.PREDICATE
         
+        # Determine verification capabilities
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
+        
         # Create variables for quantification
         vars = [Var(f"x{i}") for i in range(arity)]
         
@@ -202,7 +233,9 @@ class EquivalenceRule(ProductionRule):
             name=f"equiv_{concept1.name}_{concept2.name}",
             description=f"Conjecture that {concept1.name} and {concept2.name} are equivalent",
             symbolic_definition=lambda: expr,
-            example_structure=concept1.examples.example_structure
+            example_structure=concept1.examples.example_structure,
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples
         )
         
         return conjecture

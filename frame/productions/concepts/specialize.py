@@ -268,6 +268,43 @@ class SpecializeRule(ProductionRule):
             print("✓ Valid concept to specialize")
         return True
 
+    def determine_verification_capabilities(self, *inputs: Entity, index_to_specialize: int) -> Tuple[bool, bool]:
+        """
+        Determine verification capabilities for specialization.
+        
+        For specialization, verification capabilities depend on the input concept and value concept:
+        - For output specialization (checking if output equals a value):
+          We need the original function to reliably compute outputs.
+        - For input specialization:
+          We need the original concept to be able to verify examples/nonexamples.
+          
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if not inputs or len(inputs) < 2:
+            return True, True
+            
+        concept, value_concept = inputs
+        
+        # Get capabilities of base concept
+        concept_can_add_examples = getattr(concept, "can_add_examples", True)
+        concept_can_add_nonexamples = getattr(concept, "can_add_nonexamples", True)
+        
+        # Get capabilities of value concept
+        value_can_add_examples = getattr(value_concept, "can_add_examples", True)
+        
+        # Get input arity to determine if this is output specialization
+        input_arity = concept.examples.example_structure.input_arity
+        is_output_specialization = (index_to_specialize == input_arity)
+        
+        # For output specialization, we need both the function and value concept to be reliable
+        if is_output_specialization:
+            return (concept_can_add_examples and value_can_add_examples, 
+                   concept_can_add_nonexamples and value_can_add_examples)
+        
+        # For input specialization, inherit capabilities from the base concept
+        return concept_can_add_examples, concept_can_add_nonexamples
+
     def apply(
         self, *inputs: Entity, index_to_specialize: int, verbose: bool = False
     ) -> Entity:
@@ -290,13 +327,21 @@ class SpecializeRule(ProductionRule):
         concept, value_concept = inputs
         value_name = value_concept.name
         fixed_value = self._get_fixed_value(value_concept)
+        
+        # Get verification capabilities
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(
+            *inputs, index_to_specialize=index_to_specialize
+        )
 
         # Handle output specialization for functions
         if index_to_specialize == concept.examples.example_structure.input_arity:
-            new_concept = self._create_output_specialized_concept(concept, fixed_value, value_name)
+            new_concept = self._create_output_specialized_concept(
+                concept, fixed_value, value_name, can_add_examples, can_add_nonexamples
+            )
         else:
             new_concept = self._create_input_specialized_concept(
-                concept, index_to_specialize, fixed_value, value_name
+                concept, index_to_specialize, fixed_value, value_name, 
+                can_add_examples, can_add_nonexamples
             )
 
         # Transform examples
@@ -332,16 +377,21 @@ class SpecializeRule(ProductionRule):
             )
 
     def _create_output_specialized_concept(
-        self, concept: Entity, fixed_value: Any, value_name: str
+        self, concept: Entity, fixed_value: Any, value_name: str,
+        can_add_examples: bool, can_add_nonexamples: bool
     ) -> Entity:
         """Create a new concept that checks if the output equals the fixed value."""
+
+        def _compute_output_specialized(concept, *args):
+            return concept.compute(*args) == fixed_value
+
         return Concept(
             name=f"specialized_({concept.name}_output_eq_{value_name})",
             description=f"Specialization of {concept.name} checking if output equals {fixed_value}",
             symbolic_definition=lambda *args: Equals(
                 ConceptApplication(concept, *args), Nat(fixed_value)
             ),
-            computational_implementation=lambda *args: concept.compute(*args) == fixed_value
+            computational_implementation=lambda *args: _compute_output_specialized(concept, *args)
                 if concept.has_computational_implementation()
                 else None,
             example_structure=ExampleStructure(
@@ -349,10 +399,13 @@ class SpecializeRule(ProductionRule):
                 component_types=concept.examples.example_structure.component_types[:-1],
                 input_arity=concept.examples.example_structure.input_arity,
             ),
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
 
     def _create_input_specialized_concept(
-        self, concept: Entity, index_to_specialize: int, fixed_value: Any, value_name: str
+        self, concept: Entity, index_to_specialize: int, fixed_value: Any, value_name: str,
+        can_add_examples: bool, can_add_nonexamples: bool
     ) -> Entity:
         """Create a new concept with one input specialized to a fixed value."""
         concept_type = concept.examples.example_structure.concept_type
@@ -406,6 +459,8 @@ class SpecializeRule(ProductionRule):
                 component_types=component_types,
                 input_arity=new_arity,
             ),
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
 
     def _transform_examples(

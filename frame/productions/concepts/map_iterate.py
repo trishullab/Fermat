@@ -207,6 +207,43 @@ class MapIterateRule(ProductionRule):
             )
         return True
 
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Determine whether the resulting map_iterate concept can verify examples and nonexamples.
+        
+        For both unary and binary function cases:
+        - Can verify examples if the input function can verify examples
+        - Can verify nonexamples if the input function can verify nonexamples
+        
+        For binary functions, we also need the accumulator concept to be reliable.
+        
+        Args:
+            *inputs: Input entities to determine capabilities for
+            
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if not inputs or not all(isinstance(x, Concept) for x in inputs):
+            return (False, False)
+            
+        base_concept = inputs[0]
+        is_binary = base_concept.examples.example_structure.input_arity == 2
+        
+        # Default to assuming capabilities are reliable unless we know otherwise
+        can_add_examples = getattr(base_concept, 'can_add_examples', True)
+        can_add_nonexamples = getattr(base_concept, 'can_add_nonexamples', True)
+        
+        if is_binary and len(inputs) > 1:
+            acc_concept = inputs[1]
+            # For binary function, we also need the accumulator to be reliable
+            acc_can_add_examples = getattr(acc_concept, 'can_add_examples', True)
+            acc_can_add_nonexamples = getattr(acc_concept, 'can_add_nonexamples', True)
+            
+            can_add_examples = can_add_examples and acc_can_add_examples
+            can_add_nonexamples = can_add_nonexamples and acc_can_add_nonexamples
+        
+        return (can_add_examples, can_add_nonexamples)
+
     def apply(self, *inputs: Entity) -> Entity:
         """
         Apply the map iteration rule to create a new concept.
@@ -222,6 +259,9 @@ class MapIterateRule(ProductionRule):
 
         base_concept = inputs[0]
         is_binary = base_concept.examples.example_structure.input_arity == 2
+        
+        # Determine verification capabilities
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
 
         def iterate_compute(a, n):
             """Helper function to compute iteration"""
@@ -250,12 +290,10 @@ class MapIterateRule(ProductionRule):
                 inputs[1].symbolic() if is_binary else a,  # Starting value
                 Lambda(
                     "x",
-                    (
-                        ConceptApplication(base_concept, a, Var("x"))
-                        if is_binary
-                        else ConceptApplication(base_concept, Var("x"))
-                    ),
-                ),
+                    ConceptApplication(base_concept, a, Var("x"))
+                    if is_binary
+                    else ConceptApplication(base_concept, Var("x")),
+                ),  # Step function
             ),
             computational_implementation=iterate_compute,
             example_structure=ExampleStructure(
@@ -267,6 +305,8 @@ class MapIterateRule(ProductionRule):
                 ),
                 input_arity=2,  # Takes two inputs: value and iteration count
             ),
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
 
         # Transform examples
