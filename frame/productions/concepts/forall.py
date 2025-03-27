@@ -34,7 +34,7 @@ MAX_VALUE_PER_VAR = 5   # Maximum value for each variable
 
 class ForallRule(ProductionRule):
     """
-    Production rule that creates a new concept by imposing a forall quantifier.
+    Production rule that creates a new concept by imposing a forall quantifier over arguments of one or two predicates.
 
     Case 1 (two predicates): Given P(x₁,...,xₙ), Q(y₁,...,yₘ), and indices i₁,...,iₘ:
       R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢₘ ∈ Dₘ, P(x₁,...,xₙ) ⇒ Q(xᵢ₁,...,xᵢₘ)

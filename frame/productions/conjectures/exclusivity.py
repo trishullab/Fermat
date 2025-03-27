@@ -22,7 +22,7 @@ from frame.knowledge_base.demonstrations import (
 
 class ExclusivityRule(ProductionRule):
     """
-    Production rule that takes a concept and produces a conjecture stating that.
+    Production rule that takes a concept and produces a conjecture stating that the concept is satisfied exactly on a particular finite set of inputs.
     
     For predicates P: A₁ × ... × Aₙ → Bool, produces:
     ∀x₁...xₙ. P(x₁,...,xₙ) ↔ x₁,...,xₙ ∈ S

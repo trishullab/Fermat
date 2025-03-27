@@ -24,7 +24,9 @@ from frame.knowledge_base.entities import (
 
 class MapIterateRule(ProductionRule):
     """
-    Production rule that takes either:
+    A production rule that applies a fold operation to a function concept, optionally with an accumulator concept.
+
+    Inputs either:
     1. A unary function f: domain -> domain to create g(a,n) that applies f to a, n times
        Example: successor -> addition
     2. A binary function f: domain × domain -> domain and an accumulator concept to create
@@ -363,6 +365,11 @@ def create_successor_concept():
     succ.add_example((2, 3))  # 2 -> 3
     succ.add_example((3, 4))  # 3 -> 4
     succ.add_example((4, 5))  # 4 -> 5
+    succ.add_example((5, 6))  # 5 -> 6
+    succ.add_example((6, 7))  # 6 -> 7
+    succ.add_example((7, 8))  # 7 -> 8
+    succ.add_example((8, 9))  # 8 -> 9
+    succ.add_example((9, 10))  # 9 -> 10
 
     return succ
 

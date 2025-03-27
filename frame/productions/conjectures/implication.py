@@ -13,8 +13,7 @@ import logging
 
 class ImplicationRule(ProductionRule):
     """
-    Production rule that takes two predicate concepts and produces a conjecture stating that
-    the first concept implies the second.
+    Production rule that takes two predicate concepts and produces a implication conjecture.
     
     For predicates P, Q: A₁ × ... × Aₙ → Bool, produces:
     ∀x₁...xₙ. P(x₁,...,xₙ) → Q(x₁,...,xₙ)

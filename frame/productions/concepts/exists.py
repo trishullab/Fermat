@@ -35,8 +35,7 @@ MAX_VALUE_PER_VAR = 5   # Maximum value for each variable
 # TODO(George; 2/14): Deliberate on whether the exists rule should allow ``existing out'' all of the arguments to form a conjecture.
 class ExistsRule(ProductionRule):
     """
-    Production rule that takes a concept and produces a new concept by existentially
-    quantifying over some of its arguments.
+    Production rule that takes a concept and produces a new concept by existentially quantifying over some of its arguments.
 
     For example:
     - Given divides_and_even(a,b) = divides(b,a) ∧ is_even(b)
@@ -467,6 +466,9 @@ class ExistsRule(ProductionRule):
             output_arity = len(concept.examples.example_structure.component_types) - num_inputs
             
             def impl(*args):
+                if len(args) != num_inputs:
+                    raise ValueError(f"Expected {num_inputs + output_arity} arguments, got {len(args)}")
+
                 # Split args into regular inputs and target outputs
                 remaining_inputs = len(args) - output_arity
                 regular_inputs = args[:remaining_inputs]

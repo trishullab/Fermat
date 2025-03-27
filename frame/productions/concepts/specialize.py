@@ -20,8 +20,7 @@ from frame.knowledge_base.entities import (
 
 class SpecializeRule(ProductionRule):
     """
-    Production rule that takes a predicate or function concept and produces a new concept
-    by fixing one of its arguments to a specific value.
+    Production rule that takes a predicate or function concept and produces a new concept by fixing one of its arguments to a specific value.
 
     For example:
     - Given proper_divisors_count(n, k) which checks if k is the number of proper divisors of n
