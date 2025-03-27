@@ -176,6 +176,36 @@ class ConstantRule(ProductionRule):
                 print("✓ Types are compatible")
             return True
 
+    def determine_verification_capabilities(self, *inputs: Entity, example: Optional[Example] = None) -> Tuple[bool, bool]:
+        """
+        Determine verification capabilities for constant concepts.
+        
+        Constants generally have high verification reliability:
+        - For constants created from examples, they are inherently verifiable.
+        - For constants created by applying a function to a constant, we need both 
+          the function and the constant to be reliable.
+          
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        # Constants don't have nonexamples, so we'll always return True for the second value
+        # They either are or aren't the specific constant value
+        
+        # Creating constant from example
+        if example is not None:
+            return True, True
+            
+        # Applying function to constant
+        if len(inputs) == 2:
+            constant, func = inputs
+            constant_can_add_examples = constant.can_add_examples
+            func_can_add_examples = func.can_add_examples
+            
+            # Need both the constant and function to be reliable
+            return constant_can_add_examples and func_can_add_examples, True
+            
+        return True, True
+
     def apply(self, *inputs: Entity, example: Optional[Example] = None) -> Entity:
         """
         Apply the constant rule to create a new concept.
@@ -229,6 +259,9 @@ class ConstantRule(ProductionRule):
                 return value[
                     -1
                 ]  # Return the last value (output for functions, value for others)
+                
+            # Constants created from examples are inherently verifiable
+            can_add_examples, can_add_nonexamples = True, True
 
             new_concept = Concept(
                 name=f"constant_({concept.name}_with_{value[-1]})",
@@ -240,6 +273,8 @@ class ConstantRule(ProductionRule):
                     component_types=component_types,
                     input_arity=0,
                 ),
+                can_add_examples=can_add_examples,
+                can_add_nonexamples=can_add_nonexamples,
             )
 
             # Add the value as an example
@@ -261,6 +296,8 @@ class ConstantRule(ProductionRule):
             print(f"\nApplying function {func.name} to constant {constant.name}")
 
         try:
+            # Determine verification capabilities
+            can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(constant, func)
 
             def constant_compute():
                 const_val = constant.compute()
@@ -281,6 +318,8 @@ class ConstantRule(ProductionRule):
                     component_types=(output_type,),
                     input_arity=0,
                 ),
+                can_add_examples=can_add_examples,
+                can_add_nonexamples=can_add_nonexamples,
             )
 
             # Try to compute and add as example

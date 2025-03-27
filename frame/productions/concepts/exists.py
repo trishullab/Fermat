@@ -25,7 +25,12 @@ from frame.knowledge_base.demonstrations import (
     multiplication,
 )
 import itertools
+import random
 
+# Maximum limit for searching witnesses in existential quantification
+# TODO(George; 3/25): Extract this to a configuration file or make it configurable per rule
+MAX_SEARCH_LIMIT = 100  # Maximum number of combinations to try
+MAX_VALUE_PER_VAR = 5   # Maximum value for each variable
 
 # TODO(George; 2/14): Deliberate on whether the exists rule should allow ``existing out'' all of the arguments to form a conjecture.
 class ExistsRule(ProductionRule):
@@ -50,6 +55,39 @@ class ExistsRule(ProductionRule):
             description="Creates a new concept by existentially quantifying over selected arguments",
             type="Concept",
         )
+
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Existential quantification can reliably verify positive examples (by finding a witness)
+        but cannot reliably verify negative examples (would require checking all possible values).
+        
+        This capability is further restricted by the input concept's capabilities:
+        - If the input concept cannot reliably verify examples, the result also cannot
+        - If the input concept cannot reliably verify non-examples, it doesn't affect 
+          this rule's inherent inability to verify non-examples
+        
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if not inputs:
+            return True, False
+        
+        # The inherent capabilities of existential quantification
+        inherent_can_add_examples = True
+        inherent_can_add_nonexamples = False
+        
+        # Get the capabilities of the input concept
+        input_concept = inputs[0]
+        input_can_add_examples = input_concept.can_add_examples
+        input_can_add_nonexamples = input_concept.can_add_nonexamples
+        
+        # For existential quantification:
+        # - We can add examples only if the input concept can reliably verify examples
+        # - We inherently cannot add non-examples (even if input can)
+        can_add_examples = inherent_can_add_examples and input_can_add_examples
+        can_add_nonexamples = inherent_can_add_nonexamples  # Always False
+        
+        return can_add_examples, can_add_nonexamples
 
     def get_input_types(self) -> List[Tuple[Type, List[ConceptType]]]:
         """Return the expected input types for this rule.
@@ -249,18 +287,25 @@ class ExistsRule(ProductionRule):
         print(f"Final concept type: {concept_type}")
         print(f"Final input arity: {input_arity}")
 
+        # Get verification capabilities from the rule
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
+
         new_concept = Concept(
             name=f"exists_({concept.name}_indices_{indices_to_quantify})",
             description=f"Existential quantification over {concept.name}",
             symbolic_definition=lambda *args: self._build_exists_expr(
                 concept, args, indices_to_quantify, is_function
             ),
-            computational_implementation=None,  # Will be set by the caller
+            computational_implementation=self._build_computational_impl(
+                concept, indices_to_quantify, is_function
+            ),
             example_structure=ExampleStructure(
                 concept_type=concept_type,
                 component_types=new_types,
                 input_arity=input_arity,
             ),
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
 
         # Store metadata for use in transform_examples
@@ -400,20 +445,100 @@ class ExistsRule(ProductionRule):
         indices_to_quantify: List[int],
         is_function: bool = False,
     ) -> callable:
-        """Build computational implementation for the new concept"""
+        """
+        Build computational implementation for the new concept.
+        
+        This implementation tries MAX_SEARCH_LIMIT randomly chosen
+        combinations of variable values, where each variable ranges from 0 to 
+        MAX_VALUE_PER_VAR (inclusive).
+        
+        Args:
+            concept: The input concept
+            indices_to_quantify: Indices of arguments to quantify over
+            is_function: Whether the input concept is a function
+            
+        Returns:
+            A callable implementation for the new concept
+        """
+        num_vars = len(indices_to_quantify)
+        
         if is_function:
-
-            def impl(x):
-                # For functions, try values up to x+1 to find a witness
-                for k in range(abs(x) + 1):
-                    if concept.compute(k) == x:
-                        return True
+            num_inputs = concept.examples.example_structure.input_arity
+            output_arity = len(concept.examples.example_structure.component_types) - num_inputs
+            
+            def impl(*args):
+                # Split args into regular inputs and target outputs
+                remaining_inputs = len(args) - output_arity
+                regular_inputs = args[:remaining_inputs]
+                target_outputs = args[remaining_inputs:]
+                
+                # Prepare arguments for compute call, with placeholders for quantified vars
+                full_args = [None] * num_inputs
+                arg_idx = 0
+                for i in range(num_inputs):
+                    if i not in indices_to_quantify:
+                        full_args[i] = regular_inputs[arg_idx]
+                        arg_idx += 1
+                
+                # Use random sampling directly
+                for _ in range(MAX_SEARCH_LIMIT):
+                    # Generate a random combination of values for quantified variables
+                    values = tuple(random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars))
+                    
+                    # Assign values to quantified variables
+                    for idx_pos, idx in enumerate(indices_to_quantify):
+                        full_args[idx] = values[idx_pos]
+                    
+                    # Check if this combination satisfies the target outputs
+                    try:
+                        result = concept.compute(*full_args)
+                        
+                        # Handle single output (convert to tuple for uniform comparison)
+                        if not isinstance(result, tuple):
+                            result = (result,)
+                        
+                        # Convert target_outputs to tuple if it's a single value
+                        target = target_outputs if len(target_outputs) > 1 else (target_outputs[0],)
+                        
+                        if result == target:
+                            return True
+                    except Exception:
+                        # Skip combinations that cause errors
+                        continue
+                
                 return False
 
             return impl
         else:
-            # For predicates, no computational implementation (for now)
-            return None
+            # For predicates
+            def impl(*args):
+                # Prepare arguments for compute call, with placeholders for quantified vars
+                full_args = [None] * concept.examples.example_structure.input_arity
+                arg_idx = 0
+                for i in range(concept.examples.example_structure.input_arity):
+                    if i not in indices_to_quantify:
+                        full_args[i] = args[arg_idx]
+                        arg_idx += 1
+                
+                # Use random sampling directly
+                for _ in range(MAX_SEARCH_LIMIT):
+                    # Generate a random combination of values for quantified variables
+                    values = tuple(random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars))
+                    
+                    # Assign values to quantified variables
+                    for idx_pos, idx in enumerate(indices_to_quantify):
+                        full_args[idx] = values[idx_pos]
+                    
+                    # Check if this combination satisfies the predicate
+                    try:
+                        if concept.compute(*full_args):
+                            return True
+                    except Exception:
+                        # Skip combinations that cause errors
+                        continue
+                
+                return False
+            return impl
 
 
 # ==============================

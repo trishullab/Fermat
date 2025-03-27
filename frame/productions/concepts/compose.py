@@ -122,6 +122,53 @@ class ComposeRule(ProductionRule):
             type="Concept",
         )
 
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Determine verification capabilities for composition.
+        
+        For composition, verification capabilities depend on the specific composition type:
+        1. Function-function composition: Relies on both functions' capabilities
+        2. Predicate-predicate composition: Requires both predicates to be verifiable
+        3. Function-predicate composition: Depends on both function and predicate capabilities
+        
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if len(inputs) != 2:
+            return True, True
+            
+        concept1, concept2 = inputs
+        type1 = concept1.examples.example_structure.concept_type
+        type2 = concept2.examples.example_structure.concept_type
+        
+        # Get capabilities of both input concepts
+        c1_can_add_examples = getattr(concept1, "can_add_examples", True)
+        c1_can_add_nonexamples = getattr(concept1, "can_add_nonexamples", True)
+        c2_can_add_examples = getattr(concept2, "can_add_examples", True)
+        c2_can_add_nonexamples = getattr(concept2, "can_add_nonexamples", True)
+        
+        # Determine composition type and calculate capabilities
+        if type1 == type2 == ConceptType.FUNCTION:
+            # For function composition g(f(x)), we need both functions to be reliable
+            # in the same way for the composition to be reliable
+            return (c1_can_add_examples and c2_can_add_examples, 
+                    c1_can_add_nonexamples and c2_can_add_nonexamples)
+                    
+        elif type1 == type2 == ConceptType.PREDICATE:
+            # For predicate composition (P ∧ Q), we need:
+            # - Both predicates to verify examples (both need to be true)
+            # - Only one predicate to verify non-examples (if either is false, the conjunction is false)
+            can_add_examples = c1_can_add_examples and c2_can_add_examples
+            can_add_nonexamples = c1_can_add_nonexamples or c2_can_add_nonexamples
+            return can_add_examples, can_add_nonexamples
+            
+        else:  # Function to predicate
+            # For P(f(x)), we need:
+            # - Function to reliably compute outputs and predicate to verify examples
+            # - Function to reliably compute outputs and predicate to verify non-examples
+            return (c1_can_add_examples and c2_can_add_examples,
+                    c1_can_add_nonexamples and c2_can_add_nonexamples)
+
     def get_input_types(
         self,
     ) -> List[
@@ -560,15 +607,30 @@ class ComposeRule(ProductionRule):
         type1 = concept1.examples.example_structure.concept_type
         type2 = concept2.examples.example_structure.concept_type
 
+        # Get verification capabilities for the composition
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
+
         # Determine composition type and apply
         if type1 == type2 == ConceptType.FUNCTION:
-            return self._compose_functions(concept1, concept2, output_to_input_map)
+            new_concept = self._compose_functions(concept1, concept2, output_to_input_map)
+            # Set verification capabilities
+            new_concept.can_add_examples = can_add_examples
+            new_concept.can_add_nonexamples = can_add_nonexamples
+            return new_concept
         elif type1 == type2 == ConceptType.PREDICATE:
-            return self._compose_predicates(concept1, concept2, shared_vars)
+            new_concept = self._compose_predicates(concept1, concept2, shared_vars)
+            # Set verification capabilities
+            new_concept.can_add_examples = can_add_examples
+            new_concept.can_add_nonexamples = can_add_nonexamples
+            return new_concept
         else:  # Function to predicate
-            return self._compose_function_to_predicate(
+            new_concept = self._compose_function_to_predicate(
                 concept1, concept2, output_to_input_map
             )
+            # Set verification capabilities
+            new_concept.can_add_examples = can_add_examples
+            new_concept.can_add_nonexamples = can_add_nonexamples
+            return new_concept
 
     def _compose_functions(
         self, inner: Concept, outer: Concept, output_to_input_map: Dict[int, int]

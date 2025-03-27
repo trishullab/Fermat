@@ -31,6 +31,43 @@ class ImplicationRule(ProductionRule):
             type="Conjecture"
         )
     
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Determine verification capabilities for implication conjectures.
+        
+        For implication conjectures (P → Q), verification capabilities depend on the constituent concepts:
+        - For examples: We can verify an example of implication (P → Q is true) if we can verify:
+          * P is false (which makes P → Q trivially true), or
+          * Both P and Q are true (which makes P → Q true)
+        - For nonexamples: We can verify a case where P → Q is false only if we can verify
+          that P is true and Q is false.
+        
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if len(inputs) != 2:
+            return False, False
+            
+        concept1, concept2 = inputs  # P → Q
+        
+        # For implication examples, we need to verify either:
+        # - P is false (which needs concept1's nonexample verification), or
+        # - Both P and Q are true (which needs both concepts' example verification)
+        concept1_can_add_examples = concept1.can_add_examples
+        concept2_can_add_examples = concept2.can_add_examples
+        concept1_can_add_nonexamples = concept1.can_add_nonexamples
+        
+        can_verify_examples = concept1_can_add_nonexamples or (concept1_can_add_examples and concept2_can_add_examples)
+        
+        # For implication nonexamples (P → Q is false), we need to verify both:
+        # - P is true (which needs concept1's example verification), and
+        # - Q is false (which needs concept2's nonexample verification)
+        concept2_can_add_nonexamples = concept2.can_add_nonexamples
+        
+        can_verify_nonexamples = concept1_can_add_examples and concept2_can_add_nonexamples
+        
+        return can_verify_examples, can_verify_nonexamples
+    
     def get_input_types(self) -> List[List[Tuple[Type, Any]]]:
         """
         Returns the valid input types for this production rule.
@@ -167,6 +204,9 @@ class ImplicationRule(ProductionRule):
         concept1, concept2 = inputs  # P → Q
         arity = concept1.examples.example_structure.input_arity
         
+        # Determine verification capabilities
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
+        
         # Create variables for quantification
         vars = [Var(f"x{i}") for i in range(arity)]
         
@@ -186,7 +226,9 @@ class ImplicationRule(ProductionRule):
             name=f"implies_({concept1.name}_{concept2.name})",
             description=f"Conjecture that {concept1.name} implies {concept2.name}",
             symbolic_definition=lambda: expr,
-            example_structure=concept1.examples.example_structure
+            example_structure=concept1.examples.example_structure,
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples
         )
         
         return conjecture

@@ -42,6 +42,32 @@ class ExclusivityRule(ProductionRule):
             type="Conjecture"
         )
 
+    def determine_verification_capabilities(self, *inputs: Entity, valid_set: Optional[Set] = None, target_value: Optional[Any] = None) -> Tuple[bool, bool]:
+        """
+        Determine verification capabilities for exclusivity conjectures.
+        
+        For exclusivity conjectures (P ↔ x ∈ S), verification capabilities depend on:
+        - For examples: We need to verify that elements in the valid_set satisfy the predicate/function.
+        - For nonexamples: We need to verify that elements outside the valid_set don't satisfy the predicate/function.
+        
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if not inputs or not isinstance(inputs[0], Concept) or valid_set is None:
+            return False, False
+            
+        concept = inputs[0]
+        
+        # For both predicates and functions, we need the concept to have reliable verification
+        # capabilities for both examples and nonexamples
+        concept_can_add_examples = concept.can_add_examples
+        concept_can_add_nonexamples = concept.can_add_nonexamples
+        
+        # Since the valid_set is explicitly provided and finite, we can always check
+        # whether a given input is in the set. So our verification capabilities depend
+        # entirely on the concept's capabilities.
+        return concept_can_add_examples, concept_can_add_nonexamples
+
     def get_input_types(self) -> List[List[Tuple[Type, Any]]]:
         """
         Returns the valid input types for this production rule.
@@ -149,6 +175,11 @@ class ExclusivityRule(ProductionRule):
         concept = inputs[0]
         arity = concept.examples.example_structure.input_arity
         
+        # Determine verification capabilities
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(
+            *inputs, valid_set=valid_set, target_value=target_value
+        )
+        
         # Create variables for quantification
         vars = [Var(f"x{i}") for i in range(arity)]
 
@@ -197,10 +228,12 @@ class ExclusivityRule(ProductionRule):
         
         # Create the conjecture with the same example structure as the input concept
         conjecture = Conjecture(
-            name=f"excl_({concept.name}{name_suffix}_{valid_set})", 
-            description=f"Conjecture that limited inputs satisfy {concept.name}",
+            name=f"excl_({concept.name}{name_suffix}_{valid_set})",
+            description=f"Conjecture that '{concept.name}' is satisfied exactly on the set {valid_set}",
             symbolic_definition=lambda: expr,
-            example_structure=concept.examples.example_structure
+            example_structure=concept.examples.example_structure,
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples
         )
         
         return conjecture
