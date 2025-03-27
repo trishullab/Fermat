@@ -60,8 +60,8 @@ class ExclusivityRule(ProductionRule):
         
         # For both predicates and functions, we need the concept to have reliable verification
         # capabilities for both examples and nonexamples
-        concept_can_add_examples = getattr(concept, "can_add_examples", True)
-        concept_can_add_nonexamples = getattr(concept, "can_add_nonexamples", True)
+        concept_can_add_examples = concept.can_add_examples
+        concept_can_add_nonexamples = concept.can_add_nonexamples
         
         # Since the valid_set is explicitly provided and finite, we can always check
         # whether a given input is in the set. So our verification capabilities depend

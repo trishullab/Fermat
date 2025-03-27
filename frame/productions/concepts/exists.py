@@ -78,8 +78,8 @@ class ExistsRule(ProductionRule):
         
         # Get the capabilities of the input concept
         input_concept = inputs[0]
-        input_can_add_examples = getattr(input_concept, "can_add_examples", True)
-        input_can_add_nonexamples = getattr(input_concept, "can_add_nonexamples", True)
+        input_can_add_examples = input_concept.can_add_examples
+        input_can_add_nonexamples = input_concept.can_add_nonexamples
         
         # For existential quantification:
         # - We can add examples only if the input concept can reliably verify examples

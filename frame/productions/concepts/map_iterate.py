@@ -230,14 +230,14 @@ class MapIterateRule(ProductionRule):
         is_binary = base_concept.examples.example_structure.input_arity == 2
         
         # Default to assuming capabilities are reliable unless we know otherwise
-        can_add_examples = getattr(base_concept, 'can_add_examples', True)
-        can_add_nonexamples = getattr(base_concept, 'can_add_nonexamples', True)
+        can_add_examples = base_concept.can_add_examples
+        can_add_nonexamples = base_concept.can_add_nonexamples
         
         if is_binary and len(inputs) > 1:
             acc_concept = inputs[1]
             # For binary function, we also need the accumulator to be reliable
-            acc_can_add_examples = getattr(acc_concept, 'can_add_examples', True)
-            acc_can_add_nonexamples = getattr(acc_concept, 'can_add_nonexamples', True)
+            acc_can_add_examples = acc_concept.can_add_examples
+            acc_can_add_nonexamples = acc_concept.can_add_nonexamples
             
             can_add_examples = can_add_examples and acc_can_add_examples
             can_add_nonexamples = can_add_nonexamples and acc_can_add_nonexamples

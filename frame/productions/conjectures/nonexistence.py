@@ -66,8 +66,8 @@ class NonexistenceRule(ProductionRule):
         #   which are nonexamples of the original concept P.
         # - Nonexamples of "No x.P(x)" are instances where P(x) is true,
         #   which are examples of the original concept P.
-        concept_can_add_examples = getattr(concept, "can_add_examples", True)
-        concept_can_add_nonexamples = getattr(concept, "can_add_nonexamples", True)
+        concept_can_add_examples = concept.can_add_examples
+        concept_can_add_nonexamples = concept.can_add_nonexamples
         
         # We flip the verification capabilities:
         # - We can verify examples of "No x.P(x)" if we can verify nonexamples of P

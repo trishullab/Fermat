@@ -53,16 +53,16 @@ class ImplicationRule(ProductionRule):
         # For implication examples, we need to verify either:
         # - P is false (which needs concept1's nonexample verification), or
         # - Both P and Q are true (which needs both concepts' example verification)
-        concept1_can_add_examples = getattr(concept1, "can_add_examples", True)
-        concept2_can_add_examples = getattr(concept2, "can_add_examples", True)
-        concept1_can_add_nonexamples = getattr(concept1, "can_add_nonexamples", True)
+        concept1_can_add_examples = concept1.can_add_examples
+        concept2_can_add_examples = concept2.can_add_examples
+        concept1_can_add_nonexamples = concept1.can_add_nonexamples
         
         can_verify_examples = concept1_can_add_nonexamples or (concept1_can_add_examples and concept2_can_add_examples)
         
         # For implication nonexamples (P → Q is false), we need to verify both:
         # - P is true (which needs concept1's example verification), and
         # - Q is false (which needs concept2's nonexample verification)
-        concept2_can_add_nonexamples = getattr(concept2, "can_add_nonexamples", True)
+        concept2_can_add_nonexamples = concept2.can_add_nonexamples
         
         can_verify_nonexamples = concept1_can_add_examples and concept2_can_add_nonexamples
         

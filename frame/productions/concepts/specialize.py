@@ -287,11 +287,11 @@ class SpecializeRule(ProductionRule):
         concept, value_concept = inputs
         
         # Get capabilities of base concept
-        concept_can_add_examples = getattr(concept, "can_add_examples", True)
-        concept_can_add_nonexamples = getattr(concept, "can_add_nonexamples", True)
+        concept_can_add_examples = concept.can_add_examples
+        concept_can_add_nonexamples = concept.can_add_nonexamples
         
         # Get capabilities of value concept
-        value_can_add_examples = getattr(value_concept, "can_add_examples", True)
+        value_can_add_examples = value_concept.can_add_examples
         
         # Get input arity to determine if this is output specialization
         input_arity = concept.examples.example_structure.input_arity

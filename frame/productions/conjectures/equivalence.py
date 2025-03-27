@@ -51,13 +51,13 @@ class EquivalenceRule(ProductionRule):
         concept1, concept2 = inputs
         
         # For equivalence (A ⟷ B), we can verify an example if both A and B can be verified
-        concept1_can_add_examples = getattr(concept1, "can_add_examples", True)
-        concept2_can_add_examples = getattr(concept2, "can_add_examples", True)
+        concept1_can_add_examples = concept1.can_add_examples
+        concept2_can_add_examples = concept2.can_add_examples
         
         # For nonexamples (cases where equivalence fails), we need at least one concept 
         # to be able to verify nonexamples
-        concept1_can_add_nonexamples = getattr(concept1, "can_add_nonexamples", True)
-        concept2_can_add_nonexamples = getattr(concept2, "can_add_nonexamples", True)
+        concept1_can_add_nonexamples = concept1.can_add_nonexamples
+        concept2_can_add_nonexamples = concept2.can_add_nonexamples
         
         return (concept1_can_add_examples and concept2_can_add_examples,
                 concept1_can_add_nonexamples or concept2_can_add_nonexamples)

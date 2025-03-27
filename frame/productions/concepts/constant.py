@@ -198,8 +198,8 @@ class ConstantRule(ProductionRule):
         # Applying function to constant
         if len(inputs) == 2:
             constant, func = inputs
-            constant_can_add_examples = getattr(constant, "can_add_examples", True)
-            func_can_add_examples = getattr(func, "can_add_examples", True)
+            constant_can_add_examples = constant.can_add_examples
+            func_can_add_examples = func.can_add_examples
             
             # Need both the constant and function to be reliable
             return constant_can_add_examples and func_can_add_examples, True

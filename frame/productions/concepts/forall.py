@@ -86,8 +86,8 @@ class ForallRule(ProductionRule):
         # For single predicate case (∀x. P(x))
         if len(inputs) == 1:
             input_concept = inputs[0]
-            input_can_add_examples = getattr(input_concept, "can_add_examples", True)
-            input_can_add_nonexamples = getattr(input_concept, "can_add_nonexamples", True)
+            input_can_add_examples = input_concept.can_add_examples
+            input_can_add_nonexamples = input_concept.can_add_nonexamples
             
             # For universal quantification:
             # - We inherently cannot add examples (even if input can)
@@ -100,10 +100,10 @@ class ForallRule(ProductionRule):
         # For two predicate case (∀x. P(x) => Q(x))
         elif len(inputs) == 2:
             primary_concept, secondary_concept = inputs
-            primary_can_add_examples = getattr(primary_concept, "can_add_examples", True)
-            primary_can_add_nonexamples = getattr(primary_concept, "can_add_nonexamples", True)
-            secondary_can_add_examples = getattr(secondary_concept, "can_add_examples", True)
-            secondary_can_add_nonexamples = getattr(secondary_concept, "can_add_nonexamples", True)
+            primary_can_add_examples = primary_concept.can_add_examples
+            primary_can_add_nonexamples = primary_concept.can_add_nonexamples
+            secondary_can_add_examples = secondary_concept.can_add_examples
+            secondary_can_add_nonexamples = secondary_concept.can_add_nonexamples
             
             # For a counterexample to ∀x. P(x) => Q(x), we need:
             # - An x where P(x) is true (requires primary concept to verify examples)

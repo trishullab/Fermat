@@ -185,7 +185,7 @@ class SizeRule(ProductionRule):
             
         # Get capabilities of input concept
         concept = inputs[0]
-        concept_can_add_examples = getattr(concept, "can_add_examples", True)
+        concept_can_add_examples = concept.can_add_examples
         
         # We can only verify nonexamples reliably; we return False for examples
         # since we generally can't verify the exact size of a set, but can know if the set is larger by direct computation.
