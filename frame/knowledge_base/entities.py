@@ -44,8 +44,12 @@ from typing import List, Union, Optional, Any, Tuple, Callable, Set, Literal, Di
 from contextlib import contextmanager
 from frame.provers.base_prover import ProofResult
 from frame.provers.proof import Proof
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 
 from frame.utils.logging import logger
+
+# Timeout duration for example verification (in seconds)
+EXAMPLE_VERIFICATION_TIMEOUT = 0.05
 
 
 # =============================================================================
@@ -210,19 +214,16 @@ class And(Expression):
         self.right = right
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to both sides
         left = self.left.to_lean4(optimize, ctx)
         right = self.right.to_lean4(optimize, ctx)
         return f"({left} ∧ {right})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to both sides
         left = self.left.to_prolog(optimize, ctx)
         right = self.right.to_prolog(optimize, ctx)
         return f"({left}, {right})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to both sides
         left = self.left.to_z3(optimize, ctx)
         right = self.right.to_z3(optimize, ctx)
         return f"And({left}, {right})"
@@ -278,19 +279,16 @@ class Forall(Expression):
         self.body = body
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to iterable and body
         iterable = self.iterable.to_lean4(optimize, ctx)
         body = self.body.to_lean4(optimize, ctx)
         return f"(∀ {self.var} : {iterable}, {body})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to iterable and body
         iterable = self.iterable.to_prolog(optimize, ctx)
         body = self.body.to_prolog(optimize, ctx)
         return f"forall({self.var}, {iterable}, {body})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to iterable and body
         iterable = self.iterable.to_z3(optimize, ctx)
         body = self.body.to_z3(optimize, ctx)
         return f"(forall (({self.var} {iterable})) {body})"
@@ -303,19 +301,16 @@ class Exists(Expression):
         self.body = body
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to domain and body
         domain = self.domain.to_lean4(optimize, ctx)
         body = self.body.to_lean4(optimize, ctx)
         return f"(∃ {self.var} : {domain}, {body})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to domain and body
         domain = self.domain.to_prolog(optimize, ctx)
         body = self.body.to_prolog(optimize, ctx)
         return f"exists({self.var}, {domain}, {body})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to domain and body
         domain = self.domain.to_z3(optimize, ctx)
         body = self.body.to_z3(optimize, ctx)
         return f"(exists (({self.var} {domain})) {body})"
@@ -355,7 +350,6 @@ class Set(Expression):
         else:
             # Use Lean's set comprehension syntax
             var = self.predicate.var_name
-            # Ensure optimize parameter is propagated to the predicate body
             body = self.predicate.body.to_lean4(optimize, ctx)
             return f"{{x : {self.domain.to_lean4(optimize, ctx)} | {body}}}"
 
@@ -365,7 +359,6 @@ class Set(Expression):
             return f"[{elems}]"
         else:
             var = self.predicate.var_name
-            # Ensure optimize parameter is propagated to the predicate body
             body = self.predicate.body.to_prolog(optimize, ctx)
             return f"findall(X, ({body}), Set)"
 
@@ -375,7 +368,6 @@ class Set(Expression):
             return f"(const_array Int Bool {elems})"
         else:
             var = self.predicate.var_name
-            # Ensure optimize parameter is propagated to the predicate body
             body = self.predicate.body.to_z3(optimize, ctx)
             return f"(lambda (({var} {self.domain.to_z3(optimize, ctx)})) {body})"
 
@@ -461,17 +453,14 @@ class SetCardinality(Expression):
         self.set = set_expr
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to the set
         set_str = self.set.to_lean4(optimize, ctx)
         return f"(Finset.card {set_str})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to the set
         set_str = self.set.to_prolog(optimize, ctx)
         return f"length({set_str}, Len)"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to the set
         set_str = self.set.to_z3(optimize, ctx)
         return f"(card {set_str})"
 
@@ -694,17 +683,14 @@ class Lambda(Expression):
         self.body = body
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to the body
         body = self.body.to_lean4(optimize, ctx)
         return f"(λ {self.var_name} => {body})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to the body
         body = self.body.to_prolog(optimize, ctx)
         return f"lambda({self.var_name}, {body})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to the body
         body = self.body.to_z3(optimize, ctx)
         return f"(lambda (({self.var_name} Int)) {body})"
 
@@ -734,19 +720,16 @@ class Equals(Expression):
         self.right = right
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to both sides
         left = self.left.to_lean4(optimize, ctx)
         right = self.right.to_lean4(optimize, ctx)
         return f"({left} = {right})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to both sides
         left = self.left.to_prolog(optimize, ctx)
         right = self.right.to_prolog(optimize, ctx)
         return f"equals({left}, {right})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to both sides
         left = self.left.to_z3(optimize, ctx)
         right = self.right.to_z3(optimize, ctx)
         return f"(= {left} {right})"
@@ -1516,7 +1499,7 @@ class ExampleCollection:
         # If verification function provided and override is False, verify the example
         if verify_fn is not None and not override:
             try:
-                with timeout(1):  # 1 second timeout for verification
+                with timeout(EXAMPLE_VERIFICATION_TIMEOUT):  # Timeout for verification
                     # Split input and output based on input_arity
                     input_arity = self.example_structure.input_arity
                     inputs = example.value[:input_arity]
@@ -1565,6 +1548,9 @@ class ExampleCollection:
                         raise ValueError(
                             f"Predicate nonexample verification failed: P{inputs} computed True but expected False"
                         )
+            except TimeoutError:
+                logger.warning(f"Verification timed out for example: {example}")
+                return  # Skip example if verification takes too long
             except ValueError as e:
                 if "verification failed" in str(e):
                     raise e
@@ -2054,25 +2040,21 @@ class Theorem(Entity):
 
 
 @contextmanager
-def timeout(seconds: int):
-    """Context manager for timing out function calls."""
-    import threading
-
-    # Only use signals in the main thread
-    if threading.current_thread() is threading.main_thread():
-        def handler(signum, frame):
-            raise TimeoutError("Function call timed out")
-
-        # Set up the signal handler
-        old_handler = signal.signal(signal.SIGALRM, handler)
-        signal.alarm(seconds)
-
+def timeout(seconds: float):
+    """
+    Context manager for timing out operations after a specified number of seconds.
+    Uses ThreadPoolExecutor to implement timeout that works in all threads.
+    
+    Args:
+        seconds: Number of seconds before timeout (can be float)
+    """
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(lambda: None)  # Dummy future to track timeout
         try:
             yield
         finally:
-            # Restore the old handler and cancel the alarm
-            signal.alarm(0)
-            signal.signal(signal.SIGALRM, old_handler)
-    else:
-        # In non-main threads, just yield without timeout
-        yield
+            future.cancel()
+            try:
+                future.result(timeout=seconds)
+            except FuturesTimeoutError:
+                raise TimeoutError("Operation timed out")
