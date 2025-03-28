@@ -162,7 +162,8 @@ class MathEnv(gym.Env):
         interestingness_measures: List[Interestingness],
         max_steps: int = 1000,
         enumerate_actions: bool = True,
-        update_ground_truth_implementations: bool = False
+        update_ground_truth_implementations: bool = False,
+        allow_entity_removal: bool = False
     ):
         super().__init__()
         
@@ -174,6 +175,7 @@ class MathEnv(gym.Env):
         self.current_step = 0
         self.enumerate_actions = enumerate_actions
         self.update_ground_truth_implementations = update_ground_truth_implementations
+        self.allow_entity_removal = allow_entity_removal
         
         # Initialize forbidden patterns first
         self.forbidden_patterns = self._get_forbidden_patterns()
@@ -256,6 +258,8 @@ class MathEnv(gym.Env):
         
         # Check if this action has already been applied (including timeouts)
         if action_obj in self.applied_actions:
+            logger.info(f"Action already applied: {action_obj}") # TODO(George; 3/28): Remove this
+            logger.info(f"Applied actions: {self.applied_actions}") # TODO(George; 3/28): Remove this
             raise ValueError(f"Attempted to apply action that has already been applied or timed out: {rule.name}")
         
         # Get the actual entity objects for the input nodes
@@ -909,9 +913,9 @@ class MathEnv(gym.Env):
                 if existing_entities:
                     # Find the next available tag number
                     tag = 1
-                    while any(e.name == f"{canonical_name}_{tag}" for e in existing_entities):
+                    while any(e.name == f"{canonical_name}{'*'*tag}" for e in existing_entities):
                         tag += 1
-                    canonical_name = f"{canonical_name}_{tag}"
+                    canonical_name = f"{canonical_name}{'*'*tag}"
                 
                 # Update name and optionally update implementation based on configuration
                 update_entity_implementation(
@@ -924,3 +928,126 @@ class MathEnv(gym.Env):
                 return canonical_name
                 
         return None 
+
+    def remove_entity(
+        self,
+        entity_id: str,
+        allow_rediscovery: bool = False,
+        update_valid_actions: bool = True # Note(George; 3/28): Presently, I don't see any reason to set this to False.
+    ) -> bool:
+        """
+        Remove an entity (concept, conjecture, or theorem) from the graph.
+        
+        Args:
+            entity_id: ID of the entity to remove
+            allow_rediscovery: If True, removes the construction action from applied_actions
+            update_valid_actions: If True, updates valid_actions list immediately
+            
+        Returns:
+            bool: True if removal was successful, False otherwise
+        """
+        # Validation checks
+        if not self.allow_entity_removal:
+            logger.warning("Entity removal is not enabled in this environment")
+            return False
+            
+        if entity_id not in self.graph:
+            logger.warning(f"Entity {entity_id} not found in graph")
+            return False
+            
+        # Get entity type and construction info before removal
+        entity, node_type, _ = self.graph.get_node(entity_id)
+        
+        # Log removal attempt
+        logger.info(f"Attempting to remove {node_type.value} {entity_id} ({entity.name})")
+        
+        try:
+            # Remove based on entity type and get all construction steps
+            removed_nodes = []
+            removed_steps = []
+            if node_type == NodeType.CONCEPT:
+                logger.info(f"Removing concept {entity_id}") # TODO(George; 3/28): Remove this
+                removed_nodes, removed_steps = self.graph.remove_concept(entity_id)
+            elif node_type == NodeType.CONJECTURE:
+                removed_nodes, removed_steps = self.graph.remove_conjecture(entity_id)
+            elif node_type == NodeType.THEOREM:
+                removed_nodes, removed_steps = self.graph.remove_theorem(entity_id)
+            else:
+                logger.error(f"Unknown entity type: {node_type}")
+                return False
+                
+            # Remove construction actions for all removed entities if allow_rediscovery is True
+            logger.info(f"Removed steps: {removed_steps}") # TODO(George; 3/28): Remove this
+            if allow_rediscovery:
+                for step in removed_steps:
+                    action = ValidAction(
+                        rule_idx=self.rules.index(step.rule),
+                        input_nodes=step.input_node_ids,
+                        params=step.parameters
+                    )
+                    logger.info(f"Action checking for removal: {action}") # TODO(George; 3/28): Remove this
+                    # Find and remove the matching action from applied_actions
+                    matching_action = next(
+                        (applied_action for applied_action in self.applied_actions
+                         if isinstance(applied_action, ValidAction) and
+                         applied_action.rule_idx == action.rule_idx and
+                         applied_action.input_nodes == action.input_nodes and
+                         applied_action.params == action.params),
+                        None
+                    )
+                    if matching_action:
+                        self.applied_actions.remove(matching_action)
+                        logger.info(f"Removed construction action from applied_actions for entity")
+            logger.info(f"Applied actions: {self.applied_actions}") # TODO(George; 3/28): Remove this
+            # Update valid actions if enabled and if we're tracking them
+            if update_valid_actions and self.enumerate_actions:
+                # Remove any valid actions that involve any of the removed entities
+                logger.info(f"Removed entity ids: {removed_nodes}") # TODO(George; 3/28): Remove this
+                self.valid_actions = [
+                    action for action in self.valid_actions 
+                    if not any(entity_id in action.input_nodes for entity_id in removed_nodes)
+                ]
+                # Also remove any actions that were in applied_actions (unless allow_rediscovery is True)
+                if not allow_rediscovery:
+                    self.valid_actions = [
+                        action for action in self.valid_actions 
+                        if not any(action.rule_idx == applied_action.rule_idx and
+                                  action.input_nodes == applied_action.input_nodes and
+                                  action.params == applied_action.params
+                                  for applied_action in self.applied_actions)
+                    ]
+                logger.info("Updated valid actions after entity removal")
+                
+            logger.info(f"Successfully removed {node_type.value} {entity_id}")
+            return True
+            
+        except Exception as e:
+            logger.error(f"Error removing entity {entity_id}: {str(e)}")
+            return False
+            
+    def remove_concept(
+        self,
+        concept_id: str,
+        allow_rediscovery: bool = False,
+        update_valid_actions: bool = True
+    ) -> bool:
+        """Convenience method for removing concepts."""
+        return self.remove_entity(concept_id, allow_rediscovery, update_valid_actions)
+        
+    def remove_conjecture(
+        self,
+        conjecture_id: str,
+        allow_rediscovery: bool = False,
+        update_valid_actions: bool = True
+    ) -> bool:
+        """Convenience method for removing conjectures."""
+        return self.remove_entity(conjecture_id, allow_rediscovery, update_valid_actions)
+        
+    def remove_theorem(
+        self,
+        theorem_id: str,
+        allow_rediscovery: bool = False,
+        update_valid_actions: bool = True
+    ) -> bool:
+        """Convenience method for removing theorems."""
+        return self.remove_entity(theorem_id, allow_rediscovery, update_valid_actions) 
