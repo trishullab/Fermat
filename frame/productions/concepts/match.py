@@ -24,8 +24,7 @@ from frame.knowledge_base.entities import (
 
 class MatchRule(ProductionRule):
     """
-    Production rule that takes a concept and produces a new concept by making
-    multiple arguments take the same value.
+    Production rule that takes a concept and produces a new concept by making multiple arguments take the same value.
 
     For example:
     - Given multiply(a,b) = a * b

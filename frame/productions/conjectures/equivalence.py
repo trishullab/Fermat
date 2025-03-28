@@ -12,8 +12,7 @@ from frame.knowledge_base.entities import (
 
 class EquivalenceRule(ProductionRule):
     """
-    Production rule that takes two concepts with matching arities and produces a conjecture
-    stating their equivalence.
+    Production rule that takes two concepts with matching arities and produces a conjecture stating their equivalence.
     
     For functions f, g: A₁ × ... × Aₙ → B, produces:
     ∀x₁...xₙ. f(x₁,...,xₙ) = g(x₁,...,xₙ)
@@ -21,10 +20,13 @@ class EquivalenceRule(ProductionRule):
     For predicates P, Q: A₁ × ... × Aₙ → Bool, produces:
     ∀x₁...xₙ. P(x₁,...,xₙ) ↔ Q(x₁,...,xₙ)
     
-    Example:
+    Examples:
     - Given is_even_perfect(n) and is_mersenne_form(n)
     - Produces conjecture that n is an even perfect number iff 
       it is of the form 2^k * (2^(k+1) - 1) where 2^(k+1) - 1 is prime
+    
+    - Given add1(n) and successor(n)
+    - Produces conjecture that add1(n) = successor(n) for all n
     """
     
     def __init__(self):
@@ -117,12 +119,8 @@ class EquivalenceRule(ProductionRule):
             
         concept1, concept2 = inputs
         
-        # Check that the concepts are not the same
-        if concept1.name == concept2.name:
-            if verbose:
-                print("❌ Failed: Cannot create equivalence between the same concept")
-            return False
-            
+        # Note(George; 3/27): Removed a check for the same concept name as this is not strong enough to tell if two concepts are different with ground truth entity renaming.
+
         if verbose:
             print(f"✓ Inputs are concepts: {concept1.name}, {concept2.name}")
         
@@ -152,16 +150,12 @@ class EquivalenceRule(ProductionRule):
         # an implication conjecture and an equivalence conjecture. 
         
         # Check example consistency
-        examples1 = set(ex.value[:concept1.examples.example_structure.input_arity] 
-                       for ex in concept1.examples.get_examples())
-        examples2 = set(ex.value[:concept2.examples.example_structure.input_arity] 
-                       for ex in concept2.examples.get_examples())
+        examples1 = set(ex.value for ex in concept1.examples.get_examples())
+        examples2 = set(ex.value for ex in concept2.examples.get_examples())
         common_examples = examples1.intersection(examples2)
         
-        nonexamples1 = set(ex.value[:concept1.examples.example_structure.input_arity] 
-                          for ex in concept1.examples.get_nonexamples())
-        nonexamples2 = set(ex.value[:concept2.examples.example_structure.input_arity] 
-                          for ex in concept2.examples.get_nonexamples())
+        nonexamples1 = set(ex.value for ex in concept1.examples.get_nonexamples())
+        nonexamples2 = set(ex.value for ex in concept2.examples.get_nonexamples())
         common_nonexamples = nonexamples1.intersection(nonexamples2)
         
         # Check for contradictions
@@ -218,9 +212,10 @@ class EquivalenceRule(ProductionRule):
             )
         else:
             # For functions: direct equality
+            input_arity = concept1.examples.example_structure.input_arity
             equiv_expr = Equals(
-                ConceptApplication(concept1, *vars[:-1]),  # Only use input variables
-                ConceptApplication(concept2, *vars[:-1])   # Only use input variables
+                ConceptApplication(concept1, *vars[:input_arity]),  # Only use input variables
+                ConceptApplication(concept2, *vars[:input_arity])   # Only use input variables
             )
         
         # Wrap with universal quantifiers
@@ -358,14 +353,40 @@ def create_mersenne_form_concept():
     
     return concept
 
+def create_add1_concept():
+    """Helper to create an add1 concept"""
+    from frame.knowledge_base.demonstrations import addition
+    from frame.knowledge_base.entities import Succ, Zero
+
+    concept = Concept(
+        name="add1",
+        description="Add 1 to a natural number",
+        symbolic_definition=lambda n: Lambda("x", addition(Var("x"), Succ(Zero()))),
+        computational_implementation=lambda n: n + 1,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=1
+        )
+    )
+    
+    # Add examples
+    concept.add_example((0, 1))  # 0 + 1 = 1
+    concept.add_example((1, 2))  # 1 + 1 = 2
+    concept.add_example((2, 3))  # 2 + 1 = 3
+    concept.add_example((3, 4))  # 3 + 1 = 4
+    concept.add_example((4, 5))  # 4 + 1 = 5
+    
+    return concept
+
 def test_equivalence():
     """Test the Equivalence production rule"""
+    from frame.productions.concepts.map_iterate import create_successor_concept
+
     print("\n=== Testing Equivalence Production Rule ===")
     
-    # Create concepts for even perfect numbers
+    # Test predicate equivalence
     from frame.knowledge_base.demonstrations import is_perfect, is_even
-    
-    # Create a concept for even perfect numbers
     even_perfect = Concept(
         name="is_even_perfect",
         description="Tests if n is an even perfect number",
@@ -396,6 +417,10 @@ def test_equivalence():
     # Create concept for Mersenne form numbers
     mersenne_form = create_mersenne_form_concept()
     
+    # Test function equivalence
+    add1 = create_add1_concept()
+    successor = create_successor_concept()
+
     # Create and apply Equivalence
     equivalence = EquivalenceRule()
     
@@ -404,17 +429,13 @@ def test_equivalence():
     input_types = equivalence.get_input_types()
     print(f"Valid input types: {input_types}")
     
-    # Test get_valid_parameterizations
-    print("\nTesting get_valid_parameterizations:")
-    valid_params = equivalence.get_valid_parameterizations(even_perfect, mersenne_form)
-    print(f"Valid parameterizations: {valid_params}")
-    
-    print("\nChecking if rule can be applied to even_perfect and mersenne_form...")
+    # Test predicate equivalence
+    print("\nTesting predicate equivalence (even_perfect ↔ mersenne_form)...")
     can_apply = equivalence.can_apply(even_perfect, mersenne_form)
     print(f"Can apply: {can_apply}")
     
     if can_apply:
-        print("\nApplying rule to create conjecture...")
+        print("\nApplying rule to create predicate conjecture...")
         conjecture = equivalence.apply(even_perfect, mersenne_form)
         
         # Show symbolic form
@@ -427,6 +448,20 @@ def test_equivalence():
         print(symbolic_expr.to_prolog())
         print("\nZ3 translation:")
         print(symbolic_expr.to_z3())
+    
+    # Test function equivalence
+    print("\nTesting function equivalence (add1 ↔ successor)...")
+    can_apply = equivalence.can_apply(add1, successor)
+    print(f"Can apply: {can_apply}")
+    
+    if can_apply:
+        print("\nApplying rule to create function conjecture...")
+        conjecture = equivalence.apply(add1, successor)
+        print("\nSymbolic form of function conjecture:")
+        symbolic_expr = conjecture.symbolic()
+
+        print("\nLean4 translation:")
+        print(symbolic_expr.to_lean4())
         
         return conjecture
     return None

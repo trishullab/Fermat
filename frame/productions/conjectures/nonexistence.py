@@ -20,8 +20,7 @@ from frame.knowledge_base.demonstrations import (
 
 class NonexistenceRule(ProductionRule):
     """
-    Production rule that takes a concept and produces a conjecture stating that
-    there are no inputs that satisfy the concept.
+    Production rule that takes a concept and produces a conjecture stating that there are no inputs that satisfy the concept.
     
     For predicates P: A₁ × ... × Aₙ → Bool, produces:
     ∀x₁...xₙ. ¬P(x₁,...,xₙ)

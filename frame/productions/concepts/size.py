@@ -25,8 +25,9 @@ from itertools import combinations
 
 class SizeRule(ProductionRule):
     """
-    Production rule that creates a new concept representing the cardinality (size)
-    of either:
+    Production rule that creates a new concept representing the cardinality (size) of a set or a predicate-defined set.
+    
+    Inputs either:
 
     1. A set concept – simply returning SetCardinality(ConceptApplication(concept, ...))
 
