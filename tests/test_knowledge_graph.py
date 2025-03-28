@@ -182,8 +182,8 @@ def test_knowledge_graph_construction():
     # We need to find a way to automatically derive computational interpretations
     # for existentially quantified concepts. For now, we manually add the implementation.
     divides.set_computational_implementation(
-        lambda a, b: b != 0
-        and any(multiplication.compute(k, b) == a for k in range(abs(a) + 1))
+        lambda a, b: a != 0
+        and any(multiplication.compute(k, a) == b for k in range(abs(b) + 1))
     )
 
     divides_id = graph.add_concept(
@@ -194,9 +194,9 @@ def test_knowledge_graph_construction():
     )
 
     # Add examples for divides
-    divides.add_example((4, 2))  # 2 divides 4
-    divides.add_example((6, 3))  # 3 divides 6
-    divides.add_nonexample((5, 2))  # 2 does not divide 5
+    divides.add_example((2, 4))  # 2 divides 4
+    divides.add_example((3, 6))  # 3 divides 6
+    divides.add_nonexample((2, 5))  # 2 does not divide 5
 
     # Create constant concept for 2
     two_concept = Concept(
@@ -247,12 +247,12 @@ def test_knowledge_graph_construction():
             f"two_concept input arity: {two_concept.examples.example_structure.input_arity}"
         )
 
-    is_even = specialize.apply(divides, two_concept, index_to_specialize=1)
+    is_even = specialize.apply(divides, two_concept, index_to_specialize=0)
     is_even.name = "is_even"
     is_even_id = graph.add_concept(
         is_even,
         ConstructionStep(
-            specialize, [divides_id], {"index_to_specialize": 1}, datetime.now()
+            specialize, [divides_id], {"index_to_specialize": 0}, datetime.now()
         ),
     )
 
@@ -272,12 +272,12 @@ def test_knowledge_graph_construction():
 
     # Create divisible_by_4 by specializing divides
     print("\nCreating divisible_by_4 from divides...")
-    divisible_by_4 = specialize.apply(divides, four_concept, index_to_specialize=1)
+    divisible_by_4 = specialize.apply(divides, four_concept, index_to_specialize=0)
     divisible_by_4.name = "divisible_by_4"
     divisible_by_4_id = graph.add_concept(
         divisible_by_4,
         ConstructionStep(
-            specialize, [divides_id], {"index_to_specialize": 1}, datetime.now()
+            specialize, [divides_id], {"index_to_specialize": 0}, datetime.now()
         ),
     )
 
@@ -504,6 +504,19 @@ def test_knowledge_graph_construction():
     print(f"Number of conjectures: {len(graph.get_all_conjectures())}")
     print(f"Total number of nodes: {graph.number_of_nodes()}")
     print(f"Total number of edges: {graph.number_of_edges()}")
+    
+    # Print information about tracked instances
+    print("\nTracked Instances by Structure:")
+    for structure, values in graph._instances_by_structure.items():
+        print(f"\nStructure: {structure}")
+        print(f"  Number of instances: {len(values)}")
+        print("  Instances:", end=" ")
+        # Convert to sorted list and take first 20 items
+        sorted_values = sorted(values)
+        if len(sorted_values) > 20:
+            print(sorted_values[:20], "...")
+        else:
+            print(sorted_values)
 
     # Test related concepts methods
     print("\nTesting Related Concepts:")

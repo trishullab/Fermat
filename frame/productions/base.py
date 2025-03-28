@@ -107,6 +107,33 @@ class ProductionRule(ABC):
         """
         raise NotImplementedError
     
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Determine whether the resulting concept can reliably verify examples and nonexamples.
+        
+        This method allows production rules to specify whether computational implementations
+        created by the rule can reliably verify positive examples and negative examples.
+        For example, existential quantification can reliably verify positive examples
+        (by finding a witness) but not negative examples (would require checking all values).
+        
+        Production rules should override this method to account for:
+        1. The inherent verification limitations of the rule itself
+        2. The verification capabilities of the input concepts
+        
+        For instance:
+        - If a rule negates a concept, the verification capabilities should be flipped
+        - If a rule combines concepts (AND, OR), the capabilities combine in specific ways
+        - If a rule transforms a concept in a way that makes verification harder, capabilities should be restricted
+        
+        Args:
+            *inputs: Variable number of Entity objects that will be used to create the new concept
+                
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        # Default implementation assumes full verification capability
+        return True, True
+    
     def check_input_types(self, *inputs: Entity) -> bool:
         """
         Check if the given inputs match the expected input types.

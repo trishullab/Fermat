@@ -421,7 +421,13 @@ def update_entity_implementation(entity: Any, name: str, update_implementation: 
     
     # Update implementation if requested and available
     if update_implementation and ground_truth.computational_implementation:
-        entity.set_computational_implementation(ground_truth.computational_implementation)
+        # Set computational implementation with verification capabilities
+        # Default both capabilities to True for ground truth entities
+        entity.set_computational_implementation(
+            ground_truth.computational_implementation,
+            can_add_examples=True,
+            can_add_nonexamples=True
+        )
         
     return True
 

@@ -20,8 +20,7 @@ from frame.knowledge_base.demonstrations import (
 
 class NonexistenceRule(ProductionRule):
     """
-    Production rule that takes a concept and produces a conjecture stating that
-    there are no inputs that satisfy the concept.
+    Production rule that takes a concept and produces a conjecture stating that there are no inputs that satisfy the concept.
     
     For predicates P: A₁ × ... × Aₙ → Bool, produces:
     ∀x₁...xₙ. ¬P(x₁,...,xₙ)
@@ -40,6 +39,39 @@ class NonexistenceRule(ProductionRule):
             description="Creates a conjecture stating that no inputs satisfy a concept",
             type="Conjecture"
         )
+    
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Determine verification capabilities for nonexistence conjectures.
+        
+        For nonexistence conjectures (∀x. ¬P(x)), verification capabilities depend on:
+        - For examples: Since nonexistence conjectures assert universal negation,
+          we can verify examples (which are instances where the negation holds) only
+          if we can verify nonexamples of the original concept.
+        - For nonexamples: Nonexamples of a nonexistence conjecture would be
+          counterexamples to the original concept, which we can verify if we can
+          verify examples of the original concept.
+        
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if not inputs:
+            return False, False
+            
+        concept = inputs[0]
+        
+        # For nonexistence conjectures:
+        # - Examples of "No x.P(x)" are instances where P(x) is false,
+        #   which are nonexamples of the original concept P.
+        # - Nonexamples of "No x.P(x)" are instances where P(x) is true,
+        #   which are examples of the original concept P.
+        concept_can_add_examples = concept.can_add_examples
+        concept_can_add_nonexamples = concept.can_add_nonexamples
+        
+        # We flip the verification capabilities:
+        # - We can verify examples of "No x.P(x)" if we can verify nonexamples of P
+        # - We can verify nonexamples of "No x.P(x)" if we can verify examples of P
+        return concept_can_add_nonexamples, concept_can_add_examples
     
     def get_input_types(self) -> List[List[Tuple[Type, Any]]]:
         """
@@ -209,6 +241,9 @@ class NonexistenceRule(ProductionRule):
             
         arity = concept.examples.example_structure.input_arity
         
+        # Determine verification capabilities
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
+        
         # Create variables for quantification
         vars = [Var(f"x{i}") for i in range(arity)]
         
@@ -232,15 +267,16 @@ class NonexistenceRule(ProductionRule):
             name=f"no_{concept.name}{name_suffix}",
             description=f"Conjecture that no inputs to {concept.name} equal {target_concept.name if target_concept else ''}",
             symbolic_definition=lambda: expr,
-            example_structure=concept.examples.example_structure
+            example_structure=concept.examples.example_structure,
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples
         )
         
         return conjecture
 
 def create_odd_perfect_concept():
     """Helper to create a concept for odd perfect numbers"""
-    # TODO(George; 2/18): Use concept production rules (And) to create this concept
-    # For now, create it directly for testing
+
     concept = Concept(
         name="is_odd_perfect",
         description="Tests if a number is both odd and perfect",

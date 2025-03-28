@@ -122,6 +122,53 @@ class ComposeRule(ProductionRule):
             type="Concept",
         )
 
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Determine verification capabilities for composition.
+        
+        For composition, verification capabilities depend on the specific composition type:
+        1. Function-function composition: Relies on both functions' capabilities
+        2. Predicate-predicate composition: Requires both predicates to be verifiable
+        3. Function-predicate composition: Depends on both function and predicate capabilities
+        
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if len(inputs) != 2:
+            return True, True
+            
+        concept1, concept2 = inputs
+        type1 = concept1.examples.example_structure.concept_type
+        type2 = concept2.examples.example_structure.concept_type
+        
+        # Get capabilities of both input concepts
+        c1_can_add_examples = concept1.can_add_examples
+        c1_can_add_nonexamples = concept1.can_add_nonexamples
+        c2_can_add_examples = concept2.can_add_examples
+        c2_can_add_nonexamples = concept2.can_add_nonexamples
+        
+        # Determine composition type and calculate capabilities
+        if type1 == type2 == ConceptType.FUNCTION:
+            # For function composition g(f(x)), we need both functions to be reliable
+            # in the same way for the composition to be reliable
+            return (c1_can_add_examples and c2_can_add_examples, 
+                    c1_can_add_nonexamples and c2_can_add_nonexamples)
+                    
+        elif type1 == type2 == ConceptType.PREDICATE:
+            # For predicate composition (P ∧ Q), we need:
+            # - Both predicates to verify examples (both need to be true)
+            # - Only one predicate to verify non-examples (if either is false, the conjunction is false)
+            can_add_examples = c1_can_add_examples and c2_can_add_examples
+            can_add_nonexamples = c1_can_add_nonexamples or c2_can_add_nonexamples
+            return can_add_examples, can_add_nonexamples
+            
+        else:  # Function to predicate
+            # For P(f(x)), we need:
+            # - Function to reliably compute outputs and predicate to verify examples
+            # - Function to reliably compute outputs and predicate to verify non-examples
+            return (c1_can_add_examples and c2_can_add_examples,
+                    c1_can_add_nonexamples and c2_can_add_nonexamples)
+
     def get_input_types(
         self,
     ) -> List[
@@ -560,15 +607,25 @@ class ComposeRule(ProductionRule):
         type1 = concept1.examples.example_structure.concept_type
         type2 = concept2.examples.example_structure.concept_type
 
+        # Get verification capabilities for the composition
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
+
         # Determine composition type and apply
         if type1 == type2 == ConceptType.FUNCTION:
-            return self._compose_functions(concept1, concept2, output_to_input_map)
+            new_concept = self._compose_functions(concept1, concept2, output_to_input_map)
         elif type1 == type2 == ConceptType.PREDICATE:
-            return self._compose_predicates(concept1, concept2, shared_vars)
-        else:  # Function to predicate
-            return self._compose_function_to_predicate(
+            new_concept = self._compose_predicates(concept1, concept2, shared_vars)
+        elif type1 == ConceptType.FUNCTION and type2 == ConceptType.PREDICATE:  # Function to predicate
+            new_concept = self._compose_function_to_predicate(
                 concept1, concept2, output_to_input_map
             )
+        else:
+            raise ValueError(f"Invalid combination of concept types: {type1} and {type2}")
+        
+        new_concept.can_add_examples = can_add_examples
+        new_concept.can_add_nonexamples = can_add_nonexamples
+
+        return new_concept
 
     def _compose_functions(
         self, inner: Concept, outer: Concept, output_to_input_map: Dict[int, int]
@@ -699,12 +756,6 @@ class ComposeRule(ProductionRule):
 
         def compute(*args):
             """Compute composition"""
-            # Check if inner and outer concepts have compute methods
-            if not hasattr(inner, "compute") or inner.compute is None:
-                return None
-            if not hasattr(outer, "compute") or outer.compute is None:
-                return None
-
             # Ensure we have enough arguments
             if len(args) < (inner_in_arity + outer_in_arity - len(output_to_input_map)):
                 return None
@@ -891,12 +942,6 @@ class ComposeRule(ProductionRule):
 
         def compute(*args):
             """Compute conjunction of predicates"""
-            # Check if predicates have compute methods
-            if not hasattr(pred1, "compute") or pred1.compute is None:
-                return None
-            if not hasattr(pred2, "compute") or pred2.compute is None:
-                return None
-
             # Similar logic to symbolic_definition
             args1 = [None] * arity1
             args2 = [None] * arity2
@@ -1019,12 +1064,6 @@ class ComposeRule(ProductionRule):
 
             def compute(*args):
                 """Compute by applying zero-arity function then predicate"""
-                # Check if function and predicate have compute methods
-                if not hasattr(func, "compute") or func.compute is None:
-                    return None
-                if not hasattr(pred, "compute") or pred.compute is None:
-                    return None
-
                 try:
                     # Apply zero-arity function
                     func_result = func.compute()
@@ -1103,12 +1142,6 @@ class ComposeRule(ProductionRule):
 
         def compute(*args):
             """Compute by applying function then predicate"""
-            # Check if function and predicate have compute methods
-            if not hasattr(func, "compute") or func.compute is None:
-                return None
-            if not hasattr(pred, "compute") or pred.compute is None:
-                return None
-
             # Ensure we have enough arguments
             if len(args) < (func_in_arity + pred_in_arity - len(output_to_input_map)):
                 return None

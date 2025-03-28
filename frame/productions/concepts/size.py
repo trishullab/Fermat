@@ -25,8 +25,9 @@ from itertools import combinations
 
 class SizeRule(ProductionRule):
     """
-    Production rule that creates a new concept representing the cardinality (size)
-    of either:
+    Production rule that creates a new concept representing the cardinality (size) of a set or a predicate-defined set.
+    
+    Inputs either:
 
     1. A set concept – simply returning SetCardinality(ConceptApplication(concept, ...))
 
@@ -92,7 +93,7 @@ class SizeRule(ProductionRule):
 
         if (
             len(comp_types) == 0
-        ):  # Requires at least one component type (otherwise this is not a valid concept) TODO(George; 3/7): This needs to be modified when we add Constants everywhere.
+        ):  # Requires at least one component type (otherwise this is not a valid concept)
             return []
 
         # Case 1: Set concept (output type is SET)
@@ -167,6 +168,30 @@ class SizeRule(ProductionRule):
                 return False
         return True
 
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Determine verification capabilities for size operations.
+        
+        For size operations:
+        - For examples: We generally can't verify the exact size of a set because that would 
+          require a universal quantifier (to guarantee we've found all elements).
+        - For nonexamples: We can disprove a size claim by finding more elements than the
+          claimed size.
+          
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if not inputs:
+            return False, True
+            
+        # Get capabilities of input concept
+        concept = inputs[0]
+        concept_can_add_examples = concept.can_add_examples
+        
+        # We can only verify nonexamples reliably; we return False for examples
+        # since we generally can't verify the exact size of a set, but can know if the set is larger by direct computation.
+        return False, concept_can_add_examples
+
     def apply(
         self,
         *inputs: Entity,
@@ -181,6 +206,9 @@ class SizeRule(ProductionRule):
         concept = inputs[0]
         comp_types = concept.examples.example_structure.component_types
         input_arity = concept.examples.example_structure.input_arity
+
+        # Get verification capabilities
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
 
         # --- Case 1: Set concept (output type is SET) ---
         if comp_types[-1] == ExampleType.SET:
@@ -207,6 +235,8 @@ class SizeRule(ProductionRule):
                 lean4_translation=lambda *args: f"(Finset.card {concept.to_lean4(*args)})",
                 prolog_translation=lambda *args: f"length({concept.to_prolog(*args)}, Result)",
                 z3_translation=lambda *args: f"(card {concept.to_z3(*args)})",
+                can_add_examples=can_add_examples,
+                can_add_nonexamples=can_add_nonexamples,
             )
 
             self._transform_examples_set(new_concept, concept)
@@ -286,6 +316,8 @@ class SizeRule(ProductionRule):
             z3_translation=lambda *args: (
                 f"(card {concept.to_z3(*self._insert_quantified_placeholders(args, indices_to_quantify, input_arity, bound_vars))})"
             ),
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
 
         self._transform_examples_predicate(new_concept, concept, indices_to_quantify)
@@ -385,7 +417,6 @@ class SizeRule(ProductionRule):
                 new_concept.add_nonexample(new_val)
             except Exception:
                 continue
-
 
 def test_tau_example_transformation():
     """

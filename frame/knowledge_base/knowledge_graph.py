@@ -19,7 +19,7 @@ import dill
 import logging
 
 from frame.knowledge_base.entities import (
-    Entity, Concept, Conjecture, Theorem, Example
+    Entity, Concept, Conjecture, Theorem, Example, ExampleStructure
 )
 from frame.productions.base import ProductionRule
 from frame.provers.base_prover import ProofResult
@@ -70,6 +70,13 @@ class KnowledgeGraph(nx.DiGraph):
         self._concept_counter = 0
         self._conjecture_counter = 0
         self._theorem_counter = 0
+        
+        # Track all instances by their structure
+        # An instance is any concrete value that has appeared in an example or nonexample
+        # for any entity in the graph. This allows us to track all values that have
+        # appeared in mathematical discovery and propagate them to relevant entities.
+        # We track by component_types only to avoid duplication from different concept types
+        self._instances_by_structure = {}  # Maps Tuple[ExampleType, ...] to set of values
 
     # Node management methods
     def _generate_node_id(self, prefix: str) -> str:
@@ -139,6 +146,13 @@ class KnowledgeGraph(nx.DiGraph):
         if construction_step:
             for input_id in construction_step.input_node_ids:
                 self.add_construction_edge(input_id, node_id)
+                
+        # Track any existing examples
+        if hasattr(concept, "examples"):
+            for example in concept.examples.get_examples():
+                self._track_instance(example)
+            for example in concept.examples.get_nonexamples():
+                self._track_instance(example)
 
         return node_id
     
@@ -388,9 +402,63 @@ class KnowledgeGraph(nx.DiGraph):
         # Remove the theorem itself
         self.remove_node(theorem_id)
 
-    def propagate_counterexample(self, counterexample: Example):
-        """Propagate a counterexample through the knowledge graph."""
+    def _track_instance(self, example: Example):
+        """Track a new instance in the knowledge graph.
+        
+        An instance is any concrete value that has appeared in an example or nonexample
+        for any entity in the graph. This allows us to track all values that have
+        appeared in mathematical discovery and propagate them to relevant entities.
+        
+        The instances are maintained in sorted order based on the natural ordering
+        of their component types (e.g., numeric values are ordered by magnitude,
+        sets by cardinality, etc.).
+        
+        We track by component_types only to avoid duplication from different concept types
+        (e.g., function vs predicate) that have the same value structure.
+        
+        Args:
+            example: The example/nonexample to track
+        """
+        # Get the component types from the example structure
+        component_types = example.example_structure.component_types
+        
+        # Add to instances_by_structure
+        if component_types not in self._instances_by_structure:
+            self._instances_by_structure[component_types] = set()
+            
+        # Add just the value to the set
+        self._instances_by_structure[component_types].add(example.value)
+    
+    def get_instances_by_structure(self, structure: ExampleStructure) -> Set[Example]:
+        """Get all instances with a given example structure.
+        
+        Args:
+            structure: The example structure to look for
+            
+        Returns:
+            Set of examples/nonexamples with the given structure, in sorted order
+        """
+        values = self._instances_by_structure.get(structure.component_types, set())
+        # Convert back to Example objects for compatibility
+        return sorted(Example(value, structure, True) for value in values)
+    
+    def propagate_instance(self, instance: Example):
+        """Propagate an instance through the knowledge graph.
+        
+        An instance is any concrete value that has appeared in an example or nonexample
+        for any entity in the graph. This method tracks the instance and propagates it
+        to all relevant entities that can verify it.
+        
+        Args:
+            instance: The example/nonexample to propagate
+            
+        Returns:
+            List of tuples (entity_id, action) where action is either "removed" or "updated"
+        """
         affected_entities = []
+        
+        # Track the instance first
+        self._track_instance(instance)
 
         for node_id, node in list(
             self.nodes(data=True)
@@ -401,13 +469,13 @@ class KnowledgeGraph(nx.DiGraph):
             if (
                 hasattr(entity, "examples")
                 and entity.examples.example_structure
-                == counterexample.example_structure
+                == instance.example_structure
             ):
 
                 # For conjectures, check if this disproves them
                 if node["node_type"] == NodeType.CONJECTURE:
                     try:
-                        if not entity.verify_example(counterexample.value):
+                        if not entity.verify_example(instance.value):
                             # This conjecture is disproven
                             self.remove_conjecture(node_id)
                             affected_entities.append((node_id, "removed"))
@@ -418,11 +486,11 @@ class KnowledgeGraph(nx.DiGraph):
                 # For concepts, add to examples/nonexamples
                 if node["node_type"] == NodeType.CONCEPT:
                     try:
-                        is_example = entity.verify_example(counterexample.value)
+                        is_example = entity.verify_example(instance.value)
                         if is_example:
-                            entity.add_example(counterexample.value)
+                            entity.add_example(instance.value)
                         else:
-                            entity.add_nonexample(counterexample.value)
+                            entity.add_nonexample(instance.value)
                         affected_entities.append((node_id, "updated"))
                     except NotImplementedError:
                         pass
