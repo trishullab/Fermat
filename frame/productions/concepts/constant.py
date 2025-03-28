@@ -41,7 +41,7 @@ class ConstantRule(ProductionRule):
         The constant rule expects any concept with an example parameter
         """
         return [
-            [(Concept, None)],  # Example parameter handled separately
+            (Concept, None)  # Example parameter handled separately
         ]
 
     def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
