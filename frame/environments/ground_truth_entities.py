@@ -87,14 +87,27 @@ def substitute_concept_name(name: str, name_mapping: Dict[str, str]) -> str:
     # Preserve the original structure by replacing just the inner part
     return name.replace(inner_name, substituted_inner)
 
+def strip_asterisks(name: str) -> str:
+    """
+    Strip trailing asterisks from a name.
+    
+    Args:
+        name: The name to strip asterisks from
+        
+    Returns:
+        The name with trailing asterisks removed
+    """
+    return name.rstrip('*')
+
 def normalize_name(name: str) -> str:
     """
     Normalize a concept name by recursively substituting known concept names.
     
     This function:
-    1. Creates a mapping of all discovered names to their canonical names
-    2. Recursively substitutes known concept names in the input name
-    3. Returns the fully substituted name
+    1. Strips any trailing asterisks from the name
+    2. Creates a mapping of all discovered names to their canonical names
+    3. Recursively substitutes known concept names in the input name
+    4. Returns the fully substituted name
     
     For example:
     If we know:
@@ -102,7 +115,7 @@ def normalize_name(name: str) -> str:
     - "iterate_(add_with_zero)" -> "multiply"
     
     Then:
-    - "iterate_(iterate_(successor)_with_zero)" -> "iterate_(add_with_zero)" -> "multiply"
+    - "iterate_(iterate_(successor)_with_zero)*" -> "iterate_(add_with_zero)" -> "multiply"
     
     Args:
         name: The concept name to normalize
@@ -110,6 +123,9 @@ def normalize_name(name: str) -> str:
     Returns:
         The normalized name with all known substitutions applied
     """
+    # Strip any trailing asterisks first
+    name = strip_asterisks(name)
+    
     # Create mapping of discovered names to canonical names
     name_mapping = {}
     for entity in GROUND_TRUTH_ENTITIES.values():
