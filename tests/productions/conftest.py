@@ -941,3 +941,15 @@ def commutes():
     )  # These don't commute
 
     return concept
+
+
+@pytest.fixture
+def iterated_successor(map_iterate_rule, successor_concept):
+    """Create an iterated successor concept (equivalent to addition)."""
+    return map_iterate_rule.apply(successor_concept)
+
+
+@pytest.fixture
+def iterated_addition(map_iterate_rule, add_two_numbers, zero_concept):
+    """Create an iterated addition concept (equivalent to multiplication)."""
+    return map_iterate_rule.apply(add_two_numbers, zero_concept)
