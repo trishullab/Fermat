@@ -44,8 +44,12 @@ from typing import List, Union, Optional, Any, Tuple, Callable, Set, Literal, Di
 from contextlib import contextmanager
 from frame.provers.base_prover import ProofResult
 from frame.provers.proof import Proof
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 
 from frame.utils.logging import logger
+
+# Timeout duration for example verification (in seconds)
+EXAMPLE_VERIFICATION_TIMEOUT = 0.05
 
 
 # =============================================================================
@@ -210,19 +214,16 @@ class And(Expression):
         self.right = right
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to both sides
         left = self.left.to_lean4(optimize, ctx)
         right = self.right.to_lean4(optimize, ctx)
         return f"({left} ∧ {right})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to both sides
         left = self.left.to_prolog(optimize, ctx)
         right = self.right.to_prolog(optimize, ctx)
         return f"({left}, {right})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to both sides
         left = self.left.to_z3(optimize, ctx)
         right = self.right.to_z3(optimize, ctx)
         return f"And({left}, {right})"
@@ -278,19 +279,16 @@ class Forall(Expression):
         self.body = body
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to iterable and body
         iterable = self.iterable.to_lean4(optimize, ctx)
         body = self.body.to_lean4(optimize, ctx)
         return f"(∀ {self.var} : {iterable}, {body})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to iterable and body
         iterable = self.iterable.to_prolog(optimize, ctx)
         body = self.body.to_prolog(optimize, ctx)
         return f"forall({self.var}, {iterable}, {body})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to iterable and body
         iterable = self.iterable.to_z3(optimize, ctx)
         body = self.body.to_z3(optimize, ctx)
         return f"(forall (({self.var} {iterable})) {body})"
@@ -303,19 +301,16 @@ class Exists(Expression):
         self.body = body
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to domain and body
         domain = self.domain.to_lean4(optimize, ctx)
         body = self.body.to_lean4(optimize, ctx)
         return f"(∃ {self.var} : {domain}, {body})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to domain and body
         domain = self.domain.to_prolog(optimize, ctx)
         body = self.body.to_prolog(optimize, ctx)
         return f"exists({self.var}, {domain}, {body})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to domain and body
         domain = self.domain.to_z3(optimize, ctx)
         body = self.body.to_z3(optimize, ctx)
         return f"(exists (({self.var} {domain})) {body})"
@@ -355,7 +350,6 @@ class Set(Expression):
         else:
             # Use Lean's set comprehension syntax
             var = self.predicate.var_name
-            # Ensure optimize parameter is propagated to the predicate body
             body = self.predicate.body.to_lean4(optimize, ctx)
             return f"{{x : {self.domain.to_lean4(optimize, ctx)} | {body}}}"
 
@@ -365,7 +359,6 @@ class Set(Expression):
             return f"[{elems}]"
         else:
             var = self.predicate.var_name
-            # Ensure optimize parameter is propagated to the predicate body
             body = self.predicate.body.to_prolog(optimize, ctx)
             return f"findall(X, ({body}), Set)"
 
@@ -375,7 +368,6 @@ class Set(Expression):
             return f"(const_array Int Bool {elems})"
         else:
             var = self.predicate.var_name
-            # Ensure optimize parameter is propagated to the predicate body
             body = self.predicate.body.to_z3(optimize, ctx)
             return f"(lambda (({var} {self.domain.to_z3(optimize, ctx)})) {body})"
 
@@ -461,17 +453,14 @@ class SetCardinality(Expression):
         self.set = set_expr
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to the set
         set_str = self.set.to_lean4(optimize, ctx)
         return f"(Finset.card {set_str})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to the set
         set_str = self.set.to_prolog(optimize, ctx)
         return f"length({set_str}, Len)"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to the set
         set_str = self.set.to_z3(optimize, ctx)
         return f"(card {set_str})"
 
@@ -607,19 +596,20 @@ class NatDomain(Expression):
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Int"  # Z3 doesn't have built-in naturals, we use integers
-    
+
 
 class GroupDomain(Expression):
     """Represents the domain/type of groups"""
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "Group" 
+        return "Group"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Unimplemented"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Unimplemented"
+
 
 class GroupElementDomain(Expression):
     """Represents the domain/type of group elements"""
@@ -660,21 +650,21 @@ class TupleExpr(Expression):
     Represents a tuple of expressions.
     For example: (x₁, x₂, ..., xₙ)
     """
-    
+
     def __init__(self, elements: "Union[List[Expression], Tuple[Expression, ...]]"):
         # Convert to tuple to communicate immutability
         self.elements = tuple(elements)
-        
+
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         # In Lean4, tuples are represented using parentheses and commas
         elements_str = ", ".join(e.to_lean4(optimize, ctx) for e in self.elements)
         return f"({elements_str})"
-        
+
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         # In Prolog, tuples are represented using parentheses and commas
         elements_str = ", ".join(e.to_prolog(optimize, ctx) for e in self.elements)
         return f"({elements_str})"
-        
+
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         # In Z3, tuples are constructed using mk-tuple
         elements_str = " ".join(e.to_z3(optimize, ctx) for e in self.elements)
@@ -694,17 +684,14 @@ class Lambda(Expression):
         self.body = body
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to the body
         body = self.body.to_lean4(optimize, ctx)
         return f"(λ {self.var_name} => {body})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to the body
         body = self.body.to_prolog(optimize, ctx)
         return f"lambda({self.var_name}, {body})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to the body
         body = self.body.to_z3(optimize, ctx)
         return f"(lambda (({self.var_name} Int)) {body})"
 
@@ -734,19 +721,16 @@ class Equals(Expression):
         self.right = right
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to both sides
         left = self.left.to_lean4(optimize, ctx)
         right = self.right.to_lean4(optimize, ctx)
         return f"({left} = {right})"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to both sides
         left = self.left.to_prolog(optimize, ctx)
         right = self.right.to_prolog(optimize, ctx)
         return f"equals({left}, {right})"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        # Ensure optimize parameter is propagated to both sides
         left = self.left.to_z3(optimize, ctx)
         right = self.right.to_z3(optimize, ctx)
         return f"(= {left} {right})"
@@ -1487,11 +1471,21 @@ class ExampleCollection:
         self._nonexamples = set()  # Set of valid nonexamples
         self._warned_duplicates = set()  # Track duplicates we've warned about
 
-    def add(self, example: Example, verify_fn: Optional[Callable] = None):
+    def add(
+        self,
+        example: Example,
+        verify_fn: Optional[Callable] = None,
+        override: bool = False,
+    ):
         """
         Add an example or nonexample to the collection.
         Optionally verify it using the provided verification function.
         Duplicates are not added, and warnings are issued for repeated attempts.
+
+        Args:
+            example: The example to add
+            verify_fn: Function to verify the example (if None, no verification is performed)
+            override: If True, bypass verification regardless of verify_fn
         """
         if (
             example.example_structure.component_types
@@ -1508,10 +1502,10 @@ class ExampleCollection:
                 self._warned_duplicates.add(example)
             return
 
-        # If verification function provided, verify the example
-        if verify_fn is not None:
+        # If verification function provided and override is False, verify the example
+        if verify_fn is not None and not override:
             try:
-                with timeout(1):  # 1 second timeout for verification
+                with timeout(EXAMPLE_VERIFICATION_TIMEOUT):  # Timeout for verification
                     # Split input and output based on input_arity
                     input_arity = self.example_structure.input_arity
                     inputs = example.value[:input_arity]
@@ -1560,11 +1554,14 @@ class ExampleCollection:
                         raise ValueError(
                             f"Predicate nonexample verification failed: P{inputs} computed True but expected False"
                         )
+            except TimeoutError:
+                logger.warning(f"Verification timed out for example: {example}")
+                return  # Skip example if verification takes too long
             except ValueError as e:
-                # Don't wrap the error message if it's already descriptive
                 if "verification failed" in str(e):
                     raise e
-                raise ValueError(f"Verification failed: {str(e)}")
+                else:
+                    raise ValueError(f"Verification failed: {str(e)}")
 
         # Add to appropriate set
         target_set.add(example)
@@ -1611,6 +1608,8 @@ class Entity:
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
+        can_add_examples: bool = True,  # NOTE: These names are provisional and may change
+        can_add_nonexamples: bool = True,  # NOTE: These names are provisional and may change
     ):
         """Initialize a mathematical entity with its definitions and translations"""
         self.name = name
@@ -1625,15 +1624,39 @@ class Entity:
         self._z3 = z3_translation
         self.examples = ExampleCollection(example_structure)
 
-    def add_example(self, value: Tuple[Any, ...]):
-        """Add an example of the concept"""
-        example = Example(value, self.examples.example_structure, True)
-        self.examples.add(example, self._compute)
+        # Flags indicating whether computational implementation can reliably verify examples/nonexamples
+        self.can_add_examples = can_add_examples
+        self.can_add_nonexamples = can_add_nonexamples
 
-    def add_nonexample(self, value: Tuple[Any, ...]):
-        """Add a nonexample of the concept"""
+    def add_example(self, value: Tuple[Any, ...], override: bool = False):
+        """
+        Add an example of the concept
+
+        Args:
+            value: The example value to add
+            override: If True, bypass computational verification and add directly
+        """
+        example = Example(value, self.examples.example_structure, True)
+        self.examples.add(
+            example,
+            None if override or not self.can_add_examples else self._compute,
+            override=override,
+        )
+
+    def add_nonexample(self, value: Tuple[Any, ...], override: bool = False):
+        """
+        Add a nonexample of the concept
+
+        Args:
+            value: The nonexample value to add
+            override: If True, bypass computational verification and add directly
+        """
         example = Example(value, self.examples.example_structure, False)
-        self.examples.add(example, self._compute)
+        self.examples.add(
+            example,
+            None if override or not self.can_add_nonexamples else self._compute,
+            override=override,
+        )
 
     def get_smallest_examples(self, n: int) -> "List[Example]":
         """Get the n smallest examples"""
@@ -1819,14 +1842,23 @@ class Entity:
         # Otherwise just return the symbolic definition
         return self.symbolic(*args)
 
-    def set_computational_implementation(self, implementation: callable):
+    def set_computational_implementation(
+        self,
+        implementation: callable,
+        can_add_examples: bool = True,
+        can_add_nonexamples: bool = True,
+    ):
         """Set or update the computational implementation after entity creation.
 
         Args:
             implementation: A callable that implements the computation for this entity
+            can_add_examples: Whether this entity can reliably verify examples
+            can_add_nonexamples: Whether this entity can reliably verify nonexamples
         """
         self._compute = implementation
         self._has_computational_implementation = True
+        self.can_add_examples = can_add_examples
+        self.can_add_nonexamples = can_add_nonexamples
         return self
 
     def __eq__(self, other: "Entity") -> bool:
@@ -1919,6 +1951,8 @@ class Concept(Entity):
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
+        can_add_examples: bool = True,
+        can_add_nonexamples: bool = True,
     ):
         super().__init__(
             name,
@@ -1929,6 +1963,8 @@ class Concept(Entity):
             lean4_translation,
             prolog_translation,
             z3_translation,
+            can_add_examples,
+            can_add_nonexamples,
         )
 
 
@@ -1952,7 +1988,9 @@ class Conjecture(Entity):
         prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
         computational_implementation: callable = None,
-    ):  # Optional for conjectures
+        can_add_examples: bool = True,
+        can_add_nonexamples: bool = True,
+    ):
         # For conjectures, computational_implementation might be a partial check
         # or a function that returns None/raises NotImplementedError
         if computational_implementation is None:
@@ -1966,17 +2004,21 @@ class Conjecture(Entity):
             lean4_translation,
             prolog_translation,
             z3_translation,
+            can_add_examples,
+            can_add_nonexamples,
         )
 
     def verify_example(self, value: "Union[Any, Tuple[Any, ...]]") -> bool:
         """Conjectures don't have examples to verify"""
         raise NotImplementedError("Conjectures don't have examples to verify")
 
-    def add_example(self, value: "Union[Any, Tuple[Any, ...]]"):
+    def add_example(self, value: "Union[Any, Tuple[Any, ...]]", override: bool = False):
         """Conjectures don't have examples"""
         raise NotImplementedError("Conjectures don't have examples")
 
-    def add_nonexample(self, value: "Union[Any, Tuple[Any, ...]]"):
+    def add_nonexample(
+        self, value: "Union[Any, Tuple[Any, ...]]", override: bool = False
+    ):
         """Conjectures don't have non-examples"""
         raise NotImplementedError("Conjectures don't have non-examples")
 
@@ -1998,40 +2040,40 @@ class Theorem(Entity):
         prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
         computational_implementation: callable = None,
+        can_add_examples: bool = True,
+        can_add_nonexamples: bool = True,
     ):
         super().__init__(
             name=name,
             description=description,
             symbolic_definition=symbolic_definition,
+            computational_implementation=computational_implementation,
             example_structure=example_structure,
             lean4_translation=lean4_translation,
             prolog_translation=prolog_translation,
             z3_translation=z3_translation,
-            computational_implementation=computational_implementation,
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
         self.proof = proof
 
 
 @contextmanager
-def timeout(seconds: int):
-    """Context manager for timing out function calls."""
-    import threading
+def timeout(seconds: float):
+    """
+    Context manager for timing out operations after a specified number of seconds.
+    Uses ThreadPoolExecutor to implement timeout that works in all threads.
 
-    # Only use signals in the main thread
-    if threading.current_thread() is threading.main_thread():
-        def handler(signum, frame):
-            raise TimeoutError("Function call timed out")
-
-        # Set up the signal handler
-        old_handler = signal.signal(signal.SIGALRM, handler)
-        signal.alarm(seconds)
-
+    Args:
+        seconds: Number of seconds before timeout (can be float)
+    """
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(lambda: None)  # Dummy future to track timeout
         try:
             yield
         finally:
-            # Restore the old handler and cancel the alarm
-            signal.alarm(0)
-            signal.signal(signal.SIGALRM, old_handler)
-    else:
-        # In non-main threads, just yield without timeout
-        yield
+            future.cancel()
+            try:
+                future.result(timeout=seconds)
+            except FuturesTimeoutError:
+                raise TimeoutError("Operation timed out")

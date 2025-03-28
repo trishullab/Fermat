@@ -22,8 +22,7 @@ from frame.knowledge_base.entities import (
 
 class MatchRule(ProductionRule):
     """
-    Production rule that takes a concept and produces a new concept by making
-    multiple arguments take the same value.
+    Production rule that takes a concept and produces a new concept by making multiple arguments take the same value.
 
     For example:
     - Given multiply(a,b) = a * b
@@ -42,6 +41,27 @@ class MatchRule(ProductionRule):
             description="Creates a new concept by making multiple arguments take the same value",
             type="Concept",
         )
+
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Matching arguments preserves the verification capabilities of the input concept.
+        
+        Since the match rule simply restricts the domain by requiring certain arguments to be equal,
+        the resulting concept inherits the verification capabilities of the original concept.
+        
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if not inputs:
+            return True, True
+        
+        # Get capabilities of the input concept
+        input_concept = inputs[0]
+        input_can_add_examples = input_concept.can_add_examples
+        input_can_add_nonexamples = input_concept.can_add_nonexamples
+        
+        # Preserve the input concept's capabilities
+        return input_can_add_examples, input_can_add_nonexamples
 
     def get_input_types(
         self,
@@ -235,6 +255,9 @@ class MatchRule(ProductionRule):
 
         new_types = tuple(new_types)
 
+        # Get verification capabilities from the original concept
+        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
+        
         # Create the new concept
         new_concept = Concept(
             name=f"matched_({concept.name}_indices_{indices_to_match})",
@@ -251,8 +274,10 @@ class MatchRule(ProductionRule):
             example_structure=ExampleStructure(
                 concept_type=concept.examples.example_structure.concept_type,
                 component_types=new_types,
-                input_arity=new_input_arity,  # Subtract 1 for output type
+                input_arity=new_input_arity,
             ),
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
 
         # Store indices_to_match for use in transform_examples

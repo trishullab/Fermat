@@ -5,6 +5,7 @@ Production rule that creates a new concept by imposing a forall quantifier.
 import itertools
 from typing import Optional, Any, Tuple, List, Dict, Type, Union
 
+import random
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
@@ -27,10 +28,15 @@ from frame.knowledge_base.entities import (
     GroupElementDomain,
 )
 
+# Maximum limit for searching counterexamples in universal quantification
+# TODO(future): Extract this to a configuration file or make it configurable per rule
+MAX_SEARCH_LIMIT = 100  # Maximum number of combinations to try
+MAX_VALUE_PER_VAR = 5  # Maximum value for each variable
+
 
 class ForallRule(ProductionRule):
     """
-    Production rule that creates a new concept by imposing a forall quantifier.
+    Production rule that creates a new concept by imposing a forall quantifier over arguments of one or two predicates.
 
     Case 1 (two predicates): Given P(x₁,...,xₙ), Q(y₁,...,yₘ), and indices i₁,...,iₘ:
       R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢₘ ∈ Dₘ, P(x₁,...,xₙ) ⇒ Q(xᵢ₁,...,xᵢₘ)
@@ -55,6 +61,68 @@ class ForallRule(ProductionRule):
             type="Concept",
         )
         self.verbose = verbose
+
+    def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
+        """
+        Universal quantification cannot reliably verify positive examples (would require checking
+        all possible values) but can reliably verify negative examples (by finding a counterexample).
+
+        This capability is further restricted by the input concept's capabilities:
+        - If the input concept cannot reliably verify non-examples, the result also cannot
+        - If the input concept cannot reliably verify examples, it doesn't affect
+          this rule's inherent inability to verify positive examples
+
+        In the two-predicate case (P => Q):
+        - We need both P and Q to be reliable for their respective roles in counterexample verification
+
+        Returns:
+            Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
+        """
+        if not inputs:
+            return False, True
+
+        # The inherent capabilities of universal quantification
+        inherent_can_add_examples = False
+        inherent_can_add_nonexamples = True
+
+        # For single predicate case (∀x. P(x))
+        if len(inputs) == 1:
+            input_concept = inputs[0]
+            input_can_add_examples = input_concept.can_add_examples
+            input_can_add_nonexamples = input_concept.can_add_nonexamples
+
+            # For universal quantification:
+            # - We inherently cannot add examples (even if input can)
+            # - We can add non-examples only if the input concept can reliably verify non-examples
+            can_add_examples = inherent_can_add_examples  # Always False
+            can_add_nonexamples = (
+                inherent_can_add_nonexamples and input_can_add_nonexamples
+            )
+
+            return can_add_examples, can_add_nonexamples
+
+        # For two predicate case (∀x. P(x) => Q(x))
+        elif len(inputs) == 2:
+            primary_concept, secondary_concept = inputs
+            primary_can_add_examples = primary_concept.can_add_examples
+            primary_can_add_nonexamples = primary_concept.can_add_nonexamples
+            secondary_can_add_examples = secondary_concept.can_add_examples
+            secondary_can_add_nonexamples = secondary_concept.can_add_nonexamples
+
+            # For a counterexample to ∀x. P(x) => Q(x), we need:
+            # - An x where P(x) is true (requires primary concept to verify examples)
+            # - And Q(x) is false (requires secondary concept to verify non-examples)
+            can_add_examples = inherent_can_add_examples  # Always False
+            can_add_nonexamples = (
+                inherent_can_add_nonexamples
+                and primary_can_add_examples
+                and secondary_can_add_nonexamples
+            )
+
+            return can_add_examples, can_add_nonexamples
+
+        # Default case
+        return inherent_can_add_examples, inherent_can_add_nonexamples
 
     def get_input_types(
         self,
@@ -272,18 +340,30 @@ class ForallRule(ProductionRule):
         concept_types = concept.get_component_types()
         new_types = tuple(concept_types[i] for i in kept_indices)
 
+        # Get verification capabilities from the rule
+        can_add_examples, can_add_nonexamples = (
+            self.determine_verification_capabilities(concept)
+        )
+
         new_concept = Concept(
             name=f"forall_({concept.name}_indices_{indices})",
             description=f"Universal quantification over {concept.name}",
             symbolic_definition=lambda *args: self._build_single_forall_expr(
                 concept, args, indices, kept_indices, domains
             ),
-            computational_implementation=None,
+            computational_implementation=self._build_computational_impl(
+                concept,
+                indices=indices,
+                kept_indices=kept_indices,
+                domains=domains,
+            ),
             example_structure=ExampleStructure(
                 concept_type=ConceptType.PREDICATE,
                 component_types=new_types,
                 input_arity=len(kept_indices),
             ),
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
 
         # Store metadata for use in transform_examples
@@ -315,18 +395,31 @@ class ForallRule(ProductionRule):
         primary_types = primary.get_component_types()
         new_types = tuple(primary_types[i] for i in kept_indices)
 
+        # Get verification capabilities from the rule
+        can_add_examples, can_add_nonexamples = (
+            self.determine_verification_capabilities(primary, secondary)
+        )
+
         new_concept = Concept(
             name=f"forall_({primary.name}_with_{secondary.name}_indices_{indices})",
             description=f"Universal quantification over {primary.name} implying {secondary.name}",
             symbolic_definition=lambda *args: self._build_impl_forall_expr(
                 primary, secondary, args, indices, kept_indices, domains
             ),
-            computational_implementation=None,
+            computational_implementation=self._build_computational_impl(
+                primary,
+                secondary,
+                indices=indices,
+                kept_indices=kept_indices,
+                domains=domains,
+            ),
             example_structure=ExampleStructure(
                 concept_type=ConceptType.PREDICATE,
                 component_types=new_types,
                 input_arity=len(kept_indices),
             ),
+            can_add_examples=can_add_examples,
+            can_add_nonexamples=can_add_nonexamples,
         )
 
         # Store metadata for use in transform_examples
@@ -559,3 +652,418 @@ class ForallRule(ProductionRule):
                 return True
 
             return check_values(0, {})
+
+    def _build_computational_impl(
+        self,
+        *inputs: Entity,
+        indices: List[int],
+        kept_indices: List[int],
+        domains: Optional[List[Entity]] = None,
+    ) -> callable:
+        """
+        Build computational implementation for the new concept.
+
+        This implementation tries MAX_SEARCH_LIMIT randomly chosen
+        combinations of variable values, where each variable ranges from 0 to
+        MAX_VALUE_PER_VAR (inclusive).
+
+        Args:
+            *inputs: The input concept(s)
+            indices: Indices of arguments being quantified over
+            kept_indices: Indices of arguments that remain unquantified
+            domains: Optional domains for quantified variables
+
+        Returns:
+            A callable implementation for the new concept
+        """
+        num_vars = len(indices)
+
+        # Single predicate case: ∀x∈D. P(...)
+        if len(inputs) == 1:
+            concept = inputs[0]
+
+            def impl(*args):
+                # Prepare arguments for compute call, with placeholders for quantified vars
+                full_args = [None] * concept.examples.example_structure.input_arity
+
+                # Populate unquantified (kept) arguments
+                for i, kept_idx in enumerate(kept_indices):
+                    full_args[kept_idx] = args[i]
+
+                # Use random sampling directly
+                for _ in range(MAX_SEARCH_LIMIT):
+                    # Generate a random combination of values for quantified variables
+                    values = tuple(
+                        random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars)
+                    )
+
+                    # Assign values to quantified variables
+                    for idx_pos, idx in enumerate(indices):
+                        full_args[idx] = values[idx_pos]
+
+                    # Check if this combination satisfies the predicate
+                    try:
+                        if not concept.compute(*full_args):
+                            # Found a counterexample
+                            return False
+                    except Exception:
+                        # Skip combinations that cause errors
+                        continue
+
+                # No counterexample found among the sampled values
+                return True
+
+            return impl
+
+        # Two predicate case: ∀x∈D. P(...) => Q(...)
+        elif len(inputs) == 2:
+            primary, secondary = inputs
+
+            def impl(*args):
+                # Prepare arguments for compute call, with placeholders for quantified vars
+                primary_args = [None] * primary.examples.example_structure.input_arity
+
+                # Populate unquantified (kept) arguments
+                for i, kept_idx in enumerate(kept_indices):
+                    primary_args[kept_idx] = args[i]
+
+                # Use random sampling directly
+                for _ in range(MAX_SEARCH_LIMIT):
+                    # Generate a random combination of values for quantified variables
+                    values = tuple(
+                        random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars)
+                    )
+
+                    # Assign values to quantified variables
+                    for idx_pos, idx in enumerate(indices):
+                        primary_args[idx] = values[idx_pos]
+
+                    # Check if this combination provides a counterexample
+                    try:
+                        # For P => Q, a counterexample is where P is true but Q is false
+                        if primary.compute(*primary_args):
+                            # P is true, now check if Q is true
+                            secondary_args = [primary_args[idx] for idx in indices]
+                            if not secondary.compute(*secondary_args):
+                                # Found a counterexample where P is true but Q is false
+                                return False
+                    except Exception:
+                        # Skip combinations that cause errors
+                        continue
+
+                # No counterexample found among the sampled values
+                return True
+
+            return impl
+
+        # This should not happen if the rule is applied correctly
+        raise ValueError("Invalid number of inputs for ForallRule")
+
+
+def test_forall_two_predicates():
+    """Test the ForallRule with a number theory example."""
+    print("\n=== Testing ForallRule ===")
+
+    # Import the concepts we need from the demonstrations module
+    from frame.knowledge_base.demonstrations import divides, is_even, greater_than, Nat
+    from frame.knowledge_base.entities import And, ConceptApplication
+
+    # 1. Create the is_proper_divisor concept
+    print("\n--- Creating is_proper_divisor concept ---")
+    is_proper_divisor = Concept(
+        name="is_proper_divisor",
+        description="Tests if d is a proper divisor of n (d divides n and d > 1)",
+        symbolic_definition=lambda n, d: And(
+            ConceptApplication(divides, d, n),
+            ConceptApplication(greater_than, d, Nat(1)),
+        ),
+        computational_implementation=lambda n, d: d > 1 and n % d == 0,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=2,
+        ),
+    )
+
+    # Add examples for is_proper_divisor
+    is_proper_divisor.add_example((6, 2))  # 2 divides 6 and is > 1 -> True
+    is_proper_divisor.add_example((6, 3))  # 3 divides 6 and is > 1 -> True
+    is_proper_divisor.add_example((8, 2))  # 2 divides 8 and is > 1 -> True
+    is_proper_divisor.add_example((8, 4))  # 4 divides 8 and is > 1 -> True
+
+    # Add nonexamples for is_proper_divisor
+    is_proper_divisor.add_nonexample((6, 1))  # 1 divides 6 but is not > 1 -> False
+    is_proper_divisor.add_nonexample((6, 4))  # 4 doesn't divide 6 -> False
+    is_proper_divisor.add_nonexample((7, 2))  # 2 doesn't divide 7 -> False
+    is_proper_divisor.add_nonexample((8, 3))  # 3 doesn't divide 8 -> False
+
+    # Create a ForallRule instance
+    forall_rule = ForallRule()
+
+    # Check if the rule can be applied
+    print("\n--- Checking if ForallRule can be applied ---")
+    can_apply = forall_rule.can_apply(
+        is_proper_divisor,
+        is_even,
+        indices=[1],  # The second argument (d) is the one being quantified over
+    )
+    print(f"Can apply ForallRule: {can_apply}")
+
+    if can_apply:
+        # Apply the ForallRule to create forall_even_is_proper_divisor
+        print("\n--- Applying ForallRule to create forall_even_is_proper_divisor ---")
+        forall_even_is_proper_divisor = forall_rule.apply(
+            is_proper_divisor,
+            is_even,
+            indices=[1],  # The second argument (d) is the one being quantified over
+        )
+        forall_even_is_proper_divisor.name = "forall_even_is_proper_divisor"
+
+        # Test various numbers
+        test_cases = [1, 2, 3, 4, 6, 8, 10, 12, 15, 16, 24, 32]
+        print("\n--- Testing forall_even_is_proper_divisor ---")
+
+        for n in test_cases:
+            proper_divisors = [d for d in range(2, n + 1) if n % d == 0]
+            even_divisors = [d for d in proper_divisors if d % 2 == 0]
+            odd_divisors = [d for d in proper_divisors if d % 2 != 0]
+            result = len(odd_divisors) == 0
+
+            print(f"forall_even_is_proper_divisor({n}) = {result}")
+            print(f"  Proper divisors of {n}: {proper_divisors}")
+            if odd_divisors:
+                print(f"  Odd divisors: {odd_divisors}")
+            print(f"  All proper divisors are even: {len(odd_divisors) == 0}")
+
+            # Add as example/nonexample
+            if result:
+                forall_even_is_proper_divisor.add_example((n,))
+            else:
+                forall_even_is_proper_divisor.add_nonexample((n,))
+
+        # Summary of results
+        print("\nExamples (all proper divisors are even):")
+        for ex in forall_even_is_proper_divisor.examples.get_examples():
+            print(f"  {ex.value}")
+
+        print("\nNonexamples (some proper divisors are odd):")
+        for nonex in forall_even_is_proper_divisor.examples.get_nonexamples():
+            print(f"  {nonex.value}")
+
+        return forall_even_is_proper_divisor
+    else:
+        print("Cannot apply ForallRule!")
+        return None
+
+
+def test_forall_single_predicate():
+    """Test the ForallRule with a single predicate for number theory."""
+    print("\n=== Testing ForallRule with Single Predicate (Number Theory) ===")
+
+    # Import necessary concepts
+    from frame.knowledge_base.demonstrations import divides
+    from frame.knowledge_base.entities import And, ConceptApplication, Equals, Nat
+
+    # Create a divisor_mod_k_equals_r concept
+    # This tests if d divides n and d % k == r
+    print("\n--- Creating divisor_mod_k_equals_r concept ---")
+    divisor_mod_k_equals_r = Concept(
+        name="divisor_mod_k_equals_r",
+        description="Tests if d divides n and d % k == r",
+        symbolic_definition=lambda n, d, k, r: And(
+            ConceptApplication(divides, d, n),
+            Equals(ConceptApplication(lambda x, y: x % y, d, k), r),
+        ),
+        computational_implementation=lambda n, d, k, r: (
+            d != 0 and n % d == 0 and d % k == r
+        ),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+                ExampleType.NUMERIC,
+            ),
+            input_arity=4,
+        ),
+    )
+
+    # Add examples for divisor_mod_k_equals_r
+    # 6 is divisible by 1, 2, 3, 6
+    # 1 % 3 = 1, 2 % 3 = 2, 3 % 3 = 0, 6 % 3 = 0
+    divisor_mod_k_equals_r.add_example((6, 1, 3, 1))  # 1 divides 6 and 1 % 3 = 1
+    divisor_mod_k_equals_r.add_example((6, 2, 3, 2))  # 2 divides 6 and 2 % 3 = 2
+    divisor_mod_k_equals_r.add_example((6, 3, 3, 0))  # 3 divides 6 and 3 % 3 = 0
+    divisor_mod_k_equals_r.add_example((6, 6, 3, 0))  # 6 divides 6 and 6 % 3 = 0
+
+    # Add nonexamples
+    divisor_mod_k_equals_r.add_nonexample((6, 1, 3, 0))  # 1 divides 6 but 1 % 3 != 0
+    divisor_mod_k_equals_r.add_nonexample((6, 4, 3, 1))  # 4 doesn't divide 6
+    divisor_mod_k_equals_r.add_nonexample((6, 2, 3, 0))  # 2 divides 6 but 2 % 3 != 0
+
+    # Create a ForallRule instance
+    forall_rule = ForallRule()
+
+    # Check if the rule can be applied
+    print("\n--- Checking if ForallRule can be applied for single predicate ---")
+    can_apply = forall_rule.can_apply(
+        divisor_mod_k_equals_r,
+        indices=[1],  # Quantify over the divisor d
+    )
+    print(f"Can apply ForallRule to single predicate: {can_apply}")
+
+    if can_apply:
+        # Apply the ForallRule to create forall_divisor_mod_k_equals_r
+        print("\n--- Applying ForallRule to create forall_divisor_mod_k_equals_r ---")
+        forall_divisor_mod_k_equals_r = forall_rule.apply(
+            divisor_mod_k_equals_r,
+            indices=[1],  # Quantify over the divisor d
+        )
+        forall_divisor_mod_k_equals_r.name = "forall_divisor_mod_k_equals_r"
+
+        # Test various numbers
+        test_cases = [
+            (12, 3, 0),  # Are all divisors of 12 divisible by 3?
+            (12, 2, 0),  # Are all divisors of 12 divisible by 2?
+            (
+                15,
+                2,
+                1,
+            ),  # Are all divisors of 15 congruent to 1 mod 2? (Are they all odd?)
+            (
+                10,
+                2,
+                0,
+            ),  # Are all divisors of 10 congruent to 0 mod 2? (Are they all even?)
+            (9, 3, 0),  # Are all divisors of 9 divisible by 3?
+            (8, 2, 0),  # Are all divisors of 8 divisible by 2?
+        ]
+
+        print("\n--- Testing forall_divisor_mod_k_equals_r ---")
+
+        for n, k, r in test_cases:
+            # result = forall_divisor_mod_k_equals_r.compute(n, k, r)
+
+            # Display the divisors and their congruence
+            divisors = [d for d in range(1, n + 1) if n % d == 0]
+            congruences = [d % k for d in divisors]
+            all_match = all(c == r for c in congruences)
+            result = all_match
+
+            print(f"forall_divisor_mod_k_equals_r({n}, {k}, {r}) = {result}")
+            print(f"  Divisors of {n}: {divisors}")
+            print(f"  Congruences modulo {k}: {congruences}")
+            print(f"  All divisors ≡ {r} (mod {k}): {all_match}")
+
+            # Add as example/nonexample
+            if result:
+                forall_divisor_mod_k_equals_r.add_example((n, k, r))
+            else:
+                forall_divisor_mod_k_equals_r.add_nonexample((n, k, r))
+
+        # Summary of results
+        print("\nExamples (all divisors satisfy the modular congruence):")
+        for ex in forall_divisor_mod_k_equals_r.examples.get_examples():
+            print(f"  {ex.value}")
+
+        print("\nNonexamples (at least one divisor doesn't satisfy the congruence):")
+        for nonex in forall_divisor_mod_k_equals_r.examples.get_nonexamples():
+            print(f"  {nonex.value}")
+
+        return forall_divisor_mod_k_equals_r
+    else:
+        print("Cannot apply ForallRule for single predicate!")
+        return None
+
+
+def test_forall_single_predicate_group():
+    """Test the ForallRule with a single predicate for defining abelian groups."""
+    print("\n=== Testing ForallRule with Single Predicate ===")
+
+    # Create a commutes concept
+    print("\n--- Creating commutes concept ---")
+    commutes = Concept(
+        name="commutes",
+        description="Tests if two elements commute under group operation",
+        symbolic_definition=lambda G, a, b: Equals(
+            Apply(G.op, a, b), Apply(G.op, b, a)
+        ),
+        computational_implementation=lambda G, a, b: G.op(a, b) == G.op(b, a),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(
+                ExampleType.GROUP,
+                ExampleType.GROUPELEMENT,
+                ExampleType.GROUPELEMENT,
+            ),
+            input_arity=3,
+        ),
+    )
+
+    # Create some simple example groups
+    from frame.knowledge_base.demonstrations import Z2, Z3, S3
+
+    # Add examples for commutes
+    # Z2 is abelian, all elements commute
+    commutes.add_example((Z2(), 0, 0))
+    commutes.add_example((Z2(), 0, 1))
+    commutes.add_example((Z2(), 1, 0))
+    commutes.add_example((Z2(), 1, 1))
+
+    # Z3 is abelian, all elements commute
+    commutes.add_example((Z3(), 0, 1))
+    commutes.add_example((Z3(), 1, 2))
+
+    # S3 is non-abelian, not all elements commute
+    s3 = S3()
+    id_perm = (0, 1, 2)
+    perm12 = (1, 0, 2)
+    perm23 = (0, 2, 1)
+    commutes.add_example((s3, id_perm, perm12))  # Identity commutes with everything
+    commutes.add_example((s3, perm12, perm12))  # Element commutes with itself
+    commutes.add_nonexample((s3, perm12, perm23))  # These don't commute
+
+    # Create a ForallRule instance
+    forall_rule = ForallRule()
+
+    # Check if the rule can be applied
+    print("\n--- Checking if ForallRule can be applied for single predicate ---")
+    can_apply = forall_rule.can_apply(
+        commutes,
+        indices=[1, 2],  # Quantify over the group elements a and b
+    )
+    print(f"Can apply ForallRule to single predicate: {can_apply}")
+
+    if can_apply:
+        # Apply the ForallRule to create is_abelian
+        print("\n--- Applying ForallRule to create is_abelian ---")
+        is_abelian = forall_rule.apply(
+            commutes,
+            indices=[1, 2],  # Quantify over the group elements a and b
+        )
+        is_abelian.name = "is_abelian"
+
+        # Test various groups
+        print("\n--- Testing is_abelian ---")
+
+        # Add as example/nonexample
+        is_abelian.add_example((Z2(),))
+        is_abelian.add_example((Z3(),))
+        is_abelian.add_nonexample((s3,))
+
+        return is_abelian
+    else:
+        print("Cannot apply ForallRule for single predicate!")
+        return None
+
+
+def test_forall():
+    print("\n---Test Forall Single Predicate---")
+    test_forall_single_predicate()
+    print("\n---Test Forall Two Predicates---")
+    test_forall_two_predicates()
+
+
+if __name__ == "__main__":
+    test_forall()
