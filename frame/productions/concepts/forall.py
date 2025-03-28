@@ -535,7 +535,6 @@ class ForallRule(ProductionRule):
     ):
         """
         Transform examples from the primary concept into examples for the forall concept.
-        More robust example transformation with better error handling and logging.
         """
         indices = new_concept._indices
         kept_indices = new_concept._kept_indices
@@ -547,42 +546,36 @@ class ForallRule(ProductionRule):
             print(f"Indices to keep: {kept_indices}")
             print(f"Is implication: {is_implication}")
 
+        aggregate_examples = {}
         for ex in primary.examples.get_examples():
-            if not isinstance(ex.value, tuple):
-                if self.verbose:
-                    print(f"Skipping non-tuple example: {ex.value}")
-                continue
+            assert isinstance(ex.value, tuple)
 
             # Keep only unquantified indices
             new_value = tuple(ex.value[i] for i in kept_indices)
+            if new_value not in aggregate_examples:
+                aggregate_examples[new_value] = []
+            aggregate_examples[new_value].append(ex.value)
 
+        for new_value, examples in aggregate_examples.items():
             try:
                 # For implications, we need to check if the forall condition holds
                 # by verifying all possible values for quantified variables
                 if is_implication:
-                    # Get domain sizes for quantified variables
-                    domain_sizes = [10] * len(
-                        indices
-                    )  # Use reasonable finite domain for testing
                     result = self._check_forall_implication(
-                        new_concept,
                         primary,
                         secondary,
                         new_value,
+                        examples,
                         indices,
-                        domain_sizes,
                     )
                 else:
                     # For single predicate case, directly check if condition holds
                     result = self._check_forall_single(
-                        new_concept, primary, new_value, indices
+                        primary, new_value, examples, indices
                     )
 
-                if result:
-                    if self.verbose:
-                        print(f"Adding example: {new_value}")
-                    new_concept.add_example(new_value)
-                else:
+                # by default forall can add nonexamples since it is a universal quantification
+                if not result:
                     if self.verbose:
                         print(f"Adding nonexample: {new_value}")
                     new_concept.add_nonexample(new_value)
@@ -593,65 +586,31 @@ class ForallRule(ProductionRule):
 
     def _check_forall_implication(
         self,
-        new_concept: Entity,
         primary: Entity,
         secondary: Entity,
-        args: Tuple[Any, ...],
+        new_value: Tuple[Any, ...],
+        examples: List[Tuple[Any, ...]],
         indices: List[int],
-        domain_sizes: List[int],
     ) -> bool:
         """Helper method to check if forall implication holds for given arguments."""
-
-        def check_values(idx: int, current_values: Dict[int, int]) -> bool:
-            if idx == len(indices):
-                # Base case: check implication with current values
-                primary_args = list(args)
-                for i, val in current_values.items():
-                    primary_args[i] = val
-                if not primary.compute(*primary_args):
-                    return True  # Vacuously true if antecedent is false
-                secondary_args = [current_values[i] for i in indices]
-                return secondary.compute(*secondary_args)
-
-            # Recursive case: try all values for current index
-            for val in range(domain_sizes[idx]):
-                current_values[indices[idx]] = val
-                if not check_values(idx + 1, current_values):
+        for example in examples:
+            if primary.compute(*example):
+                if not secondary.compute(*[example[i] for i in indices]):
                     return False
-            return True
-
-        return check_values(0, {})
+        return True
 
     def _check_forall_single(
         self,
-        new_concept: Entity,
         concept: Entity,
-        args: Tuple[Any, ...],
+        new_value: Tuple[Any, ...],
+        examples: List[Tuple[Any, ...]],
         indices: List[int],
     ) -> bool:
         """Helper method to check if forall condition holds for single predicate case."""
-        try:
-            return new_concept.compute(*args)
-        except Exception:
-            # Fall back to checking a finite domain if computation fails
-            domain_sizes = [10] * len(indices)
-
-            def check_values(idx: int, current_values: Dict[int, int]) -> bool:
-                if idx == len(indices):
-                    # Base case: check predicate with current values
-                    all_args = list(args)
-                    for i, val in current_values.items():
-                        all_args[i] = val
-                    return concept.compute(*all_args)
-
-                # Recursive case: try all values for current index
-                for val in range(domain_sizes[idx]):
-                    current_values[indices[idx]] = val
-                    if not check_values(idx + 1, current_values):
-                        return False
-                return True
-
-            return check_values(0, {})
+        for example in examples:
+            if not concept.compute(*example):
+                return False
+        return True
 
     def _build_computational_impl(
         self,

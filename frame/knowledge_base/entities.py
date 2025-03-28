@@ -45,7 +45,7 @@ from contextlib import contextmanager
 from frame.provers.base_prover import ProofResult
 from frame.provers.proof import Proof
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
-
+import typing
 from frame.utils.logging import logger
 
 # Timeout duration for example verification (in seconds)
@@ -1140,7 +1140,7 @@ class SymmetricGroup(Group):
         """
 
         # Generate all permutations of [0,1,...,n-1]
-        def generate_permutations(n: int) -> Set[Tuple[int, ...]]:
+        def generate_permutations(n: int) -> typing.Set[GroupElement]:
             if n == 0:
                 return {()}
             perms = set()
@@ -1242,6 +1242,7 @@ class ExampleType(Enum):
     GROUP = "group"
     FUNCTION = "function"
     GROUPELEMENT = "group_element"
+    CONSTANT = "constant"
     ANY = "ANY"
 
     @staticmethod
