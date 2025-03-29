@@ -1,0 +1,10 @@
+{
+    "canonical_name": "divides",
+    "entity_type": "concept",
+    "description": "Divisibility relation",
+    "discovered_names": [
+        "exists_(multiply_indices_[1])",
+        "exists_(multiply_indices_[0])"
+    ],
+    "computational_implementation": "lambda a, b: b != 0 and a % b == 0"
+}

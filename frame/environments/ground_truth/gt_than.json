@@ -1,0 +1,9 @@
+{
+    "canonical_name": "gt_than",
+    "entity_type": "concept",
+    "description": "Greater than predicate",
+    "discovered_names": [
+        "not_(leq_than)"
+    ],
+    "computational_implementation": "lambda a, b: a > b"
+}

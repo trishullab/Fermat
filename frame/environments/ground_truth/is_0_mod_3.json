@@ -1,0 +1,9 @@
+{
+    "canonical_name": "is_0_mod_3",
+    "entity_type": "concept",
+    "description": "0 modulo 3 predicate",
+    "discovered_names": [
+        "specialized_(divides_at_0_to_three)"
+    ],
+    "computational_implementation": "lambda a: a % 3 == 0"
+}

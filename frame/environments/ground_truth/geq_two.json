@@ -1,0 +1,9 @@
+{
+    "canonical_name": "geq_two",
+    "entity_type": "concept",
+    "description": "Greater than or equal to two predicate",
+    "discovered_names": [
+        "specialized_(leq_than_at_0_to_two)"
+    ],
+    "computational_implementation": "lambda a: a >= 2"
+}

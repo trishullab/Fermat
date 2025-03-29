@@ -1,0 +1,9 @@
+{
+    "canonical_name": "power_zero",
+    "entity_type": "concept",
+    "description": "Power of zero",
+    "discovered_names": [
+        "specialized_(power_at_0_to_zero)"
+    ],
+    "computational_implementation": "lambda a: a**0"
+}

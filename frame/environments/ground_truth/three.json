@@ -1,0 +1,9 @@
+{
+    "canonical_name": "three",
+    "entity_type": "concept",
+    "description": "The natural number 3",
+    "discovered_names": [
+        "specialized_(successor_at_0_to_two)"
+    ],
+    "computational_implementation": "lambda : 3"
+}

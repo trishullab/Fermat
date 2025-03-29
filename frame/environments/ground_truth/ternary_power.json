@@ -1,0 +1,9 @@
+{
+    "canonical_name": "ternary_power",
+    "entity_type": "concept",
+    "description": "Ternary power of a natural number",
+    "discovered_names": [
+        "specialized_(power_at_0_to_three)"
+    ],
+    "computational_implementation": "lambda a: 3**a"
+}

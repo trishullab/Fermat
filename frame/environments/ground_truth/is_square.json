@@ -1,0 +1,9 @@
+{
+    "canonical_name": "is_square",
+    "entity_type": "concept",
+    "description": "Squareness predicate",
+    "discovered_names": [
+        "exists_(square_indices_[0])"
+    ],
+    "computational_implementation": "lambda a: a**0.5 == int(a**0.5)"
+}

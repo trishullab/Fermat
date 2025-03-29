@@ -1,0 +1,10 @@
+{
+    "canonical_name": "is_nonunit_divisor_of",
+    "entity_type": "concept",
+    "description": "Is nonunit divisor of predicate",
+    "discovered_names": [
+        "compose_(divides_with_geq_two_shared_vars={0:0})",
+        "compose_(divides_with_gt_one_shared_vars={0: 0})"
+    ],
+    "computational_implementation": "lambda a, b: b % a == 0 and a > 1"
+}

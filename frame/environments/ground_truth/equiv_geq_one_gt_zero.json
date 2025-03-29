@@ -1,0 +1,8 @@
+{
+    "canonical_name": "equiv_geq_one_gt_zero",
+    "entity_type": "conjecture",
+    "description": "Equivalence conjecture between greater than or equal to one and greater than zero predicate",
+    "discovered_names": [
+        "equiv_geq_one_gt_zero"
+    ]
+}

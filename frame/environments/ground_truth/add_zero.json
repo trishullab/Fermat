@@ -1,0 +1,10 @@
+{
+    "canonical_name": "add_zero",
+    "entity_type": "concept",
+    "description": "Addition of zero",
+    "discovered_names": [
+        "specialized_(add_at_0_to_zero)",
+        "specialized_(add_at_1_to_zero)"
+    ],
+    "computational_implementation": "lambda a: a + 0"
+}

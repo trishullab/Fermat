@@ -1,0 +1,9 @@
+{
+    "canonical_name": "multiply",
+    "entity_type": "concept",
+    "description": "Multiplication of natural numbers",
+    "discovered_names": [
+        "iterate_(add_with_zero)"
+    ],
+    "computational_implementation": "lambda a, b: a * b"
+}

@@ -1,0 +1,9 @@
+{
+    "canonical_name": "not_(divides)",
+    "entity_type": "concept",
+    "description": "Not divides predicate",
+    "discovered_names": [
+        "not_(divides)"
+    ],
+    "computational_implementation": "lambda a, b: not b % a == 0"
+}

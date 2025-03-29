@@ -1,0 +1,11 @@
+{
+    "canonical_name": "double",
+    "entity_type": "concept",
+    "description": "Double of a natural number",
+    "computational_implementation": "lambda a: a + a",
+    "discovered_names": [
+        "matched_(add_indices_[0, 1])",
+        "specialized_(multiply_at_1_to_two)",
+        "specialized_(multiply_at_0_to_two)"
+    ]
+}

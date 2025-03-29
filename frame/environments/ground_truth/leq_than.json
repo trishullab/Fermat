@@ -1,0 +1,10 @@
+{
+    "canonical_name": "leq_than",
+    "entity_type": "concept",
+    "description": "Less than or equal to predicate",
+    "discovered_names": [
+        "exists_(add_indices_[1])",
+        "exists_(add_indices_[0])"
+    ],
+    "computational_implementation": "lambda a, b: a <= b"
+}

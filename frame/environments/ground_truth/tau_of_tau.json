@@ -1,0 +1,9 @@
+{
+    "canonical_name": "tau_of_tau",
+    "entity_type": "concept",
+    "description": "Tau of tau",
+    "discovered_names": [
+        "compose_(tau_with_tau_output_to_input_map={0: 0})"
+    ],
+    "computational_implementation": "lambda n: len(\n            [\n                d\n                for d in range(1, len([k for k in range(1, n + 1) if n % k == 0]) + 1)\n                if len([k for k in range(1, n + 1) if n % k == 0]) % d == 0\n            ]\n        )"
+}

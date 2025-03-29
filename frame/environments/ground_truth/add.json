@@ -1,0 +1,9 @@
+{
+    "canonical_name": "add",
+    "entity_type": "concept",
+    "description": "Addition of natural numbers",
+    "computational_implementation": "lambda a, b: a + b",
+    "discovered_names": [
+        "iterate_(successor)"
+    ]
+}

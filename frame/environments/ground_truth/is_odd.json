@@ -1,0 +1,9 @@
+{
+    "canonical_name": "is_odd",
+    "entity_type": "concept",
+    "description": "Oddness predicate",
+    "discovered_names": [
+        "not_(is_even)"
+    ],
+    "computational_implementation": "lambda n: n % 2 == 1"
+}

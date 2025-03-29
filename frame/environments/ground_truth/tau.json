@@ -1,0 +1,9 @@
+{
+    "canonical_name": "tau",
+    "entity_type": "concept",
+    "description": "Number of divisors function",
+    "discovered_names": [
+        "size_of_(divides_indices_[0])"
+    ],
+    "computational_implementation": "lambda n: len(\n            [d for d in range(1, n + 1) if n % d == 0]\n        )"
+}

@@ -1,0 +1,9 @@
+{
+    "canonical_name": "is_proper_divisor_of",
+    "entity_type": "concept",
+    "description": "Is proper divisor of predicate",
+    "discovered_names": [
+        "compose_(divides_with_gt_than_shared_vars={0:1,1:0})"
+    ],
+    "computational_implementation": "lambda a, b: b % a == 0 and a > 1 and a != b"
+}

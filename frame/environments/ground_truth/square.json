@@ -1,0 +1,10 @@
+{
+    "canonical_name": "square",
+    "entity_type": "concept",
+    "description": "Square of a natural number",
+    "discovered_names": [
+        "specialized_(power_at_1_to_two)",
+        "matched_(multiply_indices_[0, 1])"
+    ],
+    "computational_implementation": "lambda a: a * a"
+}

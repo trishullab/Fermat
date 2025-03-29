@@ -1,0 +1,9 @@
+{
+    "canonical_name": "gt_one",
+    "entity_type": "concept",
+    "description": "Greater than one predicate",
+    "discovered_names": [
+        "specialized_(gt_than_at_0_to_one)"
+    ],
+    "computational_implementation": "lambda a: a > 1"
+}

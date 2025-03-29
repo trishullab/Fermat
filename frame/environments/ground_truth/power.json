@@ -1,0 +1,9 @@
+{
+    "canonical_name": "power",
+    "entity_type": "concept",
+    "description": "Exponentiation of natural numbers",
+    "discovered_names": [
+        "iterate_(multiply_with_one)"
+    ],
+    "computational_implementation": "lambda a, n: a**n"
+}

@@ -1,0 +1,10 @@
+{
+    "canonical_name": "is_even",
+    "entity_type": "concept",
+    "description": "Evenness predicate",
+    "discovered_names": [
+        "specialized_(divides_at_0_to_two)",
+        "exists_(double_indices_[0])"
+    ],
+    "computational_implementation": "lambda n: n % 2 == 0"
+}

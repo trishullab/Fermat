@@ -1,0 +1,10 @@
+{
+    "canonical_name": "multiply_one",
+    "entity_type": "concept",
+    "description": "Multiplication of one",
+    "discovered_names": [
+        "specialized_(multiply_at_1_to_one)",
+        "specialized_(multiply_at_0_to_one)"
+    ],
+    "computational_implementation": "lambda a: a * 1"
+}

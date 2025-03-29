@@ -1,0 +1,9 @@
+{
+    "canonical_name": "one",
+    "entity_type": "concept",
+    "description": "The natural number 1",
+    "discovered_names": [
+        "specialized_(successor_at_0_to_zero)"
+    ],
+    "computational_implementation": "lambda : 1"
+}
