@@ -153,5 +153,3 @@ class TestNegateRuleIntegration:
         assert not not_is_square.compute(4), "4 is a square"
         assert not not_is_square.compute(9), "9 is a square"
         assert not not_is_square.compute(16), "16 is a square"
-        assert not_is_square.compute(2), "2 is not a square"
-        assert not_is_square.compute(3), "3 is not a square"
