@@ -145,10 +145,7 @@ class TestNegateRuleIntegration:
         is_square = exists_rule.apply(square, indices_to_quantify=[0])
 
         # Step 2: Use NegateRule to create not_is_square from square
-        not_is_square = negate_rule.apply(is_square)
-
-        # Set computational implementation
-        not_is_square.set_computational_implementation(lambda n: int(n**0.5) ** 2 != n)       
+        not_is_square = negate_rule.apply(is_square) 
 
         # Test the resulting concept
         assert not not_is_square.compute(0), "0 is a square"
