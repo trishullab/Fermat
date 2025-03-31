@@ -70,6 +70,11 @@ class KnowledgeGraph(nx.DiGraph):
         self._concept_counter = 0
         self._conjecture_counter = 0
         self._theorem_counter = 0
+        self._available_ids = {
+            "concept": set(),
+            "conjecture": set(),
+            "theorem": set()
+        }
         
         # Track all instances by their structure
         # An instance is any concrete value that has appeared in an example or nonexample
@@ -80,7 +85,19 @@ class KnowledgeGraph(nx.DiGraph):
 
     # Node management methods
     def _generate_node_id(self, prefix: str) -> str:
-        """Generate a unique node ID with the given prefix."""
+        """Generate a unique node ID with the given prefix.
+        
+        This method will first try to reuse an available ID from the prefix's available set.
+        If no available IDs exist, it will generate a new one using the counter.
+        """
+        # First check if we have any available IDs to reuse
+        if self._available_ids[prefix]:
+            # Get the smallest available ID
+            node_id = f"{prefix}_{min(self._available_ids[prefix])}"
+            self._available_ids[prefix].remove(int(node_id.split('_')[1]))
+            return node_id
+            
+        # If no available IDs, generate a new one
         counter = getattr(self, f"_{prefix}_counter")
         setattr(self, f"_{prefix}_counter", counter + 1)
         return f"{prefix}_{counter}"
@@ -295,8 +312,60 @@ class KnowledgeGraph(nx.DiGraph):
         return max(depths) if depths else 0
 
     # Removal methods
-    def remove_concept(self, concept_id: str):
-        """Remove a concept and its dependents from the graph."""
+    def remove_node(self, node_id: str) -> Tuple[List[str], List[ConstructionStep]]:
+        """Remove a node and all its dependent nodes from the graph.
+        
+        Args:
+            node_id: The ID of the node to remove
+            
+        Returns:
+            Tuple[List[str], List[ConstructionStep]]: A tuple containing:
+                - List of all node IDs that were removed
+                - List of construction steps for all removed entities
+        """
+        # Get all nodes that depend on this node (both directly and indirectly)
+        dependents = list(nx.descendants(self, node_id))
+        
+        # Collect all construction steps and removed nodes
+        removed_steps = []
+        removed_nodes = []
+        
+        # Collect construction steps from dependent nodes first
+        for dependent_id in dependents:
+            node = self.nodes[dependent_id]
+            if node.get("construction_step"):
+                removed_steps.append(node["construction_step"])
+            # Remove edges and node
+            self.remove_edges_from(list(self.edges(dependent_id)))
+            super().remove_node(dependent_id)
+            # Add the ID to available IDs
+            prefix, num = dependent_id.split('_')
+            self._available_ids[prefix].add(int(num))
+            removed_nodes.append(dependent_id)
+            
+        # Collect construction step from the target node
+        node = self.nodes[node_id]
+        if node.get("construction_step"):
+            removed_steps.append(node["construction_step"])
+            
+        # Finally remove edges and the node itself
+        self.remove_edges_from(list(self.edges(node_id)))
+        super().remove_node(node_id)
+        # Add the ID to available IDs
+        prefix, num = node_id.split('_')
+        self._available_ids[prefix].add(int(num))
+        removed_nodes.append(node_id)
+        
+        return removed_nodes, removed_steps
+
+    def remove_concept(self, concept_id: str) -> Tuple[List[str], List[ConstructionStep]]:
+        """Remove a concept and its dependents from the graph.
+        
+        Returns:
+            Tuple[List[str], List[ConstructionStep]]: A tuple containing:
+                - List of all node IDs that were removed
+                - List of construction steps for all removed entities
+        """
         if concept_id not in self:
             raise ValueError(f"Concept {concept_id} not found")
 
@@ -304,38 +373,16 @@ class KnowledgeGraph(nx.DiGraph):
         if node["node_type"] != NodeType.CONCEPT:
             raise ValueError(f"Node {concept_id} is not a concept")
 
-        # First find all entities that depend on this concept
-        dependent_ids = set()
-        for node_id, node in self.nodes(data=True):
-            if (
-                node["construction_step"]
-                and concept_id in node["construction_step"].input_node_ids
-            ):
-                dependent_ids.add(node_id)
+        return self.remove_node(concept_id)
 
-        # Remove dependent entities first
-        for dep_id in dependent_ids:
-            if self.nodes[dep_id]["node_type"] == NodeType.CONCEPT:
-                self.remove_concept(dep_id)
-            elif self.nodes[dep_id]["node_type"] == NodeType.CONJECTURE:
-                self.remove_conjecture(dep_id)
-            elif self.nodes[dep_id]["node_type"] == NodeType.THEOREM:
-                self.remove_theorem(dep_id)
-
-        # Remove all edges involving this concept
-        self.remove_edges_from(
-            [
-                (s, t, d)
-                for s, t, d in self.edges(data=True)
-                if s == concept_id or t == concept_id
-            ]
-        )
-
-        # Finally remove the concept itself
-        self.remove_node(concept_id)
-
-    def remove_conjecture(self, conjecture_id: str):
-        """Remove a conjecture and its dependents from the graph."""
+    def remove_conjecture(self, conjecture_id: str) -> Tuple[List[str], List[ConstructionStep]]:
+        """Remove a conjecture and its dependents from the graph.
+        
+        Returns:
+            Tuple[List[str], List[ConstructionStep]]: A tuple containing:
+                - List of all node IDs that were removed
+                - List of construction steps for all removed entities
+        """
         if conjecture_id not in self:
             raise ValueError(f"Conjecture {conjecture_id} not found")
 
@@ -343,28 +390,16 @@ class KnowledgeGraph(nx.DiGraph):
         if node["node_type"] != NodeType.CONJECTURE:
             raise ValueError(f"Node {conjecture_id} is not a conjecture")
 
-        # Find and remove any theorems that prove this conjecture
-        for source, target, rel in list(self.edges(data=True)):
-            if (
-                target == conjecture_id
-                and rel["relation"] == RelationType.CONSTRUCTED_FROM
-            ):
-                self.remove_theorem(source)
+        return self.remove_node(conjecture_id)
 
-        # Remove all edges involving this conjecture
-        self.remove_edges_from(
-            [
-                (s, t, d)
-                for s, t, d in self.edges(data=True)
-                if s == conjecture_id or t == conjecture_id
-            ]
-        )
-
-        # Remove the conjecture itself
-        self.remove_node(conjecture_id)
-
-    def remove_theorem(self, theorem_id: str):
-        """Remove a theorem and its dependents from the graph."""
+    def remove_theorem(self, theorem_id: str) -> Tuple[List[str], List[ConstructionStep]]:
+        """Remove a theorem and its dependents from the graph.
+        
+        Returns:
+            Tuple[List[str], List[ConstructionStep]]: A tuple containing:
+                - List of all node IDs that were removed
+                - List of construction steps for all removed entities
+        """
         if theorem_id not in self:
             raise ValueError(f"Theorem {theorem_id} not found")
 
@@ -372,35 +407,7 @@ class KnowledgeGraph(nx.DiGraph):
         if node["node_type"] != NodeType.THEOREM:
             raise ValueError(f"Node {theorem_id} is not a theorem")
 
-        # Find all entities that depend on this theorem
-        dependent_ids = set()
-        for node_id, node in self.nodes(data=True):
-            if (
-                node["construction_step"]
-                and theorem_id in node["construction_step"].input_node_ids
-            ):
-                dependent_ids.add(node_id)
-
-        # Remove dependent entities first
-        for dep_id in dependent_ids:
-            if self.nodes[dep_id]["node_type"] == NodeType.CONCEPT:
-                self.remove_concept(dep_id)
-            elif self.nodes[dep_id]["node_type"] == NodeType.CONJECTURE:
-                self.remove_conjecture(dep_id)
-            elif self.nodes[dep_id]["node_type"] == NodeType.THEOREM:
-                self.remove_theorem(dep_id)
-
-        # Remove all edges involving this theorem
-        self.remove_edges_from(
-            [
-                (s, t, d)
-                for s, t, d in self.edges(data=True)
-                if s == theorem_id or t == theorem_id
-            ]
-        )
-
-        # Remove the theorem itself
-        self.remove_node(theorem_id)
+        return self.remove_node(theorem_id)
 
     def _track_instance(self, example: Example):
         """Track a new instance in the knowledge graph.

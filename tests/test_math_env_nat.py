@@ -947,6 +947,250 @@ def test_action_enumeration_validation(initial_graph, production_rules):
     print("=== Action Enumeration Validation Test Completed Successfully ===\n")
 
 
+def test_entity_removal(initial_graph, production_rules):
+    """Test the entity removal functionality of the environment."""
+    # Create environment with entity removal enabled
+    env = MathEnv(
+        initial_graph=initial_graph,
+        production_rules=production_rules,
+        interestingness_measures=[],
+        allow_entity_removal=True
+    )
+    
+    # Get the zero and successor concepts from the initial graph
+    zero_id = next(id for id in env.graph.get_all_concepts() 
+                   if env.graph.nodes[id]["entity"].name == "zero")
+    successor_id = next(id for id in env.graph.get_all_concepts() 
+                       if env.graph.nodes[id]["entity"].name == "successor")
+    
+    # Test removing non-existent entity
+    assert not env.remove_concept("non_existent_id")
+    
+    # Test removing when removal is disabled
+    env.allow_entity_removal = False
+    assert not env.remove_concept(successor_id)
+    
+    # Test removal with rediscovery
+    env.allow_entity_removal = True
+    # Create a new concept using MapIterateRule
+    map_iterate_idx = next(
+        i for i, rule in enumerate(env.rules) if isinstance(rule, MapIterateRule)
+    )
+    action = ValidAction(rule_idx=map_iterate_idx, input_nodes=[successor_id], params={})
+    env.step(action)
+    
+    print(f"Applied actions after applying action once: {env.applied_actions}") # TODO(George; 3/28): Remove this
+    # Get the created concept ID
+    concept_ids = env.graph.get_all_concepts()
+    created_concept_id = next(id for id in concept_ids 
+                            if id not in [zero_id, successor_id])
+    
+    # Verify the action is in applied_actions
+    assert action in env.applied_actions
+    
+    # Remove the concept with rediscovery enabled
+    assert env.remove_concept(created_concept_id, allow_rediscovery=True)
+    assert created_concept_id not in env.graph
+    assert action not in env.applied_actions
+    
+    print(f"Applied actions after removing concept: {env.applied_actions}") # TODO(George; 3/28): Remove this
+
+    # Verify we can reapply the exact same action
+    env.step(action)  # Should work since we removed it from applied_actions
+    concept_ids = env.graph.get_all_concepts()
+    assert len(concept_ids) > 0
+    
+    print(f"Applied actions after reapplying action: {env.applied_actions}") # TODO(George; 3/28): Remove this
+
+    # Test removal without rediscovery
+    assert env.remove_concept(created_concept_id, allow_rediscovery=False)
+    assert created_concept_id not in env.graph
+    assert action in env.applied_actions  # Action should still be in applied_actions
+    
+    # Verify we cannot recreate the concept
+    step_worked = False
+    try:
+        env.step(action)
+        step_worked = True
+    except ValueError as e:
+        print(f"Error: {e}")
+
+    assert not step_worked
+        
+def test_entity_removal_with_valid_actions(initial_graph, production_rules):
+    """Test entity removal when valid actions are being tracked."""
+    # Create environment with both entity removal and action enumeration enabled
+    env = MathEnv(
+        initial_graph=initial_graph,
+        production_rules=production_rules,
+        interestingness_measures=[],
+        allow_entity_removal=True,
+        enumerate_actions=True
+    )
+    
+    # Get the zero, successor concepts from the initial graph
+    zero_id = next(id for id in env.graph.get_all_concepts() 
+                   if env.graph.nodes[id]["entity"].name == "zero")
+    successor_id = next(id for id in env.graph.get_all_concepts() 
+                       if env.graph.nodes[id]["entity"].name == "successor")
+    
+    # Create a concept using MapIterateRule
+    map_iterate_idx = next(
+        i for i, rule in enumerate(env.rules) if isinstance(rule, MapIterateRule)
+    )
+    action = ValidAction(rule_idx=map_iterate_idx, input_nodes=[successor_id], params={})
+    env.step(action)
+    
+    # Get the created concept ID
+    concept_ids = env.graph.get_all_concepts()
+    created_concept_id = next(id for id in concept_ids 
+                            if id != successor_id and id != zero_id)
+    
+    # Store initial valid actions count
+    initial_valid_actions_count = len(env.valid_actions)
+    
+    # Remove the concept with update_valid_actions=True
+    assert env.remove_concept(created_concept_id, allow_rediscovery=True, update_valid_actions=True)
+    
+    # Verify valid actions were updated
+    assert len(env.valid_actions) < initial_valid_actions_count
+    
+    # Test with update_valid_actions=False
+    # Create another concept with a new action
+    new_action = ValidAction(rule_idx=map_iterate_idx, input_nodes=[successor_id], params={})
+    env.step(new_action)
+    concept_ids = env.graph.get_all_concepts()
+    created_concept_id = next(id for id in concept_ids 
+                            if id != successor_id)
+    
+    # Store valid actions count before removal
+    before_removal_count = len(env.valid_actions)
+    
+    # Remove without updating valid actions
+    assert env.remove_concept(created_concept_id, update_valid_actions=False)
+    
+    # Verify valid actions count hasn't changed
+    assert len(env.valid_actions) == before_removal_count
+
+def test_entity_removal_with_dependencies(initial_graph, production_rules):
+    """Test removing entities that have dependent entities in the graph."""
+    # Create environment with entity removal enabled
+    env = MathEnv(
+        initial_graph=initial_graph,
+        production_rules=production_rules,
+        interestingness_measures=[],
+        allow_entity_removal=True
+    )
+
+    # Get the zero and successor concepts from the initial graph
+    zero_id = next(id for id in env.graph.get_all_concepts()
+                   if env.graph.nodes[id]["entity"].name == "zero")
+    successor_id = next(id for id in env.graph.get_all_concepts()
+                       if env.graph.nodes[id]["entity"].name == "successor")
+
+    # Find indices of the rules we'll use
+    map_iterate_idx = next(
+        i for i, rule in enumerate(env.rules) if isinstance(rule, MapIterateRule)
+    )
+    exists_idx = next(
+        i for i, rule in enumerate(env.rules) if isinstance(rule, ExistsRule)
+    )
+    specialize_idx = next(
+        i for i, rule in enumerate(env.rules) if isinstance(rule, SpecializeRule)
+    )
+
+    # Step 1: Create addition from successor and zero
+    action = ValidAction(
+        rule_idx=map_iterate_idx,
+        input_nodes=[successor_id],
+        params={}
+    )
+    env.step(action)
+    addition_id = env.graph.get_all_concepts()[-1]
+    env.graph.nodes[addition_id]["entity"].name = "addition"
+
+    # Step 2: Create multiplication from addition and zero
+    action = ValidAction(
+        rule_idx=map_iterate_idx,
+        input_nodes=[addition_id, zero_id],
+        params={}
+    )
+    env.step(action)
+    multiplication_id = env.graph.get_all_concepts()[-1]
+    env.graph.nodes[multiplication_id]["entity"].name = "multiplication"
+
+    # Step 3: Create divides from multiplication
+    action = ValidAction(
+        rule_idx=exists_idx,
+        input_nodes=[multiplication_id],
+        params={"indices_to_quantify": [0]}  # Quantify over the first argument
+    )
+    env.step(action)
+    divides_id = env.graph.get_all_concepts()[-1]
+    env.graph.nodes[divides_id]["entity"].name = "divides"
+
+    # Create two_concept for specializing divides
+    two_concept = Concept(
+        name="two",
+        description="The natural number 2",
+        symbolic_definition=lambda: 2,
+        computational_implementation=lambda: 2,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=0,
+        ),
+    )
+    two_concept.add_example((2,))  # Add example for the value 2
+    two_id = env.graph.add_concept(two_concept)
+
+    # Step 4: Create is_even by specializing divides with two
+    action = ValidAction(
+        rule_idx=specialize_idx,
+        input_nodes=[divides_id, two_id],
+        params={"index_to_specialize": 0}  # Specialize the first argument to 2
+    )
+    env.step(action)
+    is_even_id = env.graph.get_all_concepts()[-1]
+    env.graph.nodes[is_even_id]["entity"].name = "is_even"
+
+    # Now we have a chain of dependencies:
+    # successor + zero -> addition + zero -> multiplication -> divides + two -> is_even
+
+    # Test removing multiplication (should also remove divides and is_even)
+    assert env.remove_concept(multiplication_id)
+    assert multiplication_id not in env.graph
+    assert divides_id not in env.graph
+    assert is_even_id not in env.graph
+    assert addition_id in env.graph  # This should still exist
+    assert successor_id in env.graph  # This should still exist
+    assert zero_id in env.graph  # This should still exist
+    assert two_id in env.graph  # This should still exist
+
+    # Test removing addition (should not affect successor)
+    successor_id = next(id for id in env.graph.get_all_concepts() 
+                       if env.graph.nodes[id]["entity"].name == "successor")
+    assert env.remove_concept(addition_id)
+    assert addition_id not in env.graph
+    assert successor_id in env.graph  # This should still exist
+    
+    # Test removing successor (should not affect zero)
+    zero_id = next(id for id in env.graph.get_all_concepts() 
+                   if env.graph.nodes[id]["entity"].name == "zero")
+    assert env.remove_concept(successor_id)
+    assert successor_id not in env.graph
+    assert zero_id in env.graph  # This should still exist
+    
+    # Test removing zero (should be safe as it has no dependents)
+    assert env.remove_concept(zero_id)
+    assert zero_id not in env.graph
+    
+    # remove two
+    assert env.remove_concept(two_id)
+    assert two_id not in env.graph
+
+    assert len(env.graph.get_all_concepts()) == 0
+
 if __name__ == "__main__":
     # For running this test directly
     import sys

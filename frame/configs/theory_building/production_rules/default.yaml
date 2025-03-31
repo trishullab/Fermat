@@ -7,11 +7,12 @@ concepts:
   - ExistsRule
   - MatchRule
   - SpecializeRule
-  - SizeRule
+  # - SizeRule
   - ForallRule
-  - ConstantRule
+  # - ConstantRule
 
 conjectures:
   - EquivalenceRule
   - ImplicationRule
   - NonexistenceRule 
+  # - ExclusivityRule
