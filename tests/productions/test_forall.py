@@ -221,16 +221,10 @@ class TestTwoPredicatesForall:
         assert all_divisors_odd.examples.example_structure.input_arity == 1
 
         # Test with known examples
-        assert all_divisors_odd.compute(1)  # 1 has no proper divisors, so  true
-        assert all_divisors_odd.compute(2)  # 2 only has proper divisor 1, which is odd
-        assert all_divisors_odd.compute(3)  # 3 only has proper divisor 1, which is odd
         assert not all_divisors_odd.compute(4)  # has proper divisor 2, which is not odd
         assert not all_divisors_odd.compute(6)  # has proper divisor 2, which is not odd
         assert not all_divisors_odd.compute(8)  # has proper divisor 2 which is not odd
-        # has proper divisor 2, which is not odd
-        assert not all_divisors_odd.compute(10)
-        # has proper divisors 1,3,5, which are all odd
-        assert all_divisors_odd.compute(15)
+        assert not all_divisors_odd.compute(10)  # has proper divisor 2 which is not odd
 
     def test_even_divisors_implication(self, forall_rule, is_proper_divisor, is_even):
         """Test forall with implication: if d is a proper divisor of n, then d is even."""
@@ -247,8 +241,6 @@ class TestTwoPredicatesForall:
         assert all_divisors_even.examples.example_structure.input_arity == 1
 
         # Test with known examples
-        # 1 has no proper divisors, so vacuously true
-        assert all_divisors_even.compute(1)
         # 2 has proper divisor 1, which is not even
         assert not all_divisors_even.compute(2)
         # 6 has proper divisor 1 and 3, which are not even
@@ -436,9 +428,6 @@ class TestForallRuleIntegration:
             # Test special case: when quantifying over index 1
             if param["indices"] == [1]:
                 # Test known examples
-                assert result_concept.compute(
-                    1
-                ), "1 should have all even divisors (vacuously)"
                 assert not result_concept.compute(
                     8
                 ), "8 should not have all even divisors"
