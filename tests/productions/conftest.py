@@ -20,6 +20,7 @@ from frame.knowledge_base.entities import (
     Succ,
     Nat,
     Var,
+    GroupElement,
 )
 from frame.knowledge_base.demonstrations import (
     multiplication,
@@ -106,6 +107,33 @@ def is_even():
     # Add nonexamples for odd numbers 1 through 15
     for i in range(20):
         if i % 2 == 1:
+            concept.add_nonexample((i,))
+
+    return concept
+
+
+@pytest.fixture
+def is_odd():
+    """Create a concept that tests if a number is odd."""
+    concept = Concept(
+        name="is_odd",
+        description="A number not divisible by 2",
+        symbolic_definition=lambda n: ConceptApplication(divides, Nat(2), n),
+        computational_implementation=lambda n: n % 2 == 1,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1,
+        ),
+    )
+    # Add examples for even numbers 0 through 16
+    for i in range(20):
+        if i % 2 == 1:
+            concept.add_example((i,))
+
+    # Add nonexamples for odd numbers 1 through 15
+    for i in range(20):
+        if i % 2 == 0:
             concept.add_nonexample((i,))
 
     return concept
@@ -803,11 +831,11 @@ def is_proper_divisor():
     concept = Concept(
         name="is_proper_divisor",
         description="Tests if d is a proper divisor of n (d divides n and d != n)",
-        symbolic_definition=lambda d, n: And(
+        symbolic_definition=lambda n, d: And(
             ConceptApplication(divides, d, n),
             ConceptApplication(less_than, d, n),
         ),
-        computational_implementation=lambda d, n: d > 1 and n % d == 0,
+        computational_implementation=lambda n, d: n != d and n % d == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
@@ -816,12 +844,12 @@ def is_proper_divisor():
     )
 
     # Add examples for is_proper_divisor
-    for i in range(1, 20):
-        for j in range(1, 20):
-            if i != j and i % j == 0:
-                concept.add_example((i, j))
+    for n in range(1, 20):
+        for d in range(1, 20):
+            if n != d and n % d == 0:
+                concept.add_example((n, d))
             else:
-                concept.add_nonexample((i, j))
+                concept.add_nonexample((n, d))
 
     return concept
 
@@ -829,8 +857,6 @@ def is_proper_divisor():
 @pytest.fixture
 def divisor_mod_k_equals_r():
     """Create a concept that tests if d divides n and d % k == r."""
-    from frame.knowledge_base.demonstrations import divides
-    from frame.knowledge_base.entities import And, ConceptApplication, Equals
 
     concept = Concept(
         name="divisor_mod_k_equals_r",
@@ -855,14 +881,14 @@ def divisor_mod_k_equals_r():
     )
 
     # Add examples
-    for i in range(1, 20):
-        for j in range(1, 20):
-            for k in range(1, 20):
-                for l in range(1, 20):
-                    if i % j == 0 and j % k == l:
-                        concept.add_example((i, j, k, l))
+    for n in range(1, 10):
+        for d in range(n + 1):
+            for k in range(1, 10):
+                for r in range(k):
+                    if d != 0 and n % d == 0 and d % k == r:
+                        concept.add_example((n, d, k, r))
                     else:
-                        concept.add_nonexample((i, j, k, l))
+                        concept.add_nonexample((n, d, k, r))
 
     return concept
 
@@ -892,22 +918,28 @@ def commutes():
     )
 
     # Z2 is abelian, all elements commute
-    concept.add_example((Z2(), 0, 0))
-    concept.add_example((Z2(), 0, 1))
-    concept.add_example((Z2(), 1, 0))
-    concept.add_example((Z2(), 1, 1))
+    concept.add_example((Z2(), GroupElement(0), GroupElement(0)))
+    concept.add_example((Z2(), GroupElement(0), GroupElement(1)))
+    concept.add_example((Z2(), GroupElement(1), GroupElement(0)))
+    concept.add_example((Z2(), GroupElement(1), GroupElement(1)))
 
     # Z3 is abelian, all elements commute
-    concept.add_example((Z3(), 0, 1))
-    concept.add_example((Z3(), 1, 2))
+    concept.add_example((Z3(), GroupElement(0), GroupElement(1)))
+    concept.add_example((Z3(), GroupElement(1), GroupElement(2)))
 
     # S3 is non-abelian, not all elements commute
     s3 = S3()
     id_perm = (0, 1, 2)
     perm12 = (1, 0, 2)
     perm23 = (0, 2, 1)
-    concept.add_example((s3, id_perm, perm12))  # Identity commutes with everything
-    concept.add_example((s3, perm12, perm12))  # Element commutes with itself
-    concept.add_nonexample((s3, perm12, perm23))  # These don't commute
+    concept.add_example(
+        (s3, GroupElement(id_perm), GroupElement(perm12))
+    )  # Identity commutes with everything
+    concept.add_example(
+        (s3, GroupElement(perm12), GroupElement(perm12))
+    )  # Element commutes with itself
+    concept.add_nonexample(
+        (s3, GroupElement(perm12), GroupElement(perm23))
+    )  # These don't commute
 
     return concept

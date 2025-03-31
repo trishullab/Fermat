@@ -40,9 +40,7 @@ class ConstantRule(ProductionRule):
 
         The constant rule expects any concept with an example parameter
         """
-        return [
-            (Concept, None)  # Example parameter handled separately
-        ]
+        return [(Concept, None)]  # Example parameter handled separately
 
     def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
         """Return valid parameterizations for creating constants from the given inputs.
@@ -77,7 +75,7 @@ class ConstantRule(ProductionRule):
             if verbose:
                 print("❌ Failed: Must have exactly one input of type Concept")
             return False
-        
+
         concept = inputs[0]
         if verbose:
             print(f"✓ Input is a concept: {concept.name}")
@@ -91,62 +89,68 @@ class ConstantRule(ProductionRule):
                     )
                 return False
             if verbose:
-                print("✓ Example is valid for the concept")  
+                print("✓ Example is valid for the concept")
 
             if example_structure.concept_type == ConceptType.PREDICATE:
                 if example_structure.input_arity != 1:
                     if verbose:
-                        print(f"❌ Failed: Predicate has input arity > 1, not supported by Constant")
+                        print(
+                            f"❌ Failed: Predicate has input arity > 1, not supported by Constant"
+                        )
                     return False
             elif example_structure.concept_type == ConceptType.FUNCTION:
                 example_len = len(example_structure.component_types)
                 output_len = example_len - example_structure.input_arity
                 if output_len != 1:
                     if verbose:
-                        print(f"❌ Failed: Function has output length > 1, not supported by Constant")
-                    return False                    
+                        print(
+                            f"❌ Failed: Function has output length > 1, not supported by Constant"
+                        )
+                    return False
             elif example_structure.concept_type == ConceptType.CONSTANT:
                 if verbose:
-                    print(f"❌ Failed: Constant does not support applying constant rule to Constant")
-                return False 
+                    print(
+                        f"❌ Failed: Constant does not support applying constant rule to Constant"
+                    )
+                return False
 
         else:
             if verbose:
-                print(
-                    "❌ Failed: Must provide example value"
-                )
+                print("❌ Failed: Must provide example value")
             return False
-        
+
         return True
 
-    def determine_verification_capabilities(self, *inputs: Entity, example: Optional[Example] = None) -> Tuple[bool, bool]:
+    def determine_verification_capabilities(
+        self, *inputs: Entity, example: Optional[Example] = None
+    ) -> Tuple[bool, bool]:
         """
         Determine verification capabilities for constant concepts.
-        
+
         Constants generally have high verification reliability:
         - For constants created from examples, they are inherently verifiable.
-        - For constants created by applying a function to a constant, we need both 
+        - For constants created by applying a function to a constant, we need both
           the function and the constant to be reliable.
-          
+
         Returns:
             Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
         """
         # Constants don't have nonexamples, so we'll always return True for the second value
         # They either are or aren't the specific constant value
-        
+
         # Creating constant from example
         if example is not None:
             return True, True
-            
+
         # # Applying function to constant
         # if len(inputs) == 2:
         #     constant, func = inputs
         #     constant_can_add_examples = constant.can_add_examples
         #     func_can_add_examples = func.can_add_examples
-            
+
         #     # Need both the constant and function to be reliable
         #     return constant_can_add_examples and func_can_add_examples, True
-            
+
         return True, True
 
     def apply(self, *inputs: Entity, example: Optional[Example] = None) -> Entity:
@@ -160,7 +164,6 @@ class ConstantRule(ProductionRule):
 
         concept = inputs[0]
         return self._create_from_example(concept, example)
-
 
     def _create_from_example(self, concept: Concept, example: Example) -> Concept:
         """Create a constant concept from an example"""
@@ -179,15 +182,13 @@ class ConstantRule(ProductionRule):
             # Get the type of the example
             if concept.examples.example_structure.concept_type == ConceptType.FUNCTION:
                 # For functions, use the output type
-                output_type = concept.examples.example_structure.component_types[-1]
+                output_type = concept.get_component_types()[-1]
                 component_types = (output_type,)
                 if self.verbose:
                     print(f"Using function output type: {output_type}")
             else:
                 # For other concepts, use all types
-                component_types = concept.examples.example_structure.component_types[
-                    -1:
-                ]
+                component_types = concept.get_component_types()[-1:]
                 if self.verbose:
                     print(f"Using concept types: {component_types}")
 
@@ -195,7 +196,7 @@ class ConstantRule(ProductionRule):
                 return value[
                     -1
                 ]  # Return the last value (output for functions, value for others)
-                
+
             # Constants created from examples are inherently verifiable
             can_add_examples, can_add_nonexamples = True, True
 
@@ -225,6 +226,7 @@ class ConstantRule(ProductionRule):
             if self.verbose:
                 print(f"❌ Failed to create constant concept: {str(e)}")
             raise
+
 
 def test_constant():
     """Test the constant production rule"""
@@ -259,7 +261,7 @@ def test_constant():
             input_arity=1,
         ),
     )
-    square.add_example((5,25))
+    square.add_example((5, 25))
 
     constant = ConstantRule()
 

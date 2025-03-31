@@ -45,7 +45,7 @@ from contextlib import contextmanager
 from frame.provers.base_prover import ProofResult
 from frame.provers.proof import Proof
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
-
+import typing
 from frame.utils.logging import logger
 
 # Timeout duration for example verification (in seconds)
@@ -596,19 +596,20 @@ class NatDomain(Expression):
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Int"  # Z3 doesn't have built-in naturals, we use integers
-    
+
 
 class GroupDomain(Expression):
     """Represents the domain/type of groups"""
 
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "Group" 
+        return "Group"
 
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Unimplemented"
 
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         return "Unimplemented"
+
 
 class GroupElementDomain(Expression):
     """Represents the domain/type of group elements"""
@@ -649,21 +650,21 @@ class TupleExpr(Expression):
     Represents a tuple of expressions.
     For example: (x₁, x₂, ..., xₙ)
     """
-    
+
     def __init__(self, elements: "Union[List[Expression], Tuple[Expression, ...]]"):
         # Convert to tuple to communicate immutability
         self.elements = tuple(elements)
-        
+
     def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         # In Lean4, tuples are represented using parentheses and commas
         elements_str = ", ".join(e.to_lean4(optimize, ctx) for e in self.elements)
         return f"({elements_str})"
-        
+
     def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         # In Prolog, tuples are represented using parentheses and commas
         elements_str = ", ".join(e.to_prolog(optimize, ctx) for e in self.elements)
         return f"({elements_str})"
-        
+
     def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
         # In Z3, tuples are constructed using mk-tuple
         elements_str = " ".join(e.to_z3(optimize, ctx) for e in self.elements)
@@ -1139,7 +1140,7 @@ class SymmetricGroup(Group):
         """
 
         # Generate all permutations of [0,1,...,n-1]
-        def generate_permutations(n: int) -> Set[Tuple[int, ...]]:
+        def generate_permutations(n: int) -> typing.Set[GroupElement]:
             if n == 0:
                 return {()}
             perms = set()
@@ -1241,6 +1242,7 @@ class ExampleType(Enum):
     GROUP = "group"
     FUNCTION = "function"
     GROUPELEMENT = "group_element"
+    CONSTANT = "constant"
     ANY = "ANY"
 
     @staticmethod
@@ -1470,12 +1472,17 @@ class ExampleCollection:
         self._nonexamples = set()  # Set of valid nonexamples
         self._warned_duplicates = set()  # Track duplicates we've warned about
 
-    def add(self, example: Example, verify_fn: Optional[Callable] = None, override: bool = False):
+    def add(
+        self,
+        example: Example,
+        verify_fn: Optional[Callable] = None,
+        override: bool = False,
+    ):
         """
         Add an example or nonexample to the collection.
         Optionally verify it using the provided verification function.
         Duplicates are not added, and warnings are issued for repeated attempts.
-        
+
         Args:
             example: The example to add
             verify_fn: Function to verify the example (if None, no verification is performed)
@@ -1556,7 +1563,7 @@ class ExampleCollection:
                     raise e
                 else:
                     raise ValueError(f"Verification failed: {str(e)}")
-                
+
         # Add to appropriate set
         target_set.add(example)
 
@@ -1617,7 +1624,7 @@ class Entity:
         self._prolog = prolog_translation
         self._z3 = z3_translation
         self.examples = ExampleCollection(example_structure)
-        
+
         # Flags indicating whether computational implementation can reliably verify examples/nonexamples
         self.can_add_examples = can_add_examples
         self.can_add_nonexamples = can_add_nonexamples
@@ -1625,31 +1632,31 @@ class Entity:
     def add_example(self, value: Tuple[Any, ...], override: bool = False):
         """
         Add an example of the concept
-        
+
         Args:
             value: The example value to add
             override: If True, bypass computational verification and add directly
         """
         example = Example(value, self.examples.example_structure, True)
         self.examples.add(
-            example, 
-            None if override or not self.can_add_examples else self._compute, 
-            override=override
+            example,
+            None if override or not self.can_add_examples else self._compute,
+            override=override,
         )
 
     def add_nonexample(self, value: Tuple[Any, ...], override: bool = False):
         """
         Add a nonexample of the concept
-        
+
         Args:
             value: The nonexample value to add
             override: If True, bypass computational verification and add directly
         """
         example = Example(value, self.examples.example_structure, False)
         self.examples.add(
-            example, 
+            example,
             None if override or not self.can_add_nonexamples else self._compute,
-            override=override
+            override=override,
         )
 
     def get_smallest_examples(self, n: int) -> "List[Example]":
@@ -1659,6 +1666,14 @@ class Entity:
     def get_smallest_nonexamples(self, n: int) -> "List[Example]":
         """Get the n smallest nonexamples"""
         return self.examples.get_smallest_nonexamples(n)
+
+    def get_input_arity(self) -> int:
+        """Get the arity of the input"""
+        return self.examples.example_structure.input_arity
+
+    def get_component_types(self) -> Tuple[ConceptType, ...]:
+        """Get the component types"""
+        return self.examples.example_structure.component_types
 
     def verify_example(self, value: "Union[Any, Tuple[Any, ...]]") -> bool:
         """
@@ -1828,11 +1843,14 @@ class Entity:
         # Otherwise just return the symbolic definition
         return self.symbolic(*args)
 
-    def set_computational_implementation(self, implementation: callable, 
-                                    can_add_examples: bool = True, 
-                                    can_add_nonexamples: bool = True):
+    def set_computational_implementation(
+        self,
+        implementation: callable,
+        can_add_examples: bool = True,
+        can_add_nonexamples: bool = True,
+    ):
         """Set or update the computational implementation after entity creation.
-        
+
         Args:
             implementation: A callable that implements the computation for this entity
             can_add_examples: Whether this entity can reliably verify examples
@@ -1971,7 +1989,7 @@ class Conjecture(Entity):
         prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
         computational_implementation: callable = None,
-        can_add_examples: bool = True, 
+        can_add_examples: bool = True,
         can_add_nonexamples: bool = True,
     ):
         # For conjectures, computational_implementation might be a partial check
@@ -1999,7 +2017,9 @@ class Conjecture(Entity):
         """Conjectures don't have examples"""
         raise NotImplementedError("Conjectures don't have examples")
 
-    def add_nonexample(self, value: "Union[Any, Tuple[Any, ...]]", override: bool = False):
+    def add_nonexample(
+        self, value: "Union[Any, Tuple[Any, ...]]", override: bool = False
+    ):
         """Conjectures don't have non-examples"""
         raise NotImplementedError("Conjectures don't have non-examples")
 
@@ -2044,7 +2064,7 @@ def timeout(seconds: float):
     """
     Context manager for timing out operations after a specified number of seconds.
     Uses ThreadPoolExecutor to implement timeout that works in all threads.
-    
+
     Args:
         seconds: Number of seconds before timeout (can be float)
     """

@@ -62,11 +62,9 @@ def validate_mapping(
     Returns:
         bool: True if the mapping is valid, False otherwise
     """
-    inner_in_arity = inner_concept.examples.example_structure.input_arity
-    inner_out_arity = (
-        len(inner_concept.examples.example_structure.component_types) - inner_in_arity
-    )
-    outer_in_arity = outer_concept.examples.example_structure.input_arity
+    inner_in_arity = inner_concept.get_input_arity()
+    inner_out_arity = len(inner_concept.get_component_types()) - inner_in_arity
+    outer_in_arity = outer_concept.get_input_arity()
 
     # Check that output indices are valid
     if any(i >= inner_out_arity for i in output_to_input_map.keys()):
@@ -87,8 +85,8 @@ def validate_mapping(
         return False
 
     # Check type compatibility for mapped outputs to inputs
-    inner_types = inner_concept.examples.example_structure.component_types
-    outer_types = outer_concept.examples.example_structure.component_types
+    inner_types = inner_concept.get_component_types()
+    outer_types = outer_concept.get_component_types()
 
     for out_idx, in_idx in output_to_input_map.items():
         inner_out_type = inner_types[inner_in_arity + out_idx]
@@ -206,10 +204,8 @@ class ComposeRule(ProductionRule):
         Returns:
             bool: True if the composition is valid, False otherwise
         """
-        inner_in_arity = inner.examples.example_structure.input_arity
-        inner_out_arity = (
-            len(inner.examples.example_structure.component_types) - inner_in_arity
-        )
+        inner_in_arity = inner.get_input_arity()
+        inner_out_arity = len(inner.get_component_types()) - inner_in_arity
 
         # Check that we have a valid mapping
         if not output_to_input_map:
@@ -252,8 +248,8 @@ class ComposeRule(ProductionRule):
             return False
 
         # Check that shared variable indices are valid
-        arity1 = pred1.examples.example_structure.input_arity
-        arity2 = pred2.examples.example_structure.input_arity
+        arity1 = pred1.get_input_arity()
+        arity2 = pred2.get_input_arity()
 
         if any(i >= arity1 for i in shared_vars.keys()) or any(
             i >= arity2 for i in shared_vars.values()
@@ -331,15 +327,12 @@ class ComposeRule(ProductionRule):
             inner_concept = concept1
             outer_concept = concept2
 
-            inner_in_arity = inner_concept.examples.example_structure.input_arity
-            inner_out_arity = (
-                len(inner_concept.examples.example_structure.component_types)
-                - inner_in_arity
-            )
-            outer_in_arity = outer_concept.examples.example_structure.input_arity
+            inner_in_arity = inner_concept.get_input_arity()
+            inner_out_arity = len(inner_concept.get_component_types()) - inner_in_arity
+            outer_in_arity = outer_concept.get_input_arity()
 
-            inner_types = inner_concept.examples.example_structure.component_types
-            outer_types = outer_concept.examples.example_structure.component_types
+            inner_types = inner_concept.get_component_types()
+            outer_types = outer_concept.get_component_types()
 
             # Generate all possible output_to_input_map dictionaries
             # We need to map each output of inner function to an input of outer function
@@ -391,8 +384,8 @@ class ComposeRule(ProductionRule):
             pred1 = concept1
             pred2 = concept2
 
-            arity1 = pred1.examples.example_structure.input_arity
-            arity2 = pred2.examples.example_structure.input_arity
+            arity1 = pred1.get_input_arity()
+            arity2 = pred2.get_input_arity()
 
             # Generate all possible shared_vars dictionaries
             # We'll try all possible ways to share variables between the predicates
@@ -436,14 +429,12 @@ class ComposeRule(ProductionRule):
             func = concept1
             pred = concept2
 
-            func_in_arity = func.examples.example_structure.input_arity
-            func_out_arity = (
-                len(func.examples.example_structure.component_types) - func_in_arity
-            )
-            pred_in_arity = pred.examples.example_structure.input_arity
+            func_in_arity = func.get_input_arity()
+            func_out_arity = len(func.get_component_types()) - func_in_arity
+            pred_in_arity = pred.get_input_arity()
 
-            func_types = func.examples.example_structure.component_types
-            pred_types = pred.examples.example_structure.component_types
+            func_types = func.get_component_types()
+            pred_types = pred.get_component_types()
 
             # Generate all possible output_to_input_map dictionaries
             # We need to map some outputs of the function to inputs of the predicate
@@ -631,14 +622,10 @@ class ComposeRule(ProductionRule):
         self, inner: Concept, outer: Concept, output_to_input_map: Dict[int, int]
     ) -> Concept:
         """Implement function composition."""
-        inner_in_arity = inner.examples.example_structure.input_arity
-        inner_out_arity = (
-            len(inner.examples.example_structure.component_types) - inner_in_arity
-        )
-        outer_in_arity = outer.examples.example_structure.input_arity
-        outer_out_arity = (
-            len(outer.examples.example_structure.component_types) - outer_in_arity
-        )
+        inner_in_arity = inner.get_input_arity()
+        inner_out_arity = len(inner.get_component_types()) - inner_in_arity
+        outer_in_arity = outer.get_input_arity()
+        outer_out_arity = len(outer.get_component_types()) - outer_in_arity
 
         # Special handling for zero-arity inner function
         if inner_in_arity == 0:
@@ -829,8 +816,8 @@ class ComposeRule(ProductionRule):
         self, pred1: Concept, pred2: Concept, shared_vars: Dict[int, int]
     ) -> Concept:
         """Implement predicate composition."""
-        arity1 = pred1.examples.example_structure.input_arity
-        arity2 = pred2.examples.example_structure.input_arity
+        arity1 = pred1.get_input_arity()
+        arity2 = pred2.get_input_arity()
 
         # Special handling for zero-arity predicates
         if arity1 == 0 or arity2 == 0:
@@ -1032,11 +1019,9 @@ class ComposeRule(ProductionRule):
         self, func: Concept, pred: Concept, output_to_input_map: Dict[int, int]
     ) -> Concept:
         """Implement function-to-predicate composition."""
-        func_in_arity = func.examples.example_structure.input_arity
-        func_out_arity = (
-            len(func.examples.example_structure.component_types) - func_in_arity
-        )
-        pred_in_arity = pred.examples.example_structure.input_arity
+        func_in_arity = func.get_input_arity()
+        func_out_arity = len(func.get_component_types()) - func_in_arity
+        pred_in_arity = pred.get_input_arity()
 
         # Special handling for zero-arity functions
         if func_in_arity == 0:
@@ -1095,7 +1080,7 @@ class ComposeRule(ProductionRule):
             new_types = []
             for i in range(pred_in_arity):
                 if i not in output_to_input_map.values():
-                    new_types.append(pred.examples.example_structure.component_types[i])
+                    new_types.append(pred.get_component_types()[i])
 
             new_concept = Concept(
                 name=f"compose_({func.name}_with_{pred.name}_output_to_input_map={output_to_input_map})",
@@ -1179,8 +1164,8 @@ class ComposeRule(ProductionRule):
                 return None
 
         # Calculate new types
-        func_types = func.examples.example_structure.component_types
-        pred_types = pred.examples.example_structure.component_types
+        func_types = func.get_component_types()
+        pred_types = pred.get_component_types()
 
         # Input types are function inputs plus parameters for unmapped predicate inputs
         input_types = list(func_types[:func_in_arity])
@@ -1228,8 +1213,8 @@ class ComposeRule(ProductionRule):
         inner_examples = inner_concept.examples.get_examples()
         outer_examples = outer_concept.examples.get_examples()
 
-        inner_in_arity = inner_concept.examples.example_structure.input_arity
-        outer_in_arity = outer_concept.examples.example_structure.input_arity
+        inner_in_arity = inner_concept.get_input_arity()
+        outer_in_arity = outer_concept.get_input_arity()
 
         # For each inner example, try to find matching outer examples
         for inner_ex in inner_examples:
@@ -1283,8 +1268,8 @@ class ComposeRule(ProductionRule):
         pred2_nonexamples = pred2.examples.get_nonexamples()
 
         # Get arities
-        arity1 = pred1.examples.example_structure.input_arity
-        arity2 = pred2.examples.example_structure.input_arity
+        arity1 = pred1.get_input_arity()
+        arity2 = pred2.get_input_arity()
 
         def try_add_value(value, is_example):
             """Helper to try adding a value as an example or nonexample."""
@@ -1374,7 +1359,7 @@ class ComposeRule(ProductionRule):
     ):
         """Transform examples based on function-to-predicate composition mapping."""
         # Get arities
-        func_in_arity = func.examples.example_structure.input_arity
+        func_in_arity = func.get_input_arity()
 
         # For each input value, compute the function result and check if it satisfies the predicate
         # We'll use a simple approach: test a range of values and add them as examples/nonexamples
