@@ -46,7 +46,8 @@ def square():
             input_arity=1,
         ),
     )
-    # Add examples for 0 through 9
+    # Add examples for 0 through 19
+    # Note(Sabrina; 3/30): test_constant.py requires largest example (19, 361)
     for i in range(20):
         concept.add_example((i, i * i))
 
@@ -96,7 +97,8 @@ def is_even():
             input_arity=1,
         ),
     )
-    # Add examples for even numbers 0 through 16
+    # Add examples for even numbers 0 through 19
+    # Note(Sabrina; 3/30): test_constant.py requires largest example (18,)
     for i in range(20):
         if i % 2 == 0:
             concept.add_example((i,))

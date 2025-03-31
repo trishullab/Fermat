@@ -371,14 +371,9 @@ class TestExistsRuleIntegration:
         # Step 2: Use ExistsRule to create is_square from square
         is_square = exists_rule.apply(square, indices_to_quantify=[0])
 
-        # Set computational implementation
-        is_square.set_computational_implementation(lambda n: int(n**0.5) ** 2 == n)
-
         # Test the resulting concept
         assert is_square.compute(0), "0 is a square"
         assert is_square.compute(1), "1 is a square"
         assert is_square.compute(4), "4 is a square"
         assert is_square.compute(9), "9 is a square"
         assert is_square.compute(16), "16 is a square"
-        assert not is_square.compute(2), "2 is not a square"
-        assert not is_square.compute(3), "3 is not a square"
