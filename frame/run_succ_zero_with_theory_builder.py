@@ -7,6 +7,16 @@ the resulting knowledge graph along with the discovered concepts and conjectures
 
 This version uses the TheoryBuilder class, which is the recommended way to run
 mathematical discovery experiments in the FRAME framework.
+
+Usage:
+    # Run with default configuration:
+    python -m frame.run_succ_zero_with_theory_builder
+    
+    # Run with a custom interestingness function:
+    python -m frame.run_succ_zero_with_theory_builder policy.interestingness_function_path=/path/to/function.py
+    
+    # Generate a new interestingness function and run with it:
+    python -m frame.run_succ_zero_with_theory_builder policy.generate_interestingness=True
 """
 
 import os
@@ -15,6 +25,9 @@ import logging
 from datetime import datetime
 import time
 import secrets  # For generating random hash
+import atexit
+import asyncio
+import traceback
 
 print("Starting run_succ_zero_with_theory_builder.py")
 print(f"Python version: {sys.version}")
@@ -25,6 +38,17 @@ try:
     from omegaconf import OmegaConf
     from frame.theory_builder import TheoryBuilder
     from frame.knowledge_base.knowledge_graph import KnowledgeGraph
+    from frame.utils.experiment_utils import (
+        print_discovered_entities, 
+        check_for_duplicates, 
+        generate_visualizations,
+        cleanup_resources
+    )
+    from frame.interestingness.learning.algorithms.one_shot_llm import (
+        OneShotLLMGenerator,
+        prepare_prompt,
+        get_standard_primitive_categories
+    )
     
     print("All imports successful")
 except ImportError as e:
@@ -39,102 +63,94 @@ def generate_unique_dir():
     random_hash = secrets.token_hex(8)
     return f"{timestamp}-{random_hash}"
 
-def print_discovered_entities(graph):
-    """Print all discovered concepts and conjectures."""
-    concepts = graph.get_all_concepts()
-    conjectures = graph.get_all_conjectures()
-    
-    print("\n================================================================================")
-    print(f"DISCOVERED CONCEPTS ({len(concepts)}):")
-    print("================================================================================")
-    for i, concept_id in enumerate(concepts):
-        concept, _, _ = graph.get_node(concept_id)
-        print(f"{i+1}. {concept.name}: {concept.description}")
-        
-        # Handle both list and set types for examples
-        examples = concept.examples.get_examples() if hasattr(concept.examples, 'get_examples') else concept.examples
-        if examples:
-            # Convert to list if it's a set
-            examples_list = list(examples)[:5] if isinstance(examples, set) else examples[:5]
-            if hasattr(examples_list[0], 'value'):
-                print(f"   Examples: {[ex.value for ex in examples_list]}")
-            else:
-                print(f"   Examples: {examples_list}")
-        else:
-            print("   No examples available")
-            
-        # Print nonexamples if available
-        nonexamples = concept.examples.get_nonexamples() if hasattr(concept.examples, 'get_nonexamples') else None
-        if nonexamples and len(nonexamples) > 0:
-            # Convert to list if it's a set
-            nonexamples_list = list(nonexamples)[:5] if isinstance(nonexamples, set) else nonexamples[:5]
-            if hasattr(nonexamples_list[0], 'value'):
-                print(f"   Nonexamples: {[ex.value for ex in nonexamples_list]}")
-            else:
-                print(f"   Nonexamples: {nonexamples_list}")
-        else:
-            print("   No nonexamples available")
-        print()
-    
-    print("\n================================================================================")
-    print(f"DISCOVERED CONJECTURES ({len(conjectures)}):")
-    print("================================================================================")
-    for i, conjecture_id in enumerate(conjectures):
-        conjecture, _, _ = graph.get_node(conjecture_id)
-        print(f"{i+1}. {conjecture.name}: {conjecture.description}")
-
-def check_for_duplicates(graph: KnowledgeGraph) -> None:
+def generate_interestingness_function():
     """
-    Check for duplicate concepts in the knowledge graph based on their examples.
+    Generate an interestingness function using the one-shot LLM approach.
     
-    Args:
-        graph: The knowledge graph to check
+    Returns:
+        The path to the generated function file
     """
-    concepts = graph.get_all_concepts()
-    concept_examples = {}
-    duplicate_count = 0
+    from frame.interestingness.learning.algorithms.one_shot_llm import (
+        OneShotLLMGenerator,
+        prepare_prompt,
+        get_standard_primitive_categories
+    )
+    from frame.interestingness.learning.dsl_primitives import ALL_PRIMITIVES
+    from frame.tools.llm_caller import LLMCaller
+    import yaml
+    import asyncio
+    import time
+    import secrets
+    import os
     
-    print("\n" + "="*80)
-    print("CHECKING FOR DUPLICATE CONCEPTS:")
-    print("="*80)
+    logger = logging.getLogger(__name__)
     
-    for concept_id in concepts:
-        concept, _, _ = graph.get_node(concept_id)
-        examples = concept.examples.get_examples()
+    # Generate a unique identifier for this function with timestamp and random hash
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    random_hash = secrets.token_hex(4)  # 8-character hex string
+    conversation_id = f"interestingness_{timestamp}_{random_hash}"
+    
+    # Get project root directory - the FRAME directory
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    
+    # Define explicit paths using environment variables if provided
+    model_config_path = os.environ.get("MODEL_CONFIG_DIR", None)
+    if model_config_path:
+        model_config_path = os.path.join(model_config_path, "gpt4o.yaml")
+    else:
+        model_config_path = os.path.join(project_root, "frame", "configs", "models", "gpt4o.yaml")
+    
+    prompt_template_path = os.environ.get("PROMPT_TEMPLATE_DIR", None)
+    if prompt_template_path:
+        prompt_template_path = os.path.join(prompt_template_path, "interestingness_prompt.yaml")
+    else:
+        prompt_template_path = os.path.join(project_root, "frame", "configs", "prompts", "interestingness_prompt.yaml")
+    
+    output_dir = os.path.join(project_root, "frame", "interestingness", "learning", "generated_programs")
+    
+    # Ensure output directory exists
+    os.makedirs(output_dir, exist_ok=True)
+    
+    logger.info(f"Using model config at: {model_config_path}")
+    logger.info(f"Using prompt template at: {prompt_template_path}")
+    logger.info(f"Will save generated function to directory: {output_dir}")
+    
+    try:
+        # Initialize the LLM generator
+        generator = OneShotLLMGenerator(
+            model_config_path=model_config_path,
+            prompt_template_path=prompt_template_path,
+            output_dir=output_dir,
+            logger=logger
+        )
         
-        # Convert examples to a hashable representation
-        if examples:
-            examples_list = list(examples) if isinstance(examples, set) else examples
-            examples_tuple = tuple(sorted(str(ex.value) for ex in examples_list))
-            
-            if examples_tuple in concept_examples:
-                duplicate_count += 1
-                duplicate_concept, duplicate_id = concept_examples[examples_tuple]
-                print(f"Duplicate #{duplicate_count}: {concept.name} (ID: {concept_id}) has same examples as {duplicate_concept.name} (ID: {duplicate_id})")
-                print(f"  Examples: {[ex.value for ex in examples_list[:5]]}")
-                print(f"  Concept type: {concept.examples.example_structure.concept_type}")
-                print(f"  Input arity: {concept.examples.example_structure.input_arity}")
-                
-                # Print construction information if available
-                if hasattr(graph, 'nodes') and 'construction_step' in graph.nodes[concept_id]:
-                    construction = graph.nodes[concept_id]['construction_step']
-                    if construction:
-                        print(f"  Created by rule: {construction.rule.name}")
-                        print(f"  Input nodes: {construction.input_node_ids}")
-                        print(f"  Parameters: {construction.parameters}")
-                print()
-            else:
-                concept_examples[examples_tuple] = (concept, concept_id)
-    
-    print(f"Total unique example sets: {len(concept_examples)}")
-    print(f"Total concepts: {len(concepts)}")
-    print(f"Total duplicates found: {duplicate_count}")
-    print("="*80)
+        # Generate the function
+        logger.info(f"Generating interestingness function with ID: {conversation_id}")
+        _, function_path = asyncio.run(generator.generate(conversation_id=conversation_id))
+        
+        logger.info(f"Saved interestingness function to {function_path}")
+        return function_path
+        
+    except Exception as e:
+        logger.error(f"Error generating interestingness function: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        return None
 
 @hydra.main(version_base=None, config_path="configs", config_name="succ_zero_experiment")
 def main(cfg):
     """Run the succ_zero experiment using TheoryBuilder."""
     print("Starting main function")
+    
+    # Check if we need to generate an interestingness function
+    if hasattr(cfg.policy, 'generate_interestingness') and cfg.policy.generate_interestingness:
+        print("Generating interestingness function as specified in config...")
+        interestingness_path = generate_interestingness_function()
+        
+        if interestingness_path:
+            # Update the config with the generated function path
+            cfg.policy.interestingness_function_path = interestingness_path
+            print(f"Updated config to use generated interestingness function: {interestingness_path}")
     
     # Get the output directory from environment variables
     output_dir = os.environ["HYDRA_RUN_DIR"]
@@ -151,9 +167,23 @@ def main(cfg):
     # Set up logging to both console and file
     log_file = os.path.join(output_dir, "run_succ_zero_with_theory_builder.log")
     
-    # Configure root logger
+    # Check for different config structures
+    # Some configs might have experiment structure directly, others might have it
+    # nested inside experiments.succ_zero
+    if not hasattr(cfg, 'experiment') and hasattr(cfg, 'experiments') and hasattr(cfg.experiments, 'succ_zero'):
+        # Extract the experiment config from the nested structure
+        print("Using nested experiment configuration")
+        experiment_cfg = cfg.experiments.succ_zero
+    else:
+        # Use the config directly
+        experiment_cfg = cfg
+    
+    # Configure root logger with safe access to attributes
+    logging_level = (logging.INFO if not hasattr(experiment_cfg, 'logging') 
+                     else getattr(experiment_cfg.logging, 'level', logging.INFO))
+    
     logging.basicConfig(
-        level=cfg.logging.level,  # Use level from config
+        level=logging_level,
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
         handlers=[
             logging.FileHandler(log_file),
@@ -168,12 +198,31 @@ def main(cfg):
     logger.info(f"Output directory: {output_dir}")
     logger.info(f"Log file: {log_file}")
     
+    # Log info about interestingness function if available - moved to after logger initialization
+    if hasattr(cfg.policy, 'interestingness_function_path') and cfg.policy.interestingness_function_path:
+        function_path = cfg.policy.interestingness_function_path
+        logger.info(f"Using interestingness function: {function_path}")
+        print(f"Using interestingness function: {function_path}")
+        
+        # Log the contents of the interestingness function file
+        try:
+            with open(function_path, 'r') as f:
+                function_content = f.read()
+            
+            logger.info("="*80)
+            logger.info("INTERESTINGNESS FUNCTION CONTENTS:")
+            logger.info("="*80)
+            logger.info(function_content)
+            logger.info("="*80)
+        except Exception as e:
+            logger.warning(f"Could not read interestingness function file: {e}")
+    
     print(f"Output directory: {output_dir}")
     print(f"Log file: {log_file}")
     
     try:
-        # Create TheoryBuilder instance
-        builder = TheoryBuilder(cfg)
+        # Create TheoryBuilder instance with the appropriate config
+        builder = TheoryBuilder(experiment_cfg)
         
         # Log policy information
         logger.info(f"Using policy {builder.policy.__class__.__name__} (requires_enumeration={builder.policy.requires_enumeration})")
@@ -219,9 +268,17 @@ def main(cfg):
         logger.info("Checking for duplicate concepts")
         check_for_duplicates(final_graph)
         
-        # Print discovered entities
+        # Print discovered entities with interestingness scores if available
         logger.info("Printing discovered entities")
-        print_discovered_entities(final_graph)
+        
+        # Get interestingness scorer if available
+        interestingness_scorer = None
+        if hasattr(builder.policy, 'interestingness_scorer') and builder.policy.interestingness_scorer:
+            interestingness_scorer = builder.policy.interestingness_scorer
+            logger.info("Will display interestingness scores for each entity")
+        
+        # Use modified print function with scorer
+        print_discovered_entities(final_graph, interestingness_scorer)
         
         # Save the knowledge graph
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -241,13 +298,15 @@ def main(cfg):
         logger.info(f"Total experiment duration: {duration_str}")
         print(f"\nTotal experiment duration: {duration_str}")
         
+        # Log interestingness function path again at the end for easier reference
+        if hasattr(cfg.policy, 'interestingness_function_path') and cfg.policy.interestingness_function_path:
+            logger.info(f"Experiment used interestingness function: {cfg.policy.interestingness_function_path}")
+            print(f"Experiment used interestingness function: {cfg.policy.interestingness_function_path}")
+        
         # Generate and save visualizations
         try:
-            # Construction tree visualization
-            construction_tree_path = os.path.join(viz_dir, f"construction_tree_{timestamp}.png")
-            final_graph.visualize_construction_tree(output_file=construction_tree_path)
-            logger.info(f"Construction tree visualization saved to {construction_tree_path}")
-            print(f"Construction tree visualization saved to {construction_tree_path}")
+            # Use utility function for visualization
+            generate_visualizations(final_graph, viz_dir, timestamp, logger)
         except Exception as viz_error:
             logger.warning(f"Error generating visualizations: {viz_error}")
             print(f"Error generating visualizations: {viz_error}")
@@ -258,6 +317,9 @@ def main(cfg):
         print(f"Total entities discovered: {len(final_graph.nodes)}")
         print(f"Results saved to: {output_dir}")
         
+        # Ensure all resources are cleaned up
+        cleanup_resources()
+        
     except Exception as e:
         import traceback
         error_traceback = traceback.format_exc()
@@ -265,6 +327,9 @@ def main(cfg):
         logger.error(error_traceback)
         print(f"Error running experiment: {e}")
         print(error_traceback)
+        
+        # Make sure to clean up resources even in case of error
+        cleanup_resources()
         sys.exit(1)
 
 if __name__ == "__main__":
@@ -279,5 +344,12 @@ if __name__ == "__main__":
     os.environ["HYDRA_RUN_DIR"] = output_dir
     os.environ["HYDRA_OUTPUT_SUBDIR"] = "."
     
-    # Now import and run with Hydra
-    main() 
+    # Register cleanup at exit
+    atexit.register(cleanup_resources)
+    
+    try:
+        # Now import and run with Hydra
+        main()
+    finally:
+        # Ensure cleanup happens even if there's an exception during main
+        cleanup_resources() 
