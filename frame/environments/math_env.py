@@ -760,7 +760,15 @@ class MathEnv(gym.Env):
     
     def close(self):
         """Clean up environment resources."""
-        pass 
+        # Ensure the executor is shut down properly
+        if hasattr(self, 'executor') and self.executor is not None:
+            try:
+                self.executor.shutdown(wait=False)
+                self.executor = None
+            except Exception as e:
+                logger.error(f"Error shutting down executor: {e}")
+        # Call the parent class's close method
+        super().close()
 
     # TODO(George; 3/13): Remove this when we feel it is no longer necessary.
     def _debug_validate_all_actions(self) -> None:
