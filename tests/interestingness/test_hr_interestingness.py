@@ -10,8 +10,8 @@ The tests for each interestingness measure are in their respective files.
 This file serves as a central point to run all tests.
 """
 
-from frame.interestingness.comprehensibility import test_comprehensibility
-from frame.interestingness.parsimony import test_parsimony
+from frame.interestingness.hr.comprehensibility import test_comprehensibility
+from frame.interestingness.hr.parsimony import test_parsimony
 
 # Note(George; 3/13): Not really a test, mostly just run to make sure there's no errors presently.
 def main():
