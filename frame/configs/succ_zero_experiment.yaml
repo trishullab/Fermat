@@ -1,23 +1,54 @@
+# Experiment config for running with default policy
+# Inherits from the base succ_zero configuration
+
 defaults:
-  - _self_
-  - theory_building/production_rules: default  # Use all available rules
-  - theory_building/policy: heuristic
+  - succ_zero_base  # Inherit from base
+  - _self_  # Allow this config to override base values
+  - theory_building/policy: concept_biased_random  # Use the concept-biased random policy
   - override hydra/job_logging: default
   - override hydra/hydra_logging: default
 
-# Experiment settings
+# Experiment settings override
 experiment:
   name: "succ_zero_experiment"
   description: "Discover mathematical concepts starting from just successor and zero"
   num_episodes: 1
   seed: 42
-  max_steps: 80  # Run for 40 steps
+  max_steps: 80  # Run for 80 steps
 
 # Policy configuration
+# This configuration allows for switching to InterestingnessGuidedPolicy 
+# when interestingness_function_path is provided via command line
 policy:
+  # Default is to use the policy from theory_building
   _target_: ${theory_building.policy._target_}
   type: ${theory_building.policy.type}
   params: ${theory_building.policy.params}
+  
+  # Flag to generate a new interestingness function
+  generate_interestingness: False
+  
+  # Optional interestingness function path (can be set directly or via generate_interestingness)
+  # If specified, will use InterestingnessGuidedPolicy instead
+  interestingness_function_path: null  # Default to null
+  
+  # Settings for InterestingnessGuidedPolicy (only used if interestingness_function_path is provided)
+  concept_selection: "DIRECT_INTERESTINGNESS"
+  action_selection: "SIMULATE_AND_SCORE"
+  top_k_concepts: 5
+  temperature: 1.0
+  action_selection_params:
+    simulation_limit: 20
+
+# Switch to InterestingnessGuidedPolicy if interestingness_function_path is provided
+policy_interestingness_guided@policy(interestingness_function_path): 
+  _target_: frame.policies.interestingness_guided_policy.InterestingnessGuidedPolicy
+  concept_selection: ${policy.concept_selection}
+  action_selection: ${policy.action_selection}
+  interestingness_function_path: ${policy.interestingness_function_path}
+  top_k_concepts: ${policy.top_k_concepts}
+  temperature: ${policy.temperature}
+  action_selection_params: ${policy.action_selection_params}
 
 # Initial state configuration
 initial_state:
