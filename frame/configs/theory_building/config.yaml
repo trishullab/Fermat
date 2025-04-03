@@ -1,10 +1,29 @@
+# Base configuration for theory building experiments
+
 defaults:
-  - _self_
-  - policy@policy: random
-  - initial_state@initial_state: natural_numbers
-  - interestingness@interestingness: default  # Reuse existing interestingness configs
-  - override hydra/job_logging: colorlog
-  - override hydra/hydra_logging: colorlog
+  - initial_state: natural_numbers
+  - production_rules: default
+  - policy: concept_biased_random
+  - interestingness: default
+
+# Import configuration for initial graph
+initial_graph:
+  _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
+
+# Common experiment settings
+experiment:
+  max_steps: 100
+  num_episodes: 1
+  seed: 42
+
+# Rules configuration
+production_rules:
+  _target_: frame.productions.rules_registry.create_rules_from_config
+  
+# Logging configuration
+logging:
+  level: INFO
+  checkpoint_frequency: 10
 
 # Environment configuration
 environment:

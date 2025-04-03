@@ -13,8 +13,8 @@ params:
   
   # Interestingness measures to use
   interestingness_measures:
-    - _target_: frame.interestingness.comprehensibility.Comprehensibility
-    - _target_: frame.interestingness.parsimony.Parsimony
+    - _target_: frame.interestingness.hr.comprehensibility.Comprehensibility
+    - _target_: frame.interestingness.hr.parsimony.Parsimony
   
   # Weights for each interestingness measure (must match the number of measures)
   interestingness_weights: [0.5, 0.5]  # Equal weights for now
