@@ -73,6 +73,21 @@ class Z3TranslationGrammar(Grammar):
             self.declarations: typing.OrderedDict[str, typing.Callable[[Z3TranslationGrammar.Ctx], str]] = {}
             self.sub_programs: typing.List[Z3TranslationGrammar.Ctx] = []
             self.variables_declared_in_order : typing.List[int] = []
+            self.pending_arith_sub_expressions: typing.List[Z3TranslationGrammar.Ctx] = []
+            self.pending_logical_sub_expressions: typing.List[Z3TranslationGrammar.Ctx] = []
+        
+        def __str__(self):
+            vars_declared = [self.simple_id_to_var_id[i] for i in self.variables_declared_in_order]
+            declartions = [self.declarations[var_dec](self) for var_dec in vars_declared]
+            declartions = "\n".join(declartions)
+            arith = self.arith_expr(self) if self.arith_expr is not None else None
+            logical = self.logical_expr(self) if self.logical_expr is not None else None
+            assert arith is not None or logical is not None
+            expr = arith if arith is not None else logical
+            return f"""{declartions}\n{expr}"""
+        
+        def __repr__(self):
+            return self.__str__()
 
     grammar = """
 Prog: 
@@ -99,11 +114,6 @@ ArithExpr:
 | ArithExpr '%' ArithExpr {left, 3}
 | '('ArithExpr')';
 
-Declaration:
-   var ':=' NatVar '(' ')' EndLine
-|  var ':=' ArithExpr EndLine
-|  var ':=' Exec'(' Prog ')' EndLine;
-
 LogicalExpr:
     ArithExpr '==' ArithExpr {left, 1}
 |   ArithExpr '!=' ArithExpr {left, 1}
@@ -118,6 +128,13 @@ LogicalExpr:
 |  'Exists' '(' var ',' LogicalExpr ')'
 |  'IsMember' '(' ArithExpr ',' NatSet ')'
 |  'Not' '(' LogicalExpr ')';
+
+Declaration:
+   var ':=' NatVar '(' ')' EndLine
+|  var ':=' ArithExpr EndLine
+|  var ':=' LogicalExpr EndLine
+|  var ':=' Exec'(' Prog ')' EndLine;
+
 
 terminals
 NatSet: "NatSet";
@@ -152,6 +169,9 @@ num: /[-]*[0-9]+/;
         new_context = nodes[0]
         assert isinstance(new_context, Z3TranslationGrammar.Ctx)
         assert new_context.logical_expr is not None or new_context.arith_expr is not None
+        assert len(new_context.sub_programs) == 0, "Compiler Bug: Sub programs should be empty at this point."
+        assert len(new_context.pending_arith_sub_expressions) == 0, "Compiler Bug: Pending sub expressions should be empty at this point."
+        assert len(new_context.pending_logical_sub_expressions) == 0, "Compiler Bug: Pending sub expressions should be empty at this point."
         vars_in_scope = set(new_context.var_id_to_simple_id.keys())
         declarations_in_prog = set(new_context.declarations.keys())
         # All variables in the program should be declared
@@ -176,15 +196,22 @@ num: /[-]*[0-9]+/;
         else:
             raise Exception("Something went wrong in parsing both logical and arithmetic expressions are None")
     
+    def _merge_sub_expr_without_declaration_ctx(self, declaration_ctx: Ctx, sub_expr: Ctx) -> Ctx:
+        for simple_id, var_str_id in sub_expr.simple_id_to_var_id.items():
+            local_alias_id = declaration_ctx.var_id_to_simple_id.get(var_str_id, None)
+            if local_alias_id is None:
+                raise ValueError(f"User Error: Variable '{var_str_id}' is used in return expression, but not declared.")
+                # # Just track the alias in the declaration context
+                # # This can be some variable yet to be declared in some other part of the program
+                # declaration_ctx.simple_id_to_alias_id[simple_id] = simple_id
+            else:
+                declaration_ctx.simple_id_to_alias_id[simple_id] = local_alias_id
+
     def _merge_declaration_ctx_with_expr_ctx(self, declaration_ctx: Ctx, expr_ctx: Ctx) -> Ctx:
         # Merge the declarations and the expression by creating aliases
         declaration_ctx.arith_expr = expr_ctx.arith_expr
         declaration_ctx.logical_expr = expr_ctx.logical_expr
-        for simple_id, var_str_id in expr_ctx.simple_id_to_var_id.items():
-            local_alias_id = declaration_ctx.var_id_to_simple_id.get(var_str_id, None)
-            if local_alias_id is None:
-                raise ValueError(f"User Error: Variable '{var_str_id}' is used in return expression, but not declared.")
-            declaration_ctx.simple_id_to_alias_id[simple_id] = local_alias_id
+        self._merge_sub_expr_without_declaration_ctx(declaration_ctx, expr_ctx)
 
     def _parse_arith_prog(self, nodes, context:  Ctx) -> Ctx:
         assert len(nodes) == 3
@@ -194,6 +221,15 @@ num: /[-]*[0-9]+/;
         assert isinstance(expr_ctx, Z3TranslationGrammar.Ctx)
         assert declaration_ctx.logical_expr is None or declaration_ctx.arith_expr is None
         assert expr_ctx.logical_expr is None or expr_ctx.arith_expr is not None
+        while len(declaration_ctx.pending_arith_sub_expressions) > 0:
+            # Merge all the pending sub expressions
+            sub_expr = declaration_ctx.pending_arith_sub_expressions.pop(0)
+            assert isinstance(sub_expr, Z3TranslationGrammar.Ctx)
+            # Merge the declarations and the expression by creating aliases
+            self._merge_sub_expr_without_declaration_ctx(declaration_ctx, sub_expr)
+        # Optimization: We ignore all the pending logical sub expressions because
+        # they cannot be used in the arithmetic expression return
+        declaration_ctx.pending_logical_sub_expressions.clear()
         # Merge the declarations and the expression by creating aliases
         self._merge_declaration_ctx_with_expr_ctx(declaration_ctx, expr_ctx)
         return declaration_ctx
@@ -206,6 +242,20 @@ num: /[-]*[0-9]+/;
         assert isinstance(expr_ctx, Z3TranslationGrammar.Ctx)
         assert declaration_ctx.logical_expr is None or declaration_ctx.arith_expr is None
         assert expr_ctx.logical_expr is not None or expr_ctx.arith_expr is None
+        # We need to first merge all the arithmetic sub expressions
+        # As they can be used in the logical expression
+        while len(declaration_ctx.pending_arith_sub_expressions) > 0:
+            # Merge all the pending sub expressions
+            sub_expr = declaration_ctx.pending_arith_sub_expressions.pop(0)
+            assert isinstance(sub_expr, Z3TranslationGrammar.Ctx)
+            # Merge the declarations and the expression by creating aliases
+            self._merge_sub_expr_without_declaration_ctx(declaration_ctx, sub_expr)
+        while len(declaration_ctx.pending_logical_sub_expressions) > 0:
+            # Merge all the pending sub expressions
+            sub_expr = declaration_ctx.pending_logical_sub_expressions.pop(0)
+            assert isinstance(sub_expr, Z3TranslationGrammar.Ctx)
+            # Merge the declarations and the expression by creating aliases
+            self._merge_sub_expr_without_declaration_ctx(declaration_ctx, sub_expr)
         # Merge the declarations and the expression by creating aliases
         self._merge_declaration_ctx_with_expr_ctx(declaration_ctx, expr_ctx)
         return declaration_ctx
@@ -236,20 +286,44 @@ num: /[-]*[0-9]+/;
             new_context.logical_expr = lambda ctx: f"({nodes[0]}({nodes[2].logical_expr(ctx)}))"
             return new_context
         elif len(nodes) == 6:
-            assert nodes[0] in ["And", "Or", "Implies"]
-            left = nodes[2]
-            right = nodes[4]
-            assert isinstance(left, Z3TranslationGrammar.Ctx)
-            assert isinstance(right, Z3TranslationGrammar.Ctx)
-            for var_id, var_str_id in left.simple_id_to_var_id.items():
+            if nodes[0] in ["And", "Or", "Implies"]:
+                left = nodes[2]
+                right = nodes[4]
+                assert isinstance(left, Z3TranslationGrammar.Ctx)
+                assert isinstance(right, Z3TranslationGrammar.Ctx)
+                for var_id, var_str_id in left.simple_id_to_var_id.items():
+                    new_context.simple_id_to_var_id[var_id] = var_str_id
+                for var_id, var_str_id in right.simple_id_to_var_id.items():
+                    new_context.simple_id_to_var_id[var_id] = var_str_id
+                left = left.logical_expr
+                right = right.logical_expr
+                assert left is not None, f"Compiler Bug: Left expression is None: {nodes}"
+                assert right is not None, f"Compiler Bug: Right expression is None: {nodes}"
+                new_context.logical_expr = lambda ctx: f"({nodes[0]}({left(ctx)}, {right(ctx)}))"
+                return new_context
+            elif nodes[0] in ["ForAll", "Exists"]:
+                node = nodes[0]
+                if isinstance(node, typing.Tuple):
+                    assert len(node) == 2
+                    assert isinstance(node[0], int), f"Variable should have an integer id: {nodes}"
+                    assert isinstance(node[1], typing.Callable), f"Variable should have a callable id: {nodes}"
+                    temp_context = Z3TranslationGrammar.Ctx()
+                    temp_context.simple_id_to_var_id[node[0]] = node[1](context)
+                    temp_context.logical_expr = node[1]
+                quantified_statement = nodes[2]
+                assert isinstance(quantified_statement, Z3TranslationGrammar.Ctx)
+                for var_id, var_str_id in quantified_statement.simple_id_to_var_id.items():
+                    new_context.simple_id_to_var_id[var_id] = var_str_id
+                for var_id, var_str_id in temp_context.simple_id_to_var_id.items():
+                    new_context.simple_id_to_var_id[var_id] = var_str_id
+                new_context.logical_expr = lambda ctx: f"({nodes[0]}({temp_context.simple_id_to_var_id[node[0]]}, {quantified_statement.logical_expr(ctx)}))"
+                return new_context
+            assert nodes[0] == "IsMember", f"Compiler Bug: Invalid logical expression: {nodes}"
+            membership_expr = nodes[2]
+            assert isinstance(membership_expr, Z3TranslationGrammar.Ctx)
+            for var_id, var_str_id in membership_expr.simple_id_to_var_id.items():
                 new_context.simple_id_to_var_id[var_id] = var_str_id
-            for var_id, var_str_id in right.simple_id_to_var_id.items():
-                new_context.simple_id_to_var_id[var_id] = var_str_id
-            left = left.logical_expr
-            right = right.logical_expr
-            assert left is not None, f"Compiler Bug: Left expression is None: {nodes}"
-            assert right is not None, f"Compiler Bug: Right expression is None: {nodes}"
-            new_context.logical_expr = lambda ctx: f"({nodes[0]}({left(ctx)}, {right(ctx)}))"
+            new_context.logical_expr = lambda ctx: f"({nodes[0]}({membership_expr.arith_expr(ctx)}, {nodes[4]}))"
             return new_context
         else:
             raise ValueError(f"Invalid logical expression: {nodes}")
@@ -310,6 +384,8 @@ num: /[-]*[0-9]+/;
         assert nodes[1] == ":="
         declaration = None
         sub_program = None
+        pending_arith_sub_expr = None
+        pending_logical_sub_expr = None
         if nodes[2] == "NatVar":
             declaration = lambda ctx: f"{var_id_map(ctx)} = NatVar()"
         elif nodes[2] == "Exec":
@@ -325,11 +401,21 @@ num: /[-]*[0-9]+/;
             else:
                 raise ValueError("User Error: Invalid partial program: both logical and arithmetic expressions are None")
         else:
-            # This is an arithmetic expression
-            arith_expr_context = nodes[2]
-            assert isinstance(arith_expr_context, Z3TranslationGrammar.Ctx)
-            arith_expr = arith_expr_context.arith_expr
-            declaration = lambda ctx: f"{var_id_map(ctx)} = {arith_expr(ctx)}"
+            # This can be a logical or arithmetic expression
+            expr_context = nodes[2]
+            assert isinstance(expr_context, Z3TranslationGrammar.Ctx)
+            arith_expr = expr_context.arith_expr
+            logical_expr = expr_context.logical_expr
+            if logical_expr is not None:
+                assert arith_expr is None, f"Compiler Bug: Partial program has both logical and arithmetic expressions."
+                pending_logical_sub_expr = expr_context
+                declaration = lambda ctx: f"{var_id_map(ctx)} = {logical_expr(ctx)}"
+            elif arith_expr is not None:
+                assert logical_expr is None, f"Compiler Bug: Partial program has both logical and arithmetic expressions."
+                pending_arith_sub_expr = expr_context
+                declaration = lambda ctx: f"{var_id_map(ctx)} = {arith_expr(ctx)}"
+            else:
+                raise Exception(f"Compiler Bug: Both logical and arithmetic expressions are None: {nodes}")
         # Declare the variable in a brand new context
         new_context = Z3TranslationGrammar.Ctx()
         new_context.simple_id_to_var_id[var_id_int] = var_id_str
@@ -342,6 +428,12 @@ num: /[-]*[0-9]+/;
         if sub_program is not None:
             # Add the sub program to the new context
             new_context.sub_programs.append(sub_program)
+        if pending_arith_sub_expr is not None:
+            # Add the pending arithmetic sub expression to the new context
+            new_context.pending_arith_sub_expressions.append(pending_arith_sub_expr)
+        if pending_logical_sub_expr is not None:
+            # Add the pending logical sub expression to the new context
+            new_context.pending_logical_sub_expressions.append(pending_logical_sub_expr)
         return new_context
 
     def flatten_list_recursively(self, lst):
@@ -428,14 +520,16 @@ num: /[-]*[0-9]+/;
                     self._merge_declaration_ctx_with_expr_ctx(merged_context, sub_prog_context)
                 self._merge_program_context(context, merged_context, prog_context) # Merge the declarations first
                 self._merge_declaration_ctx_with_expr_ctx(merged_context, prog_context) # Merge the declarations and the expression by creating aliases
+                merged_context.pending_arith_sub_expressions.extend(prog_context.pending_arith_sub_expressions)
+                merged_context.pending_logical_sub_expressions.extend(prog_context.pending_logical_sub_expressions)
                 merged_context.main_var_id = var_str_id
             return merged_context
         else:
             raise ValueError(f"Invalid declaration: {nodes}")
                 
     def _parse_var(self, nodes, context:  Ctx) -> typing.Tuple[int, typing.Callable[[Ctx], str]]:
-        assert len(nodes) == 1
-        var_name = str(nodes[0]).strip()
+        assert isinstance(nodes, str)
+        var_name = str(nodes).strip()
         if var_name in Z3TranslationGrammar.keywords:
             raise ValueError(f"User Error: A keyword '{var_name}' cannot be used as a variable name.")
         if any(var_name.startswith(keyword) for keyword in Z3TranslationGrammar.keywords):
@@ -450,6 +544,10 @@ num: /[-]*[0-9]+/;
                 assert alias_id is not None, f"Compiler Bug: Variable '{var_name}' is was not registered in the local context."
                 # Match the variable name with the aliases in the local context
                 var_str_id = ctx.simple_id_to_var_id.get(alias_id, None)
+                # A Bug Prone Hack if uncommented
+                # if var_str_id is None:
+                #     # Now just load the var_str_id from the global context
+                #     var_str_id = context.simple_id_to_var_id.get(alias_id, None)
                 assert var_str_id is not None, f"Compiler Bug: Variable '{var_name}' is was registered in the local context. But alias was not assigned."
             return var_str_id
         # Check if the variable is already declared
@@ -547,6 +645,13 @@ x := Exec(
    return y + 1
 );
 return x + y
+""",
+"""
+x := NatVar();
+y := NatVar();
+z := NatVar();
+x_plus_y := x + y;
+return Implies(z == x_plus_y, Implies(x_plus_y + z == 2*z, z - x - y == 0))
 """
     ]
     grammar = Z3TranslationGrammar()
