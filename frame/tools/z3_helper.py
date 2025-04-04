@@ -57,6 +57,7 @@ z3_pythonic_dsl_result = z3_pythonic_dsl_solver.check()
 
 class Z3TranslationGrammar(Grammar):
     Z3TranslationGrammarResult = namedtuple("Z3TranslationGrammarResult", ["is_logical", "is_arith", "proved", "timed_out", "constraints","expr"])
+    SubExpr = namedtuple("SubExpr", ["simple_id", "var_str_id", "ctx_fun"])
     class Ctx:
         def __init__(self):
             # self.variables_to_id: typing.Dict[str, str] = {}
@@ -64,11 +65,14 @@ class Z3TranslationGrammar(Grammar):
             # self.simple_id_to_var_name: typing.OrderedDict[int, str] = {}
             self.simple_id_to_var_id: typing.OrderedDict[int, str] = {}
             self.var_id_to_simple_id: typing.OrderedDict[str, int] = {}
+            self.simple_id_to_alias_id: typing.OrderedDict[int, int] = {}
             self.var_count = 0
             self.main_var_id : typing.Optional[str] = None
             self.logical_expr : typing.Callable[[Z3TranslationGrammar.Ctx], str] = None
             self.arith_expr : typing.Callable[[Z3TranslationGrammar.Ctx], str] = None
             self.declarations: typing.OrderedDict[str, typing.Callable[[Z3TranslationGrammar.Ctx], str]] = {}
+            self.sub_programs: typing.List[Z3TranslationGrammar.Ctx] = []
+            self.variables_declared_in_order : typing.List[int] = []
 
     grammar = """
 Prog: 
@@ -97,7 +101,6 @@ ArithExpr:
 
 Declaration:
    var ':=' NatVar '(' ')' EndLine
-|  var ':=' Nat '(' Quote ArithExpr Quote ')' EndLine
 |  var ':=' ArithExpr EndLine
 |  var ':=' Exec'(' Prog ')' EndLine;
 
@@ -154,7 +157,16 @@ num: /[-]*[0-9]+/;
         # All variables in the program should be declared
         for var in vars_in_scope:
             if var not in declarations_in_prog:
-                raise ValueError(f"Error: Variable '{var}' is used but not declared.")
+                # Check if the var is just an alias
+                # The variable is not an alias, and not declared but still in scope
+                raise Exception(f"Compiler Bug: Variable '{var}' is neither declared nor an alias. Some buug with registering the variable.")
+        # Check if all the variables in order are declared
+        for var in new_context.variables_declared_in_order:
+            if var not in new_context.simple_id_to_var_id:
+                raise Exception(f"Compiler Bug: Variable '{var}' is not declared in the program. Some buug with registering the variable.")
+            var_str_id = new_context.simple_id_to_var_id[var]
+            if var_str_id not in new_context.declarations:
+                raise Exception(f"Compiler Bug: Variable '{var_str_id}' is not declared in the program. Some buug with registering the variable.")
         if new_context.logical_expr is not None:
             assert new_context.arith_expr is None
             return new_context
@@ -164,61 +176,129 @@ num: /[-]*[0-9]+/;
         else:
             raise Exception("Something went wrong in parsing both logical and arithmetic expressions are None")
     
+    def _merge_declaration_ctx_with_expr_ctx(self, declaration_ctx: Ctx, expr_ctx: Ctx) -> Ctx:
+        # Merge the declarations and the expression by creating aliases
+        declaration_ctx.arith_expr = expr_ctx.arith_expr
+        declaration_ctx.logical_expr = expr_ctx.logical_expr
+        for simple_id, var_str_id in expr_ctx.simple_id_to_var_id.items():
+            local_alias_id = declaration_ctx.var_id_to_simple_id.get(var_str_id, None)
+            if local_alias_id is None:
+                raise ValueError(f"User Error: Variable '{var_str_id}' is used in return expression, but not declared.")
+            declaration_ctx.simple_id_to_alias_id[simple_id] = local_alias_id
+
     def _parse_arith_prog(self, nodes, context:  Ctx) -> Ctx:
         assert len(nodes) == 3
-        new_context = nodes[0]
-        assert isinstance(new_context, Z3TranslationGrammar.Ctx)
-        assert new_context.logical_expr is None
-        new_context.arith_expr = nodes[2]
-        return new_context
+        declaration_ctx = nodes[0]
+        assert isinstance(declaration_ctx, Z3TranslationGrammar.Ctx)
+        expr_ctx = nodes[2]
+        assert isinstance(expr_ctx, Z3TranslationGrammar.Ctx)
+        assert declaration_ctx.logical_expr is None or declaration_ctx.arith_expr is None
+        assert expr_ctx.logical_expr is None or expr_ctx.arith_expr is not None
+        # Merge the declarations and the expression by creating aliases
+        self._merge_declaration_ctx_with_expr_ctx(declaration_ctx, expr_ctx)
+        return declaration_ctx
     
     def _parse_logical_prog(self, nodes, context: Ctx) -> Ctx:
         assert len(nodes) == 3
-        new_context = nodes[0]
-        assert isinstance(new_context, Z3TranslationGrammar.Ctx)
-        assert new_context.arith_expr is None
-        new_context.logical_expr = nodes[2]
-        return new_context
+        declaration_ctx = nodes[0]
+        assert isinstance(declaration_ctx, Z3TranslationGrammar.Ctx)
+        expr_ctx = nodes[2]
+        assert isinstance(expr_ctx, Z3TranslationGrammar.Ctx)
+        assert declaration_ctx.logical_expr is None or declaration_ctx.arith_expr is None
+        assert expr_ctx.logical_expr is not None or expr_ctx.arith_expr is None
+        # Merge the declarations and the expression by creating aliases
+        self._merge_declaration_ctx_with_expr_ctx(declaration_ctx, expr_ctx)
+        return declaration_ctx
     
-    def _parse_logical_expr(self, nodes, context: Ctx) -> typing.Callable[[Ctx], str]:
+    def _parse_logical_expr(self, nodes, context: Ctx) -> Ctx:
         assert len(nodes) == 3 or len(nodes) == 4 or len(nodes) == 6
+        new_context = Z3TranslationGrammar.Ctx()
         if len(nodes) == 3:
             assert nodes[1] in ["==", "!=", ">", "<", ">=", "<="]
-            return lambda ctx: f"({nodes[0](ctx)} {nodes[1]} {nodes[2](ctx)})"
+            left = nodes[0]
+            right = nodes[2]
+            assert isinstance(left, Z3TranslationGrammar.Ctx)
+            assert isinstance(right, Z3TranslationGrammar.Ctx)
+            for var_id, var_str_id in left.simple_id_to_var_id.items():
+                new_context.simple_id_to_var_id[var_id] = var_str_id
+            for var_id, var_str_id in right.simple_id_to_var_id.items():
+                new_context.simple_id_to_var_id[var_id] = var_str_id
+            left = left.arith_expr
+            right = right.arith_expr
+            assert left is not None
+            assert right is not None
+            new_context.logical_expr = lambda ctx: f"({left(ctx)} {nodes[1]} {right(ctx)})"
+            return new_context
         elif len(nodes) == 4:
             assert nodes[0] == "Not"
-            return lambda ctx: f"Not({nodes[2](ctx)})"
+            assert isinstance(nodes[2], Z3TranslationGrammar.Ctx)
+            new_context.simple_id_to_var_id = nodes[2].simple_id_to_var_id
+            new_context.logical_expr = lambda ctx: f"({nodes[0]}({nodes[2].logical_expr(ctx)}))"
+            return new_context
         elif len(nodes) == 6:
             assert nodes[0] in ["And", "Or", "Implies"]
-            return lambda ctx: f"({nodes[0]}({nodes[2](ctx)}, {nodes[4](ctx)}))"
+            left = nodes[2]
+            right = nodes[4]
+            assert isinstance(left, Z3TranslationGrammar.Ctx)
+            assert isinstance(right, Z3TranslationGrammar.Ctx)
+            for var_id, var_str_id in left.simple_id_to_var_id.items():
+                new_context.simple_id_to_var_id[var_id] = var_str_id
+            for var_id, var_str_id in right.simple_id_to_var_id.items():
+                new_context.simple_id_to_var_id[var_id] = var_str_id
+            left = left.logical_expr
+            right = right.logical_expr
+            assert left is not None, f"Compiler Bug: Left expression is None: {nodes}"
+            assert right is not None, f"Compiler Bug: Right expression is None: {nodes}"
+            new_context.logical_expr = lambda ctx: f"({nodes[0]}({left(ctx)}, {right(ctx)}))"
+            return new_context
         else:
             raise ValueError(f"Invalid logical expression: {nodes}")
 
-    def _parse_arith_expr(self, nodes, context) -> typing.Callable[[Ctx], str]:
+    def _parse_arith_expr(self, nodes, context) -> Ctx:
+        new_context = Z3TranslationGrammar.Ctx()
         if len(nodes) == 1:
             node = nodes[0]
             if isinstance(node, typing.Tuple):
                 assert len(node) == 2
                 assert isinstance(node[0], int), f"Variable should have an integer id: {nodes}"
                 assert isinstance(node[1], typing.Callable), f"Variable should have a callable id: {nodes}"
-                return lambda ctx: node[1](ctx)
+                new_context.simple_id_to_var_id[node[0]] = node[1](context)
+                new_context.arith_expr = node[1]
+                return new_context
             else:
                 assert isinstance(node, int), f"Invalid arithmetic expression: {nodes}"
-                return lambda ctx: str(node)
+                new_context.arith_expr = lambda ctx: str(node)
+                return new_context
         elif len(nodes) == 3:
             if  nodes[0] == "(" and nodes[2] == ")":
                 if isinstance(nodes[1], str) or isinstance(nodes[1], int):
-                    return lambda ctx: str(nodes[1])
+                    new_context.arith_expr = lambda ctx: str(nodes[1])
+                    return new_context
                 else:
-                    return lambda ctx: f"({nodes[1](ctx)})"
+                    assert isinstance(nodes[1], Z3TranslationGrammar.Ctx)
+                    new_context.simple_id_to_var_id = nodes[1].simple_id_to_var_id
+                    new_context.arith_expr = lambda ctx: f"({nodes[1].arith_expr(ctx)})"
+                    return new_context
             else:
                 left = nodes[0]
                 right = nodes[2]
-                return lambda ctx: f"({left(ctx)} {nodes[1]} {right(ctx)})"
+                assert isinstance(left, Z3TranslationGrammar.Ctx)
+                assert isinstance(right, Z3TranslationGrammar.Ctx)
+                assert nodes[1] in ["+", "-", "*", "/", "%"]
+                for var_id, var_str_id in left.simple_id_to_var_id.items():
+                    new_context.simple_id_to_var_id[var_id] = var_str_id
+                for var_id, var_str_id in right.simple_id_to_var_id.items():
+                    new_context.simple_id_to_var_id[var_id] = var_str_id
+                left = left.arith_expr
+                right = right.arith_expr
+                assert left is not None, f"Compiler Bug: Left expression is None: {nodes}"
+                assert right is not None, f"Compiler Bug: Right expression is None: {nodes}"
+                new_context.arith_expr = lambda ctx: f"({left(ctx)} {nodes[1]} {right(ctx)})"
+                return new_context
         else:
             raise ValueError(f"Invalid arithmetic expression: {nodes}")
 
-    def _parse_declaration(self, nodes, context:  Ctx) -> typing.Tuple[Ctx, typing.Callable[[Ctx], str]]:
+    def _parse_declaration(self, nodes, context:  Ctx) -> Ctx:
         assert len(nodes) >= 3
         assert isinstance(nodes[0], tuple)
         assert len(nodes[0]) == 2
@@ -228,44 +308,41 @@ num: /[-]*[0-9]+/;
         assert var_id_int < context.var_count
         var_id_str = var_id_map(context)
         assert nodes[1] == ":="
+        declaration = None
+        sub_program = None
+        if nodes[2] == "NatVar":
+            declaration = lambda ctx: f"{var_id_map(ctx)} = NatVar()"
+        elif nodes[2] == "Exec":
+            partial_prog = nodes[4]
+            sub_program = partial_prog
+            assert isinstance(sub_program, Z3TranslationGrammar.Ctx)
+            if partial_prog.logical_expr is not None:
+                assert partial_prog.arith_expr is None, f"Compiler Bug: Partial program has both logical and arithmetic expressions."
+                declaration = lambda ctx: f"{var_id_map(ctx)} = {partial_prog.logical_expr(ctx)}"
+            elif partial_prog.arith_expr is not None:
+                assert partial_prog.logical_expr is None, f"Compiler Bug: Partial program has both logical and arithmetic expressions."
+                declaration = lambda ctx: f"{var_id_map(ctx)} = {partial_prog.arith_expr(ctx)}"
+            else:
+                raise ValueError("User Error: Invalid partial program: both logical and arithmetic expressions are None")
+        else:
+            # This is an arithmetic expression
+            arith_expr_context = nodes[2]
+            assert isinstance(arith_expr_context, Z3TranslationGrammar.Ctx)
+            arith_expr = arith_expr_context.arith_expr
+            declaration = lambda ctx: f"{var_id_map(ctx)} = {arith_expr(ctx)}"
         # Declare the variable in a brand new context
         new_context = Z3TranslationGrammar.Ctx()
         new_context.simple_id_to_var_id[var_id_int] = var_id_str
         new_context.var_id_to_simple_id[var_id_str] = var_id_int
         new_context.main_var_id = var_id_str
-        if nodes[2] == "NatVar":
-            return new_context, lambda ctx: f"{var_id_map(ctx)} = NatVar()"
-        elif nodes[2] == "Nat":
-            assert len(nodes) == 9
-            arith_expr = nodes[5]
-            return new_context, lambda ctx: f"{var_id_map(ctx)} = Nat('{arith_expr(ctx)}')"
-        elif nodes[2] == "Exec":
-            partial_prog = nodes[4]
-            assert isinstance(partial_prog, Z3TranslationGrammar.Ctx)
-            # Add declaration for the current variable
-            declarations_in_partial_prog = set(partial_prog.declarations.keys())
-            for var in declarations_in_partial_prog:
-                simple_id_in_partial_prog = partial_prog.var_id_to_simple_id[var]
-                new_var_id_str = var
-                if var == var_id_str:
-                    # Rename the declared variable in the partial program
-                    new_var_id_str = f"promoted_{var}"
-                new_context.simple_id_to_var_id[simple_id_in_partial_prog] = new_var_id_str
-                new_context.var_id_to_simple_id[new_var_id_str] = simple_id_in_partial_prog
-                # NOTE: context is the global context, and does not have the variable in scope
-                # Hence no one to one mapping from var_id_str to simple_id
-                context.simple_id_to_var_id[simple_id_in_partial_prog] = new_var_id_str
-            if partial_prog.logical_expr is not None:
-                assert partial_prog.arith_expr is None, f"Error: Partial program has both logical and arithmetic expressions."
-                return new_context, lambda ctx: f"{var_id_map(ctx)} = {partial_prog.logical_expr(ctx)}"
-            elif partial_prog.arith_expr is not None:
-                assert partial_prog.logical_expr is None, f"Error: Partial program has both logical and arithmetic expressions."
-                return new_context, lambda ctx: f"{var_id_map(ctx)} = {partial_prog.arith_expr(ctx)}"
-            else:
-                raise ValueError("Error: Invalid partial program: both logical and arithmetic expressions are None")
-        else:
-            # This is an arithmetic expression
-            return new_context, lambda ctx: f"{var_id_map(ctx)} = {nodes[2](ctx)}"
+        # Add the declaration to the new context
+        new_context.declarations[var_id_str] = declaration
+        assert len(new_context.variables_declared_in_order) == 0
+        new_context.variables_declared_in_order.append(var_id_int)
+        if sub_program is not None:
+            # Add the sub program to the new context
+            new_context.sub_programs.append(sub_program)
+        return new_context
 
     def flatten_list_recursively(self, lst):
         # Change it to a heap based approach to avoid recursion limit
@@ -274,13 +351,55 @@ num: /[-]*[0-9]+/;
         else:
             return [lst]
 
+    def _merge_program_context(self, global_context: Ctx, main_context: Ctx, sub_context: Ctx, allow_promotion: bool = False):
+        vars_in_sub_prog = set(sub_context.declarations.keys())
+        var_name_prefix = "promoted_"
+        for sub_prog_var in vars_in_sub_prog:
+            new_var_str_id = sub_prog_var
+            simple_var_id = sub_context.var_id_to_simple_id[sub_prog_var]
+            if allow_promotion:
+                new_var_str_id = f"{var_name_prefix}{sub_prog_var}"
+                # We change the name of the variable in the sub program
+                sub_context.simple_id_to_var_id[simple_var_id] = new_var_str_id
+                sub_context.var_id_to_simple_id[new_var_str_id] = simple_var_id
+                del sub_context.var_id_to_simple_id[sub_prog_var]
+                global_context.simple_id_to_var_id[simple_var_id] = new_var_str_id
+            else:
+                if sub_prog_var in main_context.var_id_to_simple_id and not allow_promotion:
+                    # We cannot change the name of the variable in the sub program
+                    # So we promote the conflict variable in the main context/program
+                    temp_var_str_id = f"{var_name_prefix}{sub_prog_var}"
+                    old_simple_var_id = main_context.var_id_to_simple_id[sub_prog_var]
+                    main_context.simple_id_to_var_id[old_simple_var_id] = temp_var_str_id
+                    main_context.var_id_to_simple_id[temp_var_str_id] = old_simple_var_id
+                    del main_context.var_id_to_simple_id[sub_prog_var]
+                    global_context.simple_id_to_var_id[old_simple_var_id] = temp_var_str_id
+            main_context.simple_id_to_var_id[simple_var_id] = new_var_str_id
+            main_context.var_id_to_simple_id[new_var_str_id] = simple_var_id
+            main_context.var_count += 1
+            main_context.declarations[new_var_str_id] = sub_context.declarations[sub_prog_var]
+            # NOTE: context is the global context, and does not have the variable in scope
+            # Hence no one to one mapping from var_id_str to simple_id
+            global_context.simple_id_to_var_id[simple_var_id] = new_var_str_id
+        for alias_id, simple_var_id in sub_context.simple_id_to_alias_id.items():
+            # Add corresponding alias in the main context
+            assert simple_var_id in main_context.simple_id_to_var_id, f"Compiler Bug: Alias '{alias_id}' is not in the main context."
+            main_context.simple_id_to_alias_id[alias_id] = simple_var_id
+            new_var_str_id = main_context.simple_id_to_var_id[simple_var_id]
+            # Take this opportunity to change the name of the variable in the global context too
+            global_context.simple_id_to_var_id[alias_id] = new_var_str_id
+        for variable_declared_in_order in sub_context.variables_declared_in_order:
+            # Add the variable to the main context
+            assert variable_declared_in_order not in main_context.variables_declared_in_order, f"Compiler Bug: Variable '{variable_declared_in_order}' is already declared in the main context."
+            main_context.variables_declared_in_order.append(variable_declared_in_order)
+
     def _parse_declarations(self, nodes, context:  Ctx) -> typing.Optional[Ctx]:
         if isinstance(nodes, list):
             if len(nodes) == 0:
                 return None
             # Flatten the list of nodes
             nodes = self.flatten_list_recursively(nodes)
-            assert all(isinstance(node, typing.Tuple) or isinstance(node, Z3TranslationGrammar.Ctx) or node is None for node in nodes)
+            assert all(isinstance(node, Z3TranslationGrammar.Ctx) or node is None for node in nodes)
             # Filter out None values
             nodes = [node for node in nodes if node is not None]
             var_in_scope_set = set()
@@ -288,22 +407,14 @@ num: /[-]*[0-9]+/;
             var_contexts : typing.List[Z3TranslationGrammar.Ctx] = []
             var_declarations : typing.List[typing.Callable[[Z3TranslationGrammar.Ctx], str]] = []
             for node in nodes:
-                if isinstance(node, tuple):
-                    assert len(node) == 2
-                    new_context = node[0]
-                    assert isinstance(new_context, Z3TranslationGrammar.Ctx)
-                    declaration = node[1]
-                    assert isinstance(declaration, typing.Callable)
-                elif isinstance(node, Z3TranslationGrammar.Ctx):
-                    new_context = node
-                    assert isinstance(new_context, Z3TranslationGrammar.Ctx)
-                    declaration = None
-                else:
-                    raise ValueError(f"Invalid declaration: {node}")
+                new_context = node
+                assert isinstance(new_context, Z3TranslationGrammar.Ctx)
+                assert new_context.main_var_id is not None
+                declaration = new_context.declarations[new_context.main_var_id]
                 var_str_id = new_context.main_var_id
                 assert isinstance(var_str_id, str), f"Invalid variable id: {var_str_id}"
                 if var_str_id in var_in_scope_set:
-                    raise ValueError(f"Error: Variable '{var_str_id}' is declared multiple times in the same scope.")
+                    raise ValueError(f"User Error: Variable '{var_str_id}' is declared multiple times in the same local scope.")
                 else:
                     var_in_scope_set.add(var_str_id)
                     vars_in_scope.append(var_str_id)
@@ -311,24 +422,13 @@ num: /[-]*[0-9]+/;
                     var_declarations.append(declaration)
             merged_context = Z3TranslationGrammar.Ctx()
             for var_str_id, prog_context, declaration in zip(vars_in_scope, var_contexts, var_declarations):
-                simple_var_id = prog_context.var_id_to_simple_id[var_str_id]
-                new_var_str_id = var_str_id
-                if var_str_id not in merged_context.simple_id_to_var_id:
-                    new_var_str_id = var_str_id
-                else:
-                    new_var_str_id = f"local_{var_str_id}"
-                if declaration is not None:
-                    merged_context.declarations[new_var_str_id] = declaration
-                else:
-                    merged_context.declarations[new_var_str_id] = prog_context.declarations[var_str_id]
-                merged_context.simple_id_to_var_id[simple_var_id] = new_var_str_id
-                merged_context.var_id_to_simple_id[new_var_str_id] = simple_var_id
-                merged_context.var_count += 1
-                # NOTE: context is the global context, and does not have the variable in scope
-                # Hence no one to one mapping from var_id_str to simple_id
-                context.simple_id_to_var_id[simple_var_id] = new_var_str_id
-                if merged_context.main_var_id is None:
-                    merged_context.main_var_id = new_var_str_id
+                for sub_prog_context in prog_context.sub_programs:
+                    # Merge any subprograms needed for the current declaration first
+                    self._merge_program_context(context, merged_context, sub_prog_context, allow_promotion=True)
+                    self._merge_declaration_ctx_with_expr_ctx(merged_context, sub_prog_context)
+                self._merge_program_context(context, merged_context, prog_context) # Merge the declarations first
+                self._merge_declaration_ctx_with_expr_ctx(merged_context, prog_context) # Merge the declarations and the expression by creating aliases
+                merged_context.main_var_id = var_str_id
             return merged_context
         else:
             raise ValueError(f"Invalid declaration: {nodes}")
@@ -337,14 +437,23 @@ num: /[-]*[0-9]+/;
         assert len(nodes) == 1
         var_name = str(nodes[0]).strip()
         if var_name in Z3TranslationGrammar.keywords:
-            raise ValueError(f"Error: A keyword '{var_name}' cannot be used as a variable name.")
+            raise ValueError(f"User Error: A keyword '{var_name}' cannot be used as a variable name.")
         if any(var_name.startswith(keyword) for keyword in Z3TranslationGrammar.keywords):
-            raise ValueError(f"Error: A variable name '{var_name}' cannot have a keyword as a prefix.")
+            raise ValueError(f"User Error: A variable name '{var_name}' cannot have a keyword as a prefix.")
         simple_id = context.var_count
         context.var_count += 1
         context.simple_id_to_var_id[simple_id] = var_name
+        def _get_var_id(ctx: Z3TranslationGrammar.Ctx) -> str:
+            var_str_id = ctx.simple_id_to_var_id.get(simple_id, None)
+            if var_str_id is None:
+                alias_id = ctx.simple_id_to_alias_id.get(simple_id, None)
+                assert alias_id is not None, f"Compiler Bug: Variable '{var_name}' is was not registered in the local context."
+                # Match the variable name with the aliases in the local context
+                var_str_id = ctx.simple_id_to_var_id.get(alias_id, None)
+                assert var_str_id is not None, f"Compiler Bug: Variable '{var_name}' is was registered in the local context. But alias was not assigned."
+            return var_str_id
         # Check if the variable is already declared
-        return simple_id, lambda _: context.simple_id_to_var_id[simple_id]
+        return simple_id, _get_var_id
 
     def get_action(self, inp=None):
         ctx = Z3TranslationGrammar.Ctx()
@@ -363,12 +472,15 @@ num: /[-]*[0-9]+/;
     
     def interpret_result(self, result) -> Z3TranslationGrammarResult:
         assert isinstance(result, Z3TranslationGrammar.Ctx), f"Result must be a Z3.Ctx object. Got {type(result)}"
-        constraints = "\n".join([dec(result) for dec in result.declarations.values()])
+        simple_var_id_in_order = [var_id for var_id in result.variables_declared_in_order]
+        ordered_declaration = [result.simple_id_to_var_id[var_id] for var_id in simple_var_id_in_order]
+        ordered_declaration_values = [result.declarations[var](result) for var in ordered_declaration]
+        constraints = "\n".join(ordered_declaration_values)
         expr = result.logical_expr if result.logical_expr is not None else result.arith_expr
         if expr is not None:
             expr = expr(result)
         else:
-            raise Exception("Error: Something wrong in the grammar. No expression found.")
+            raise Exception("Compiler Bug: Something wrong in the grammar. No expression found.")
         if result.logical_expr is not None:
             z3_dsl = Z3PythonicDSL()
             return Z3TranslationGrammar.Z3TranslationGrammarResult(
@@ -390,41 +502,51 @@ num: /[-]*[0-9]+/;
                 expr=expr
             )
         else:
-            raise ValueError("Error: Something wrong in the grammar. No expression found.")
+            raise Exception("Compiler Bug: Something wrong in the grammar. No expression found.")
 
     def run(self, code: str) -> Z3TranslationGrammarResult:
         return super().run(code, None)
 
 if __name__ == "__main__":
     programs = [
-# """
-# x := NatVar();
-# y := NatVar();
-# return x + y >= 0
-# """,
-# """
-# x := NatVar();
-# y := Exec(
-#     x := NatVar();
-#     return 2*x
-# );
-# return ((2*x + y) % 2) == 0
-# """,
-# """
-# x := NatVar();
-# y := NatVar();
-# return x * y
-# """,
+"""
+x := NatVar();
+y := NatVar();
+return x + y >= 0
+""",
+"""
+x := NatVar();
+y := Exec(
+    x := NatVar();
+    return 2*x
+);
+return ((2*x + y) % 2) == 0
+""",
+"""
+x := NatVar();
+y := NatVar();
+return x * y
+""",
+"""
+x := Exec(
+    y := Exec(
+        x := NatVar();
+        return x + 1);
+   return y + 1
+);
+return x
+""",
 """
 y := Exec(
-   x := NatVar();
-   return x + 1
-);
+    x := NatVar();
+    return x + 1);
 x := Exec(
-   x := Nat('y');
-   return x + 1
+    y := Exec(
+        x := NatVar();
+        return x + 1);
+   return y + 1
 );
-return x == y + 2
+return x + y
 """
     ]
     grammar = Z3TranslationGrammar()
@@ -433,10 +555,15 @@ return x == y + 2
         run_result = grammar.run(program)
         contraints = run_result.constraints
         expr = run_result.expr
-        print(f"Program:\n {program}")
-        print(f"Z3 Low level:\n{contraints}\n{expr}")
+        print(f"Program:")
+        print('-'*50)
+        print(program)
+        print(f"Z3 Low level:")
+        print('-'*50)
+        print(f"{contraints}\n{expr}")
         print(f"Expression Type: {'Logical' if run_result.is_logical else 'Arithmetic'}")
         print("Proof:" + f"{'found' if run_result.proved else 'failed'}")
+        print("========================================")
 
 
     z3_dsl = Z3PythonicDSL()
