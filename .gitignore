@@ -43,6 +43,7 @@ logs/
 checkpoints/
 secrets/
 .conda/
+frame/interestingness/learning/generated_programs/
 
 # Jupyter
 .ipynb_checkpoints
@@ -57,6 +58,7 @@ htmlcov/
 
 # Secrets
 .secrets 
+secrets/
 
 # Packages 
 packages/

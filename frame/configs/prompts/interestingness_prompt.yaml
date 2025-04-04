@@ -1,0 +1,106 @@
+title: "Prompt for Generating Mathematical Interestingness Functions"
+
+introduction: "You will create a function to evaluate the interestingness of mathematical concepts and theorems. This function will help focus exploratory search on the most promising directions in mathematical discovery."
+
+context: "In automated mathematical discovery, we need to evaluate entities (concepts or theorems) based on how interesting they are. Your task is to create a function that scores mathematical entities on a scale from 0 (least interesting) to 1 (most interesting). The function will be used by a policy that decides which concepts to explore further."
+
+primitives_intro: "You have access to the following primitive functions that can be used in your interestingness function. Each primitive provides some information about a mathematical entity in the knowledge graph:"
+
+task: "Write a Python function called `calculate_interestingness` that takes an entity_id and a knowledge graph, and returns a float between 0 and 1 representing how interesting the entity is. Use the primitive functions to extract relevant features and combine them in a meaningful way.
+
+Your function should aim to identify entities that are:
+1. Not too simple and not too complex
+2. Likely to be fruitful for further exploration
+3. Have characteristics that mathematicians would find interesting
+4. Possess a good balance of generality and specificity
+
+You can use mathematical operations (arithmetic, min/max, etc.) and common Python libraries like math and numpy to combine the primitives in a way that captures interestingness."
+
+template: "def calculate_interestingness(entity_id: str, graph: KnowledgeGraph) -> float:
+    \"\"\"
+    Calculate the interestingness of a mathematical entity.
+    
+    Args:
+        entity_id: The ID of the entity in the knowledge graph
+        graph: The knowledge graph containing all mathematical entities
+        
+    Returns:
+        A float between 0 and 1 representing how interesting the entity is,
+        where 0 is least interesting and 1 is most interesting
+    \"\"\"
+    # Implement your interestingness scoring here
+    # ...
+    
+    # Return a value between 0 and 1
+    return score"
+
+closing: "Make sure your function handles potential errors gracefully, for example by catching exceptions when calling primitives. The function should always return a valid float between 0 and 1, even if there are unexpected inputs or errors."
+
+primitive_categories:
+  "Graph Structure Primitives":
+    description: "These primitives extract information about the entity's position in the knowledge graph."
+    primitives:
+      - name: "get_num_ancestors"
+        return_type: "int"
+        description: "Returns the total number of ancestor nodes."
+      - name: "get_num_descendants"
+        return_type: "int"
+        description: "Returns the total number of descendant nodes."
+      - name: "get_construction_depth"
+        return_type: "int"
+        description: "Returns the longest path from a root node."
+      - name: "get_in_degree"
+        return_type: "int"
+        description: "Returns the number of direct parent nodes."
+      - name: "get_out_degree"
+        return_type: "int"
+        description: "Returns the number of direct child nodes."
+      - name: "get_construction_history_rule_names"
+        return_type: "List[str]"
+        description: "Returns a list of rule names used in construction history."
+  
+  "Entity Attribute Primitives":
+    description: "These primitives extract information about the entity's attributes."
+    primitives:
+      - name: "get_entity_node_type"
+        return_type: "float"
+        description: "Returns a numeric representation of the node type (Concept=1, Conj=2, Thm=3)."
+      - name: "get_concept_category"
+        return_type: "float"
+        description: "Returns a numeric representation of the concept type (Predicate=1, Function=2, etc.)."
+      - name: "get_input_arity"
+        return_type: "int"
+        description: "Returns the input arity of the concept, if applicable."
+      - name: "get_num_component_types"
+        return_type: "int"
+        description: "Returns the number of component types in the entity's example structure."
+  
+  "Example/Non-Example Primitives":
+    description: "These primitives extract information about examples and non-examples of the entity."
+    primitives:
+      - name: "get_num_examples"
+        return_type: "int"
+        description: "Returns the number of positive examples."
+      - name: "get_num_nonexamples"
+        return_type: "int"
+        description: "Returns the number of negative examples."
+      - name: "get_example_ratio"
+        return_type: "float"
+        description: "Returns num_examples / (num_examples + num_nonexamples + epsilon)."
+      - name: "get_entity_example_density"
+        return_type: "float"
+        description: "Returns the density of the entity's examples in the possible space."
+  
+  "Construction Step Primitives":
+    description: "These primitives extract information about how the entity was constructed."
+    primitives:
+      - name: "get_num_construction_inputs"
+        return_type: "int"
+        description: "Returns the number of direct inputs used in construction, if applicable."
+  
+  "Conjecture/Theorem Primitives":
+    description: "These primitives extract information specific to conjectures and theorems."
+    primitives:
+      - name: "is_proven"
+        return_type: "float"
+        description: "Returns 1.0 if the entity is a proven theorem, 0.0 otherwise." 

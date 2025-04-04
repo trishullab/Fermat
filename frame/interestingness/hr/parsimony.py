@@ -80,7 +80,7 @@ class Parsimony(Interestingness):
 
 
 # Import the create_simple_test_graph function from comprehensibility.py
-from frame.interestingness.comprehensibility import create_simple_test_graph
+from frame.interestingness.hr.comprehensibility import create_simple_test_graph
 
 
 def test_parsimony():

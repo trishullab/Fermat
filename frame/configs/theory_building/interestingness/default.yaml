@@ -1,0 +1,7 @@
+# Default configuration for interestingness measures
+
+measures:
+  - _target_: frame.interestingness.hr.comprehensibility.Comprehensibility
+    weight: 0.5
+  - _target_: frame.interestingness.hr.parsimony.Parsimony 
+    weight: 0.5

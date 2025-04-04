@@ -572,125 +572,182 @@ class KnowledgeGraph(nx.DiGraph):
         This visualization shows how entities are constructed from other entities,
         with edges representing construction relationships and labels showing the
         production rules used.
+        
+        Args:
+            output_file: Path to save the visualization (without extension)
         """
         if output_file:
             print(f"\nGenerating construction tree visualization: {output_file}")
 
-        dot = Digraph(comment="Construction Tree", format="png")
-        dot.attr(rankdir="TB", nodesep="0.5", ranksep="0.5")
+        try:
+            # Initialize graphviz object with a unique identifier to avoid conflicts
+            import tempfile
+            import uuid
+            import os
+            
+            # Create a unique temporary directory for this visualization
+            # This helps avoid conflicts when multiple visualizations run in parallel
+            temp_dir = tempfile.mkdtemp(prefix=f"graph_viz_{uuid.uuid4().hex}_")
+            
+            dot = Digraph(comment="Construction Tree", format="png", 
+                         directory=temp_dir, filename="construction_tree")
+            dot.attr(rankdir="TB", nodesep="0.5", ranksep="0.5")
 
-        # Initialize legend_nodes set to track which node types we've added to the legend
-        legend_nodes = set()
+            # Initialize legend_nodes set to track which node types we've added to the legend
+            legend_nodes = set()
 
-        # Create legend subgraph with vertical layout
-        with dot.subgraph(name="cluster_legend") as legend:
-            legend.attr(label="Legend", rankdir="TB")
-            colors = {
-                NodeType.CONCEPT: "lightblue",
-                NodeType.CONJECTURE: "lightgreen",
-                NodeType.THEOREM: "lightpink",
-            }
-            override_colors = {
-                NodeType.CONCEPT: "purple",
-                NodeType.CONJECTURE: "pink",
-                NodeType.THEOREM: "orange",
-            }
-            # Create a vertical chain of legend nodes
-            prev_node = None
-            for node_type, color in colors.items():
-                # Regular node
-                curr_node = f"legend_{node_type.name}"
+            # Create legend subgraph with vertical layout
+            with dot.subgraph(name="cluster_legend") as legend:
+                legend.attr(label="Legend", rankdir="TB")
+                colors = {
+                    NodeType.CONCEPT: "lightblue",
+                    NodeType.CONJECTURE: "lightgreen",
+                    NodeType.THEOREM: "lightpink",
+                }
+                override_colors = {
+                    NodeType.CONCEPT: "purple",
+                    NodeType.CONJECTURE: "pink",
+                    NodeType.THEOREM: "orange",
+                }
+                # Create a vertical chain of legend nodes
+                prev_node = None
+                for node_type, color in colors.items():
+                    # Regular node
+                    curr_node = f"legend_{node_type.name}"
+                    legend.node(
+                        curr_node,
+                        node_type.name,
+                        style="filled",
+                        fillcolor=color,
+                        width="0.75",
+                        height="0.5",
+                        fontsize="10",
+                    )
+                    if prev_node:
+                        legend.edge(prev_node, curr_node, style="invis")
+                    prev_node = curr_node
+                    
+                    # Override node
+                    override_node = f"legend_{node_type.name}_override"
+                    legend.node(
+                        override_node,
+                        f"{node_type.name}\n(Ground Truth)",
+                        style="filled",
+                        fillcolor=override_colors[node_type],
+                        width="0.75",
+                        height="0.5",
+                        fontsize="10",
+                    )
+                    legend.edge(prev_node, override_node, style="invis")
+                    prev_node = override_node
+                    legend_nodes.add(node_type)  # Add to legend_nodes set
+                
+                # Add root node legend entry at the bottom
+                root_node = "legend_root"
                 legend.node(
-                    curr_node,
-                    node_type.name,
-                    style="filled",
-                    fillcolor=color,
-                    width="0.75",
-                    height="0.5",
+                    root_node,
+                    "Root Node\n(No inputs)",
+                    style="filled,dashed",
+                    fillcolor="white",
+                    shape="ellipse",
                     fontsize="10",
+                    margin="0.2,0.1"
                 )
                 if prev_node:
-                    legend.edge(prev_node, curr_node, style="invis")
-                prev_node = curr_node
+                    legend.edge(prev_node, root_node, style="invis")
+                legend.attr(rank="same")
+
+            # Use NetworkX's layout algorithm
+            pos = nx.spring_layout(self)
+
+            # Add nodes with positions and colors
+            for node_id, (x, y) in pos.items():
+                node_data = self.nodes[node_id]
+                # Check if it's a root node (no incoming edges)
+                is_root = self.in_degree(node_id) == 0
+                style = "filled,dashed" if is_root else "filled"
                 
-                # Override node
-                override_node = f"legend_{node_type.name}_override"
-                legend.node(
-                    override_node,
-                    f"{node_type.name}\n(Ground Truth)",
-                    style="filled",
-                    fillcolor=override_colors[node_type],
-                    width="0.75",
-                    height="0.5",
-                    fontsize="10",
+                # Choose color based on node type and override status
+                node_type = node_data["node_type"]
+                has_override = node_data.get("has_manual_override", False)
+                fillcolor = override_colors[node_type] if has_override else colors[node_type]
+                
+                # Create node with appropriate styling
+                node_attrs = {
+                    'style': f'{style},rounded',  # Add rounded style to existing style
+                    'fillcolor': fillcolor,
+                    'shape': 'box',  # Keep box shape for text wrapping
+                    'fontsize': '10',  # Slightly smaller font
+                    'margin': '0.2,0.1',  # Add some margin for text
+                    'label': self._wrap_label(node_data['entity'].name),  # Wrap long labels
+                }
+                
+                dot.node(
+                    node_id,
+                    **node_attrs
                 )
-                legend.edge(prev_node, override_node, style="invis")
-                prev_node = override_node
-                legend_nodes.add(node_type)  # Add to legend_nodes set
-            
-            # Add root node legend entry at the bottom
-            root_node = "legend_root"
-            legend.node(
-                root_node,
-                "Root Node\n(No inputs)",
-                style="filled,dashed",
-                fillcolor="white",
-                shape="ellipse",
-                fontsize="10",
-                margin="0.2,0.1"
-            )
-            if prev_node:
-                legend.edge(prev_node, root_node, style="invis")
-            legend.attr(rank="same")
 
-        # Use NetworkX's layout algorithm
-        pos = nx.spring_layout(self)
+            # Add edges with construction rule labels
+            for u, v, data in self.edges(data=True):
+                if data["relation"] == RelationType.USED_IN_CONSTRUCTION:
+                    # Get the construction step that created the target node
+                    target_data = self.nodes[v]
+                    if "construction_step" in target_data:
+                        rule_name = target_data["construction_step"].rule.name
+                        dot.edge(u, v, label=rule_name, fontsize="8")
+                    else:
+                        dot.edge(u, v)
 
-        # Add nodes with positions and colors
-        for node_id, (x, y) in pos.items():
-            node_data = self.nodes[node_id]
-            # Check if it's a root node (no incoming edges)
-            is_root = self.in_degree(node_id) == 0
-            style = "filled,dashed" if is_root else "filled"
-            
-            # Choose color based on node type and override status
-            node_type = node_data["node_type"]
-            has_override = node_data.get("has_manual_override", False)
-            fillcolor = override_colors[node_type] if has_override else colors[node_type]
-            
-            # Create node with appropriate styling
-            node_attrs = {
-                'style': f'{style},rounded',  # Add rounded style to existing style
-                'fillcolor': fillcolor,
-                'shape': 'box',  # Keep box shape for text wrapping
-                'fontsize': '10',  # Slightly smaller font
-                'margin': '0.2,0.1',  # Add some margin for text
-                'label': self._wrap_label(node_data['entity'].name),  # Wrap long labels
-            }
-            
-            dot.node(
-                node_id,
-                **node_attrs
-            )
-
-        # Add edges with construction rule labels
-        for u, v, data in self.edges(data=True):
-            if data["relation"] == RelationType.USED_IN_CONSTRUCTION:
-                # Get the construction step that created the target node
-                target_data = self.nodes[v]
-                if "construction_step" in target_data:
-                    rule_name = target_data["construction_step"].rule.name
-                    dot.edge(u, v, label=rule_name, fontsize="8")
-                else:
-                    dot.edge(u, v)
-
-        if output_file:
-            # Strip .png extension if present to avoid double extension
-            if output_file.lower().endswith('.png'):
-                output_file = output_file[:-4]
-            print(f"Rendering construction tree to: {output_file}")
-            dot.render(output_file, view=False)
-            print("Construction tree visualization complete")
+            if output_file:
+                # Strip .png extension if present to avoid double extension
+                if output_file.lower().endswith('.png'):
+                    output_file = output_file[:-4]
+                print(f"Rendering construction tree to: {output_file}")
+                
+                # Use a timeout-protected approach for rendering
+                import subprocess
+                import shutil
+                import os
+                from pathlib import Path
+                
+                # Save the DOT source to a file
+                dot_file = os.path.join(temp_dir, "construction_tree.dot")
+                with open(dot_file, 'w') as f:
+                    f.write(dot.source)
+                
+                # Run dot command directly with timeout
+                png_file = os.path.join(temp_dir, "construction_tree.png")
+                try:
+                    # Run the command with a 10-second timeout
+                    result = subprocess.run(
+                        ["dot", "-Tpng", dot_file, "-o", png_file],
+                        timeout=10,
+                        check=True,
+                        capture_output=True
+                    )
+                    
+                    # If successful, copy the file to the final destination
+                    if os.path.exists(png_file):
+                        # Create the target directory if it doesn't exist
+                        Path(output_file).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(png_file, f"{output_file}.png")
+                        print("Construction tree visualization complete")
+                    else:
+                        print(f"Warning: Failed to create visualization - output file not found")
+                except subprocess.TimeoutExpired:
+                    print("Warning: Visualization timed out after 10 seconds")
+                except subprocess.CalledProcessError as e:
+                    print(f"Warning: Visualization command failed: {e}")
+                except Exception as e:
+                    print(f"Warning: Error during visualization: {e}")
+                finally:
+                    # Clean up temporary directory
+                    try:
+                        shutil.rmtree(temp_dir)
+                    except Exception:
+                        pass  # Ignore errors in cleanup
+        except Exception as e:
+            print(f"Error creating visualization: {e}")
 
     def visualize_concept_map(self, root_id: str, depth: int = 2, output_file: str = None):
         """

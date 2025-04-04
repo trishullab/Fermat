@@ -1,0 +1,57 @@
+# Experiment config for running with interestingness-guided policy
+# Inherits from the base succ_zero configuration
+
+defaults:
+  - succ_zero_base  # Inherit from base
+  - _self_  # Allow this config to override base values
+  - theory_building/policy: interestingness_guided
+  - override hydra/job_logging: default
+  - override hydra/hydra_logging: default
+
+# Experiment settings override
+experiment:
+  name: "succ_zero_interestingness_experiment"
+  description: "Discover mathematical concepts starting from just successor and zero using interestingness guided policy like heuristic"
+  num_episodes: 1
+  seed: 42
+  max_steps: 80  # Default max steps
+
+# Policy configuration override 
+policy:
+  # Use the factory method to create a policy identical to HeuristicPolicy
+  _target_: frame.policies.interestingness_guided_policy.InterestingnessGuidedPolicy.create_like_heuristic_policy
+  type: interestingness_guided
+  params:
+    # Note: Interestingness measures are automatically created by TheoryBuilder
+    # with equal weights (0.5 each)
+    top_k_concepts: 10
+    temperature: 1.5
+
+# Initial state configuration
+initial_state:
+  _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
+  name: "succ_zero_initial"
+  description: "Initial knowledge graph with just Zero and Successor function"
+  import_from: "frame.productions.concepts.map_iterate"
+  concepts:
+    - "zero_concept"
+    - "create_successor_concept"
+
+# Logging configuration
+logging:
+  level: INFO
+  checkpoint_frequency: 10
+
+# Output settings
+output:
+  print_concepts: True  # Print all discovered concepts at the end
+  print_graph: True     # Print the final knowledge graph
+  save_visualizations: True  # Save visualizations of the knowledge graph
+
+hydra:
+  run:
+    dir: ${oc.env:HYDRA_RUN_DIR}
+  sweep:
+    dir: multirun/${experiment.name}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  job:
+    chdir: True 

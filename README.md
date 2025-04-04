@@ -1,6 +1,39 @@
-# FRAME: Formal Reasoning and Mathematical Exploration or Theory Formation + Reasoning with Mathematical Exploration
+# FRAME: Framework for Reasoning and Automated Mathematical Exploration
 
-FRAME is a system for automated mathematical theory exploration. It combines concept synthesis, conjecture generation, and automated theorem proving to discover and verify new mathematical knowledge.
+FRAME is a framework for automated mathematical discovery, designed to explore and discover mathematical concepts and theorems programmatically.
+
+## Installation
+
+Clone the repository and install the required dependencies:
+
+```bash
+git clone https://github.com/yourusername/FRAME.git
+cd FRAME
+pip install -r requirements.txt
+```
+
+## Setup
+
+### API Keys
+
+FRAME uses OpenAI's API for generating interestingness functions. You need to set up your API keys:
+
+1. Create a `secrets` directory in the **root** of the project (at the same level as the `frame` directory)
+2. Create a file called `openai.key` in the `secrets` directory
+3. Add your OpenAI API key to the file (just the key, no quotes or other formatting)
+
+## Features
+
+### Interestingness Functions
+
+FRAME uses interestingness functions to guide the exploration of mathematical concepts. These functions evaluate entities based on various factors such as:
+
+- Complexity and simplicity balance
+- Likely fruitfulness for further exploration
+- Characteristics that mathematicians find interesting
+- Balance of generality and specificity
+
+
 
 ## Overview
 
@@ -19,30 +52,6 @@ The system works by:
 - **Interestingness Measures**: Evaluate concepts and conjectures
 - **Theory Builder**: Coordinates the exploration process
 
-## Setup
-
-1. Clone the repository:
-```bash
-git clone https://github.com/yourusername/frame.git
-cd frame
-```
-
-2. Create and activate conda environment:
-```bash
-conda env create --prefix ./.conda -f environment.yml
-conda activate frame
-```
-
-3. Create secrets directory and add API keys:
-```bash
-mkdir secrets
-echo "ANTHROPIC_API_KEY=your_key_here" > secrets/api_keys.py
-```
-
-4. Run tests:
-```bash
-python -m pytest
-```
 
 ## Generating Documentation 
 
@@ -124,70 +133,9 @@ math> list conjectures
 # Shows any conjectures that have been discovered
 ```
 
-## Unimplemented Features
-
-### Gym-like environment
-- Implement a gym-like environment for the theory builder (must be able to be used for RL, specify actions)
-- Frame it as a non-episodic task, where we can restrict the number of actions taken by the agent manually. In particular, following HR, we also output statistics of the theory building run such as: time taken, number of steps, number of concepts, number of conjectures, number of iff conjectures, number of examples, number of categorizations, number of theorems, number of open conjectures, average complexity, surprisingness, applicability, novelty
 
 
-### Concept Synthesis
-- Pattern-based concept generation
-- Example-based concept generation
-- ML-based concept generation
-- Implementation of synthesis rules
 
-### Conjecture Generation
-- Pattern-based conjecture generation
-- Example-based conjecture generation
-- ML-based conjecture generation
-
-### Provers
-- LLM proof generation strategies
-    - Implement Sonnet calling
-    - Include prompts for Sonnet
-    - Implement proof verification with itp interface
-    - Implement proof extraction
-- Z3 proof generation
-    - extract proofs from Z3
-    - extract counterexamples from Z3
-    - log time taken for proofs/disproofs
-
-### Translations
-- Translation to/from Lean format
-- Translation to/from Z3 format
-- Translation to/from ILP format
-
-### Interestingness Measures
-- Utility scoring implementation
-    - if a conjecture is related/derived from a conjecture of interest, and is proved, then this is a measure of utility
-    - concepts which lead to proofs of useful conjectures are also useful
-    - concepts which lead to simplificaions of theorem proofs are also useful (could be a spot for reward hacking though)
-- Novelty scoring implementation
-    - based some surprisingness measures
-    - like structural similarity to previous concepts + conjectures
-- Difficulty scoring implementation
-    - can be based on proof length
-    - can be based on failure to find proofs
-- Comprehensibility and structural simplicity
-    - can push new definitions to be stated more soundly
-    - can revise old definitions to a more condensed formulation based on theory development (refactoring, this could also be too complex for a first experiment)
-
-### Theory Builder
-- Advanced exploration strategies (RL)
-    - Eventually, implement some RL methods for choosing actions
-    - Review the intrinsic motivation literature for ways to go about this
-
-### Visualization
-- Implement a visualization of the theory building process
-- Implement ways to see/explore the knowledge base
-
-### Specific TODOs:
-- Start with Peano axioms (get a Lean project started that has listed them all out)
-- When passing a conjecture to Sonnet, we can append all history of previously proven theorems (the prompt to Sonnet must indicate that it cannot use Mathlib, and we should let it use previously proven theorems; it may refuse because certain important lemmas may not yet exist, but this is fine)
-- Want an efficient sampling mechanism for making interesting conjectures (need to define some rules, work exclusive in the logical formula for now.)
-- Want an efficient sampling mechanism for making concepts as well
-- Fill in the secrets file
 
 ### Longer Term:
 - Switch to investigating multi-agent RL methods for building theories, simulating the Lakatos Method (see HRLPlus + the ideas from Lakatos about the social nature of mathematics)
