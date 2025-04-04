@@ -55,7 +55,6 @@ from frame.knowledge_base.entities import (
     FunctionDomain,
 )
 from frame.knowledge_base.entities import Z2, Z3, Z4, KleinFourGroup, S3
-from frame.tools.z3_helper import Z3PythonicDSL
 
 # =============================================================================
 # Arithmetic/Number Theory Concepts & Conjectures
@@ -73,7 +72,7 @@ addition = Concept(
     ),
     lean4_translation=lambda a, b: f"({a} + {b})",
     prolog_translation=lambda a, b: f"plus({a}, {b}, Result)",
-    z3_translation=lambda a, b: f"Nat('{a}') + Nat('{b}')"
+    z3_translation=lambda a, b: f"(+ {a} {b})",
 )
 
 multiplication = Concept(
