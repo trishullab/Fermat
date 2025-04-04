@@ -90,7 +90,7 @@ multiplication = Concept(
     ),
     lean4_translation=lambda a, b: f"({a} * {b})",
     prolog_translation=lambda a, b: f"times({a}, {b}, Result)",
-    z3_translation=lambda a, b: f"Nat('{a}') * Nat('{b}')"
+    z3_translation=lambda a, b: f"(* {a} {b})",
 )
 
 # Update divides concept to use simpler manual translations
@@ -111,7 +111,7 @@ divides = Concept(
     ),
     lean4_translation=lambda a, b: f"(∃ n : ℕ, {b} = {a} * n)",
     prolog_translation=lambda a, b: f"(0 is {b} mod {a})",
-    z3_translation=lambda a, b: f"""Nat('{b}') % Nat('{a}') == 0""",
+    z3_translation=lambda a, b: f"(exists ((n Int)) (= {b} (* {a} n)))",
 )
 
 less_than = Concept(
@@ -128,7 +128,7 @@ less_than = Concept(
     ),
     lean4_translation=lambda a, b, ctx=None: f"({a} < {b})",
     prolog_translation=lambda a, b: f"({a} < {b})",
-    z3_translation=lambda a, b: f"Nat('{a}') < Nat('{b}')"
+    z3_translation=lambda a, b: f"(< {a} {b})",
 )
 
 # Now we can define proper_divisors using divides and less_than
@@ -153,7 +153,7 @@ proper_divisors = Concept(
         concept_type=ConceptType.FUNCTION,
         component_types=(ExampleType.NUMERIC, ExampleType.SET),
         input_arity=1,
-    )
+    ),
 )
 
 # Define is_prime using proper_divisors and divides
