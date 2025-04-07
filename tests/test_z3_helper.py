@@ -143,12 +143,8 @@ return IsMember(x - y, NatSet)
         program = """
 x := 7;
 y := NatVar();
-return Not(Exists(y, And(x + y == 0, y >= 0)))
+return Not(Exists(y, x + y == 0))
 """
-        # Exists in Z3 creates a local variable, the "y >= 0" added in NatVar()
-        # is not respected. Will add aditional check in the grammar later
-        # to automatically add y >= 0 when using Exists or ForAll
-        # in Z3.
         self.run_program(program, is_logical=True, proved=True)
 
 if __name__ == '__main__':

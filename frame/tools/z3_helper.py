@@ -320,7 +320,8 @@ num: /[-]*[0-9]+/;
                     new_context.simple_id_to_var_id[var_id] = var_str_id
                 for var_id, var_str_id in temp_context.simple_id_to_var_id.items():
                     new_context.simple_id_to_var_id[var_id] = var_str_id
-                new_context.logical_expr = lambda ctx: f"({nodes[0]}([{temp_context.simple_id_to_var_id[node[0]]}], {quantified_statement.logical_expr(ctx)}))"
+                nat_valid_cond = "And" if nodes[0] == "Exists" else "Implies"
+                new_context.logical_expr = lambda ctx: f"{nodes[0]}([{temp_context.simple_id_to_var_id[node[0]]}], {nat_valid_cond}({temp_context.simple_id_to_var_id[node[0]]} >= 0, {quantified_statement.logical_expr(ctx)}))"
                 return new_context
             assert nodes[0] == "IsMember", f"Compiler Bug: Invalid logical expression: {nodes}"
             membership_expr = nodes[2]
