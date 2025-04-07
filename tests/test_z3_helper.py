@@ -91,5 +91,49 @@ x_plus_y := x + y;
 return Implies(z == x_plus_y, x_plus_y + z == 3*z)"""
         self.run_program(program, is_logical=True, proved=False)
 
+    def test_exists_prime(self):
+        primes = [
+            (2, True),
+            (31, True),
+            (51, False),
+            (53, True),
+            (87, False),
+            (71, True),
+            (85, False),
+            (90, False),
+            (84, False)
+        ]
+        for prime, is_prime in primes:
+            program = f"""
+n := {prime};
+x := NatVar();
+return Not(Exists(x, And(And(x < n, x > 1), n % x == 0)))
+"""
+            self.run_program(program, is_logical=True, proved=is_prime)
+        
+    def test_forall(self):
+        program = """
+x := NatVar();
+y := NatVar();
+return ForAll(x, Implies(x > 0, x + y > y))
+"""
+        self.run_program(program, is_logical=True, proved=True)
+    
+    def test_is_member1(self):
+        program = """
+x := NatVar();
+y := NatVar();
+return IsMember(x + y, NatSet)
+"""
+        self.run_program(program, is_logical=True, proved=True)
+    
+    def test_is_member1(self):
+        program = """
+x := NatVar();
+y := NatVar();
+return IsMember(x - y, NatSet)
+"""
+        self.run_program(program, is_logical=True, proved=False)
+
 if __name__ == '__main__':
     unittest.main()

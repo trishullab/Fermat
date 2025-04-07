@@ -302,7 +302,7 @@ num: /[-]*[0-9]+/;
                 new_context.logical_expr = lambda ctx: f"({nodes[0]}({left(ctx)}, {right(ctx)}))"
                 return new_context
             elif nodes[0] in ["ForAll", "Exists"]:
-                node = nodes[0]
+                node = nodes[2]
                 if isinstance(node, typing.Tuple):
                     assert len(node) == 2
                     assert isinstance(node[0], int), f"Variable should have an integer id: {nodes}"
@@ -310,13 +310,13 @@ num: /[-]*[0-9]+/;
                     temp_context = Z3TranslationGrammar.Ctx()
                     temp_context.simple_id_to_var_id[node[0]] = node[1](context)
                     temp_context.logical_expr = node[1]
-                quantified_statement = nodes[2]
+                quantified_statement = nodes[4]
                 assert isinstance(quantified_statement, Z3TranslationGrammar.Ctx)
                 for var_id, var_str_id in quantified_statement.simple_id_to_var_id.items():
                     new_context.simple_id_to_var_id[var_id] = var_str_id
                 for var_id, var_str_id in temp_context.simple_id_to_var_id.items():
                     new_context.simple_id_to_var_id[var_id] = var_str_id
-                new_context.logical_expr = lambda ctx: f"({nodes[0]}({temp_context.simple_id_to_var_id[node[0]]}, {quantified_statement.logical_expr(ctx)}))"
+                new_context.logical_expr = lambda ctx: f"({nodes[0]}([{temp_context.simple_id_to_var_id[node[0]]}], {quantified_statement.logical_expr(ctx)}))"
                 return new_context
             assert nodes[0] == "IsMember", f"Compiler Bug: Invalid logical expression: {nodes}"
             membership_expr = nodes[2]
@@ -564,7 +564,7 @@ num: /[-]*[0-9]+/;
             "LogicalExpr": lambda _, nodes: self._parse_logical_expr(nodes, ctx),
             "ArithExpr": lambda _, nodes: self._parse_arith_expr(nodes, ctx),
             "var": lambda _, nodes: self._parse_var(nodes, ctx),
-            "num": lambda _, nodes: int(nodes[0])
+            "num": lambda _, nodes: int(nodes)
         }
         return actions
     
@@ -604,99 +604,4 @@ num: /[-]*[0-9]+/;
 
     def run(self, code: str) -> Z3TranslationGrammarResult:
         return super().run(code, None)
-
-if __name__ == "__main__":
-    programs = [
-"""
-x := NatVar();
-y := NatVar();
-return x + y >= 0
-""",
-"""
-x := NatVar();
-y := Exec(
-    x := NatVar();
-    return 2*x
-);
-return ((2*x + y) % 2) == 0
-""",
-"""
-x := NatVar();
-y := NatVar();
-return x * y
-""",
-"""
-x := Exec(
-    y := Exec(
-        x := NatVar();
-        return x + 1);
-   return y + 1
-);
-return x
-""",
-"""
-y := Exec(
-    x := NatVar();
-    return x + 1);
-x := Exec(
-    y := Exec(
-        x := NatVar();
-        return x + 1);
-   return y + 1
-);
-return x + y
-""",
-"""
-x := NatVar();
-y := NatVar();
-z := NatVar();
-x_plus_y := x + y;
-return Implies(z == x_plus_y, Implies(x_plus_y + z == 2*z, z - x - y == 0))
-"""
-    ]
-    grammar = Z3TranslationGrammar()
-    for program in programs:
-        compile_result = grammar.compile(program)
-        run_result = grammar.run(program)
-        contraints = run_result.constraints
-        expr = run_result.expr
-        print(f"Program:")
-        print('-'*50)
-        print(program)
-        print(f"Z3 Low level:")
-        print('-'*50)
-        print(f"{contraints}\n{expr}")
-        print(f"Expression Type: {'Logical' if run_result.is_logical else 'Arithmetic'}")
-        print("Proof:" + f"{'found' if run_result.proved else 'failed'}")
-        print("========================================")
-
-
-    z3_dsl = Z3PythonicDSL()
-    constraints = """
-x = Nat("x")
-y = Nat("y")
-"""
-    theorem = "x + y >= 0"
-    print(z3_dsl.prove(constraints, theorem))
-    constraints = """
-x = NatVar() # This is a variable and locally scoped
-y = NatVar() # This is a variable and locally scoped
-z = Nat("z") # This is globally scoped
-z_x_plus_y = z == x + y
-"""
-    theorem = "Implies(z_x_plus_y, Implies(y + x + z == 2*z, z - x - y == 0))"
-    print(z3_dsl.prove(constraints, theorem))
-    theorem = "IsMember(1, NatSet)"
-    print(z3_dsl.prove(constraints, theorem))
-    theorem = "IsMember(0, NatSet)"
-    print(z3_dsl.prove(constraints, theorem))
-    theorem = "IsMember(-1, NatSet)"
-    print(z3_dsl.prove(constraints, theorem))
-    theorem = "IsMember(-2, NatSet)"
-    print(z3_dsl.prove(constraints, theorem))
-    constraints = f"""
-x = NatVar()
-y = NatVar()
-"""
-    print(z3_dsl.prove(constraints, "x + y == y + x"))
     
