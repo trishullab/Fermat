@@ -5,58 +5,62 @@ from frame.tools.grammar import Grammar
 from collections import OrderedDict, namedtuple
 
 
-class Z3PythonicDSL(object):
+class Z3PythonicTranslation(object):
     def __init__(self):
-        self._base_template = """
-z3_pythonic_dsl_solver = Solver()
-z3_pythonic_dsl_variable_map = {}
-z3_pythonic_dsl_nat_var_prefix = "z3_dsl_nat_var_"
-z3_pythonic_dsl_nat_var_counter = 0
-z3_pythonic_dsl_nat_set = SetSort(IntSort())
-NatSet = Const('z3_pythonic_dsl_nat_set', z3_pythonic_dsl_nat_set)
-x = Int(z3_pythonic_dsl_nat_var_prefix + '_x')
-z3_pythonic_dsl_solver.add(ForAll(x, And(Implies(IsMember(x, NatSet), x >= 0),Implies(x >= 0, IsMember(x, NatSet)))))
+        self._z3_pythonic_dsl_solver = Solver()
+        self._z3_pythonic_dsl_variable_map = {}
+        self._z3_pythonic_dsl_nat_var_prefix = "z3_dsl_nat_var_"
+        self._z3_pythonic_dsl_nat_var_counter = 0
+        self._z3_pythonic_dsl_nat_set = SetSort(IntSort())
+        self._NatSet = Const('z3_pythonic_dsl_nat_set', self._z3_pythonic_dsl_nat_set)
+        self._z3_pythonic_dsl_x = Int(self._z3_pythonic_dsl_nat_var_prefix + '_x')
+        self._z3_pythonic_dsl_solver.add(
+            ForAll([self._z3_pythonic_dsl_x], 
+            And(
+                Implies(
+                    IsMember(self._z3_pythonic_dsl_x, self._NatSet), 
+                    self._z3_pythonic_dsl_x >= 0),
+                Implies(
+                    self._z3_pythonic_dsl_x >= 0, 
+                    IsMember(self._z3_pythonic_dsl_x, self._NatSet)))))
+        self._z3_pythonic_dsl_solver.push()
 
-def NatVar():
-    global z3_pythonic_dsl_solver
-    global z3_pythonic_dsl_nat_var_counter
-    global z3_pythonic_dsl_nat_var_prefix
-    n = Int(z3_pythonic_dsl_nat_var_prefix + str(z3_pythonic_dsl_nat_var_counter))
-    z3_pythonic_dsl_solver.add(n >= 0)
-    z3_pythonic_dsl_nat_var_counter += 1
-    return n
+    def NatVar(self):
+        n = Int(self._z3_pythonic_dsl_nat_var_prefix + str(self._z3_pythonic_dsl_nat_var_counter))
+        self._z3_pythonic_dsl_solver.add(n >= 0)
+        self._z3_pythonic_dsl_nat_var_counter += 1
+        return n
 
-def Nat(name):
-    global z3_pythonic_dsl_variable_map
-    global z3_pythonic_dsl_solver
-    if name in z3_pythonic_dsl_variable_map:
-        return z3_pythonic_dsl_variable_map[name]
-    n = Int(name)
-    z3_pythonic_dsl_solver.add(n >= 0)
-    z3_pythonic_dsl_variable_map[name] = n
-    return n
+    def Nat(self,name):
+        if name in self._z3_pythonic_dsl_variable_map:
+            return self._z3_pythonic_dsl_variable_map[name]
+        n = Int(name)
+        self._z3_pythonic_dsl_solver.add(n >= 0)
+        self._z3_pythonic_dsl_variable_map[name] = n
+        return n
 
-"""
-        self._prove_template = """
-if timeout is not None:
-    z3_pythonic_dsl_solver.set(timeout=timeout)
-z3_pythonic_dsl_solver.add(Not({}))
-z3_pythonic_dsl_result = z3_pythonic_dsl_solver.check()
-"""
-
-    def prove(self, contraints, theorem, timeout=None):
-        full_code = self._base_template + contraints + self._prove_template.format(theorem)
-        z3_pythonic_dsl_result = None
+    def prove(self, contraints, theorem, timeout=None) -> typing.Tuple[bool, typing.Optional[str]]:
         exec_locals = {
-            "timeout": timeout,
-            "z3_pythonic_dsl_result": z3_pythonic_dsl_result
+            "NatVar": self.NatVar,
+            "NatSet": self._NatSet,
+            "z3_pythonic_dsl_solver": self._z3_pythonic_dsl_solver
         }
-        exec(full_code, globals(), exec_locals)
-        return exec_locals["z3_pythonic_dsl_result"] == z3.unsat
+        code = f"{contraints}\nz3_pythonic_dsl_solver.add(Not({theorem}))"
+        self._z3_pythonic_dsl_solver.push()
+        exec(code, globals(), exec_locals)
+        if timeout is not None:
+            self._z3_pythonic_dsl_solver.set(timeout=timeout)
+        z3_pythonic_dsl_result = self._z3_pythonic_dsl_solver.check()
+        proof_found = z3_pythonic_dsl_result == z3.unsat
+        counter_example = None
+        if not proof_found:
+            counter_example = self._z3_pythonic_dsl_solver.model()
+        self._z3_pythonic_dsl_solver.pop()
+        return proof_found, counter_example
 
 
-class Z3TranslationGrammar(Grammar):
-    Z3TranslationGrammarResult = namedtuple("Z3TranslationGrammarResult", ["is_logical", "is_arith", "proved", "timed_out", "constraints","expr"])
+class Z3ComposableDsl(Grammar):
+    Z3TranslationGrammarResult = namedtuple("Z3TranslationGrammarResult", ["is_logical", "is_arith", "proved", "counter_example", "timed_out", "constraints","expr"])
     SubExpr = namedtuple("SubExpr", ["simple_id", "var_str_id", "ctx_fun"])
     class Ctx:
         def __init__(self):
@@ -68,13 +72,13 @@ class Z3TranslationGrammar(Grammar):
             self.simple_id_to_alias_id: typing.OrderedDict[int, int] = {}
             self.var_count = 0
             self.main_var_id : typing.Optional[str] = None
-            self.logical_expr : typing.Callable[[Z3TranslationGrammar.Ctx], str] = None
-            self.arith_expr : typing.Callable[[Z3TranslationGrammar.Ctx], str] = None
-            self.declarations: typing.OrderedDict[str, typing.Callable[[Z3TranslationGrammar.Ctx], str]] = {}
-            self.sub_programs: typing.List[Z3TranslationGrammar.Ctx] = []
+            self.logical_expr : typing.Callable[[Z3ComposableDsl.Ctx], str] = None
+            self.arith_expr : typing.Callable[[Z3ComposableDsl.Ctx], str] = None
+            self.declarations: typing.OrderedDict[str, typing.Callable[[Z3ComposableDsl.Ctx], str]] = {}
+            self.sub_programs: typing.List[Z3ComposableDsl.Ctx] = []
             self.variables_declared_in_order : typing.List[int] = []
-            self.pending_arith_sub_expressions: typing.List[Z3TranslationGrammar.Ctx] = []
-            self.pending_logical_sub_expressions: typing.List[Z3TranslationGrammar.Ctx] = []
+            self.pending_arith_sub_expressions: typing.List[Z3ComposableDsl.Ctx] = []
+            self.pending_logical_sub_expressions: typing.List[Z3ComposableDsl.Ctx] = []
         
         def __str__(self):
             vars_declared = [self.simple_id_to_var_id[i] for i in self.variables_declared_in_order]
@@ -163,11 +167,11 @@ num: /[-]*[0-9]+/;
     ]
 
     def __init__(self):
-        super(Z3TranslationGrammar, self).__init__(Z3TranslationGrammar.grammar, Z3TranslationGrammar.keywords)
+        super(Z3ComposableDsl, self).__init__(Z3ComposableDsl.grammar, Z3ComposableDsl.keywords)
 
     def _parse_prog(self, nodes, context:  Ctx) -> Ctx:
         new_context = nodes[0]
-        assert isinstance(new_context, Z3TranslationGrammar.Ctx)
+        assert isinstance(new_context, Z3ComposableDsl.Ctx)
         assert new_context.logical_expr is not None or new_context.arith_expr is not None
         assert len(new_context.sub_programs) == 0, "Compiler Bug: Sub programs should be empty at this point."
         assert len(new_context.pending_arith_sub_expressions) == 0, "Compiler Bug: Pending sub expressions should be empty at this point."
@@ -216,15 +220,15 @@ num: /[-]*[0-9]+/;
     def _parse_arith_prog(self, nodes, context:  Ctx) -> Ctx:
         assert len(nodes) == 3
         declaration_ctx = nodes[0]
-        assert isinstance(declaration_ctx, Z3TranslationGrammar.Ctx)
+        assert isinstance(declaration_ctx, Z3ComposableDsl.Ctx)
         expr_ctx = nodes[2]
-        assert isinstance(expr_ctx, Z3TranslationGrammar.Ctx)
+        assert isinstance(expr_ctx, Z3ComposableDsl.Ctx)
         assert declaration_ctx.logical_expr is None or declaration_ctx.arith_expr is None
         assert expr_ctx.logical_expr is None or expr_ctx.arith_expr is not None
         while len(declaration_ctx.pending_arith_sub_expressions) > 0:
             # Merge all the pending sub expressions
             sub_expr = declaration_ctx.pending_arith_sub_expressions.pop(0)
-            assert isinstance(sub_expr, Z3TranslationGrammar.Ctx)
+            assert isinstance(sub_expr, Z3ComposableDsl.Ctx)
             # Merge the declarations and the expression by creating aliases
             self._merge_sub_expr_without_declaration_ctx(declaration_ctx, sub_expr)
         # Optimization: We ignore all the pending logical sub expressions because
@@ -237,9 +241,9 @@ num: /[-]*[0-9]+/;
     def _parse_logical_prog(self, nodes, context: Ctx) -> Ctx:
         assert len(nodes) == 3
         declaration_ctx = nodes[0]
-        assert isinstance(declaration_ctx, Z3TranslationGrammar.Ctx)
+        assert isinstance(declaration_ctx, Z3ComposableDsl.Ctx)
         expr_ctx = nodes[2]
-        assert isinstance(expr_ctx, Z3TranslationGrammar.Ctx)
+        assert isinstance(expr_ctx, Z3ComposableDsl.Ctx)
         assert declaration_ctx.logical_expr is None or declaration_ctx.arith_expr is None
         assert expr_ctx.logical_expr is not None or expr_ctx.arith_expr is None
         # We need to first merge all the arithmetic sub expressions
@@ -247,13 +251,13 @@ num: /[-]*[0-9]+/;
         while len(declaration_ctx.pending_arith_sub_expressions) > 0:
             # Merge all the pending sub expressions
             sub_expr = declaration_ctx.pending_arith_sub_expressions.pop(0)
-            assert isinstance(sub_expr, Z3TranslationGrammar.Ctx)
+            assert isinstance(sub_expr, Z3ComposableDsl.Ctx)
             # Merge the declarations and the expression by creating aliases
             self._merge_sub_expr_without_declaration_ctx(declaration_ctx, sub_expr)
         while len(declaration_ctx.pending_logical_sub_expressions) > 0:
             # Merge all the pending sub expressions
             sub_expr = declaration_ctx.pending_logical_sub_expressions.pop(0)
-            assert isinstance(sub_expr, Z3TranslationGrammar.Ctx)
+            assert isinstance(sub_expr, Z3ComposableDsl.Ctx)
             # Merge the declarations and the expression by creating aliases
             self._merge_sub_expr_without_declaration_ctx(declaration_ctx, sub_expr)
         # Merge the declarations and the expression by creating aliases
@@ -262,13 +266,13 @@ num: /[-]*[0-9]+/;
     
     def _parse_logical_expr(self, nodes, context: Ctx) -> Ctx:
         assert len(nodes) == 3 or len(nodes) == 4 or len(nodes) == 6
-        new_context = Z3TranslationGrammar.Ctx()
+        new_context = Z3ComposableDsl.Ctx()
         if len(nodes) == 3:
             assert nodes[1] in ["==", "!=", ">", "<", ">=", "<="]
             left = nodes[0]
             right = nodes[2]
-            assert isinstance(left, Z3TranslationGrammar.Ctx)
-            assert isinstance(right, Z3TranslationGrammar.Ctx)
+            assert isinstance(left, Z3ComposableDsl.Ctx)
+            assert isinstance(right, Z3ComposableDsl.Ctx)
             for var_id, var_str_id in left.simple_id_to_var_id.items():
                 new_context.simple_id_to_var_id[var_id] = var_str_id
             for var_id, var_str_id in right.simple_id_to_var_id.items():
@@ -281,7 +285,7 @@ num: /[-]*[0-9]+/;
             return new_context
         elif len(nodes) == 4:
             assert nodes[0] == "Not"
-            assert isinstance(nodes[2], Z3TranslationGrammar.Ctx)
+            assert isinstance(nodes[2], Z3ComposableDsl.Ctx)
             new_context.simple_id_to_var_id = nodes[2].simple_id_to_var_id
             new_context.logical_expr = lambda ctx: f"({nodes[0]}({nodes[2].logical_expr(ctx)}))"
             return new_context
@@ -289,8 +293,8 @@ num: /[-]*[0-9]+/;
             if nodes[0] in ["And", "Or", "Implies"]:
                 left = nodes[2]
                 right = nodes[4]
-                assert isinstance(left, Z3TranslationGrammar.Ctx)
-                assert isinstance(right, Z3TranslationGrammar.Ctx)
+                assert isinstance(left, Z3ComposableDsl.Ctx)
+                assert isinstance(right, Z3ComposableDsl.Ctx)
                 for var_id, var_str_id in left.simple_id_to_var_id.items():
                     new_context.simple_id_to_var_id[var_id] = var_str_id
                 for var_id, var_str_id in right.simple_id_to_var_id.items():
@@ -307,11 +311,11 @@ num: /[-]*[0-9]+/;
                     assert len(node) == 2
                     assert isinstance(node[0], int), f"Variable should have an integer id: {nodes}"
                     assert isinstance(node[1], typing.Callable), f"Variable should have a callable id: {nodes}"
-                    temp_context = Z3TranslationGrammar.Ctx()
+                    temp_context = Z3ComposableDsl.Ctx()
                     temp_context.simple_id_to_var_id[node[0]] = node[1](context)
                     temp_context.logical_expr = node[1]
                 quantified_statement = nodes[4]
-                assert isinstance(quantified_statement, Z3TranslationGrammar.Ctx)
+                assert isinstance(quantified_statement, Z3ComposableDsl.Ctx)
                 for var_id, var_str_id in quantified_statement.simple_id_to_var_id.items():
                     new_context.simple_id_to_var_id[var_id] = var_str_id
                 for var_id, var_str_id in temp_context.simple_id_to_var_id.items():
@@ -320,7 +324,7 @@ num: /[-]*[0-9]+/;
                 return new_context
             assert nodes[0] == "IsMember", f"Compiler Bug: Invalid logical expression: {nodes}"
             membership_expr = nodes[2]
-            assert isinstance(membership_expr, Z3TranslationGrammar.Ctx)
+            assert isinstance(membership_expr, Z3ComposableDsl.Ctx)
             for var_id, var_str_id in membership_expr.simple_id_to_var_id.items():
                 new_context.simple_id_to_var_id[var_id] = var_str_id
             new_context.logical_expr = lambda ctx: f"({nodes[0]}({membership_expr.arith_expr(ctx)}, {nodes[4]}))"
@@ -329,7 +333,7 @@ num: /[-]*[0-9]+/;
             raise ValueError(f"Invalid logical expression: {nodes}")
 
     def _parse_arith_expr(self, nodes, context) -> Ctx:
-        new_context = Z3TranslationGrammar.Ctx()
+        new_context = Z3ComposableDsl.Ctx()
         if len(nodes) == 1:
             node = nodes[0]
             if isinstance(node, typing.Tuple):
@@ -349,15 +353,15 @@ num: /[-]*[0-9]+/;
                     new_context.arith_expr = lambda ctx: str(nodes[1])
                     return new_context
                 else:
-                    assert isinstance(nodes[1], Z3TranslationGrammar.Ctx)
+                    assert isinstance(nodes[1], Z3ComposableDsl.Ctx)
                     new_context.simple_id_to_var_id = nodes[1].simple_id_to_var_id
                     new_context.arith_expr = lambda ctx: f"({nodes[1].arith_expr(ctx)})"
                     return new_context
             else:
                 left = nodes[0]
                 right = nodes[2]
-                assert isinstance(left, Z3TranslationGrammar.Ctx)
-                assert isinstance(right, Z3TranslationGrammar.Ctx)
+                assert isinstance(left, Z3ComposableDsl.Ctx)
+                assert isinstance(right, Z3ComposableDsl.Ctx)
                 assert nodes[1] in ["+", "-", "*", "/", "%"]
                 for var_id, var_str_id in left.simple_id_to_var_id.items():
                     new_context.simple_id_to_var_id[var_id] = var_str_id
@@ -391,7 +395,7 @@ num: /[-]*[0-9]+/;
         elif nodes[2] == "Exec":
             partial_prog = nodes[4]
             sub_program = partial_prog
-            assert isinstance(sub_program, Z3TranslationGrammar.Ctx)
+            assert isinstance(sub_program, Z3ComposableDsl.Ctx)
             if partial_prog.logical_expr is not None:
                 assert partial_prog.arith_expr is None, f"Compiler Bug: Partial program has both logical and arithmetic expressions."
                 declaration = lambda ctx: f"{var_id_map(ctx)} = {partial_prog.logical_expr(ctx)}"
@@ -403,7 +407,7 @@ num: /[-]*[0-9]+/;
         else:
             # This can be a logical or arithmetic expression
             expr_context = nodes[2]
-            assert isinstance(expr_context, Z3TranslationGrammar.Ctx)
+            assert isinstance(expr_context, Z3ComposableDsl.Ctx)
             arith_expr = expr_context.arith_expr
             logical_expr = expr_context.logical_expr
             if logical_expr is not None:
@@ -417,7 +421,7 @@ num: /[-]*[0-9]+/;
             else:
                 raise Exception(f"Compiler Bug: Both logical and arithmetic expressions are None: {nodes}")
         # Declare the variable in a brand new context
-        new_context = Z3TranslationGrammar.Ctx()
+        new_context = Z3ComposableDsl.Ctx()
         new_context.simple_id_to_var_id[var_id_int] = var_id_str
         new_context.var_id_to_simple_id[var_id_str] = var_id_int
         new_context.main_var_id = var_id_str
@@ -491,16 +495,16 @@ num: /[-]*[0-9]+/;
                 return None
             # Flatten the list of nodes
             nodes = self.flatten_list_recursively(nodes)
-            assert all(isinstance(node, Z3TranslationGrammar.Ctx) or node is None for node in nodes)
+            assert all(isinstance(node, Z3ComposableDsl.Ctx) or node is None for node in nodes)
             # Filter out None values
             nodes = [node for node in nodes if node is not None]
             var_in_scope_set = set()
             vars_in_scope : typing.List[str] = []
-            var_contexts : typing.List[Z3TranslationGrammar.Ctx] = []
-            var_declarations : typing.List[typing.Callable[[Z3TranslationGrammar.Ctx], str]] = []
+            var_contexts : typing.List[Z3ComposableDsl.Ctx] = []
+            var_declarations : typing.List[typing.Callable[[Z3ComposableDsl.Ctx], str]] = []
             for node in nodes:
                 new_context = node
-                assert isinstance(new_context, Z3TranslationGrammar.Ctx)
+                assert isinstance(new_context, Z3ComposableDsl.Ctx)
                 assert new_context.main_var_id is not None
                 declaration = new_context.declarations[new_context.main_var_id]
                 var_str_id = new_context.main_var_id
@@ -512,7 +516,7 @@ num: /[-]*[0-9]+/;
                     vars_in_scope.append(var_str_id)
                     var_contexts.append(new_context)
                     var_declarations.append(declaration)
-            merged_context = Z3TranslationGrammar.Ctx()
+            merged_context = Z3ComposableDsl.Ctx()
             for var_str_id, prog_context, declaration in zip(vars_in_scope, var_contexts, var_declarations):
                 for sub_prog_context in prog_context.sub_programs:
                     # Merge any subprograms needed for the current declaration first
@@ -530,14 +534,14 @@ num: /[-]*[0-9]+/;
     def _parse_var(self, nodes, context:  Ctx) -> typing.Tuple[int, typing.Callable[[Ctx], str]]:
         assert isinstance(nodes, str)
         var_name = str(nodes).strip()
-        if var_name in Z3TranslationGrammar.keywords:
+        if var_name in Z3ComposableDsl.keywords:
             raise ValueError(f"User Error: A keyword '{var_name}' cannot be used as a variable name.")
-        if any(var_name.startswith(keyword) for keyword in Z3TranslationGrammar.keywords):
+        if any(var_name.startswith(keyword) for keyword in Z3ComposableDsl.keywords):
             raise ValueError(f"User Error: A variable name '{var_name}' cannot have a keyword as a prefix.")
         simple_id = context.var_count
         context.var_count += 1
         context.simple_id_to_var_id[simple_id] = var_name
-        def _get_var_id(ctx: Z3TranslationGrammar.Ctx) -> str:
+        def _get_var_id(ctx: Z3ComposableDsl.Ctx) -> str:
             var_str_id = ctx.simple_id_to_var_id.get(simple_id, None)
             if var_str_id is None:
                 alias_id = ctx.simple_id_to_alias_id.get(simple_id, None)
@@ -554,7 +558,7 @@ num: /[-]*[0-9]+/;
         return simple_id, _get_var_id
 
     def get_action(self, inp=None):
-        ctx = Z3TranslationGrammar.Ctx()
+        ctx = Z3ComposableDsl.Ctx()
         actions = {
             "Prog": lambda _, nodes: self._parse_prog(nodes, ctx),
             "LogicalProg": lambda _, nodes: self._parse_logical_prog(nodes, ctx),
@@ -569,7 +573,7 @@ num: /[-]*[0-9]+/;
         return actions
     
     def interpret_result(self, result) -> Z3TranslationGrammarResult:
-        assert isinstance(result, Z3TranslationGrammar.Ctx), f"Result must be a Z3.Ctx object. Got {type(result)}"
+        assert isinstance(result, Z3ComposableDsl.Ctx), f"Result must be a Z3.Ctx object. Got {type(result)}"
         simple_var_id_in_order = [var_id for var_id in result.variables_declared_in_order]
         ordered_declaration = [result.simple_id_to_var_id[var_id] for var_id in simple_var_id_in_order]
         ordered_declaration_values = [result.declarations[var](result) for var in ordered_declaration]
@@ -580,21 +584,24 @@ num: /[-]*[0-9]+/;
         else:
             raise Exception("Compiler Bug: Something wrong in the grammar. No expression found.")
         if result.logical_expr is not None:
-            z3_dsl = Z3PythonicDSL()
-            return Z3TranslationGrammar.Z3TranslationGrammarResult(
+            z3_dsl = Z3PythonicTranslation()
+            proof, counter_example = z3_dsl.prove(constraints, expr)
+            return Z3ComposableDsl.Z3TranslationGrammarResult(
                 is_logical=True,
                 is_arith=False,
-                proved=z3_dsl.prove(constraints, expr),
+                proved=proof,
+                counter_example=counter_example,
                 timed_out=False,
                 constraints=constraints,
                 expr=expr
             )
         elif result.arith_expr is not None:
-            z3_dsl = Z3PythonicDSL()
-            return Z3TranslationGrammar.Z3TranslationGrammarResult(
+            z3_dsl = Z3PythonicTranslation()
+            return Z3ComposableDsl.Z3TranslationGrammarResult(
                 is_logical=False,
                 is_arith=True,
                 proved=False,
+                counter_example=None,
                 timed_out=False,
                 constraints=constraints,
                 expr=expr

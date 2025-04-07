@@ -1,9 +1,9 @@
 import unittest
-from frame.tools.z3_helper import Z3TranslationGrammar
+from frame.tools.z3_helper import Z3ComposableDsl
 
 class TestZ3TranslationGrammar(unittest.TestCase):
     def setUp(self):
-        self.grammar = Z3TranslationGrammar()
+        self.grammar = Z3ComposableDsl()
 
     def run_program(self, program, is_logical=True, proved=True):
         # Test the translation of a simple expression
@@ -18,6 +18,10 @@ class TestZ3TranslationGrammar(unittest.TestCase):
         print(f"{contraints}\n{expr}")
         print(f"Expression Type: {'Logical' if run_result.is_logical else 'Arithmetic'}")
         print("Proof:" + f"{'found' if run_result.proved else 'failed'}")
+        if run_result.counter_example is not None:
+            self.assertFalse(run_result.proved)
+            print("Counter Example:")
+            print(run_result.counter_example)
         print("========================================")
         self.assertEqual(run_result.is_logical, is_logical)
         self.assertEqual(run_result.proved, proved)
@@ -134,6 +138,16 @@ y := NatVar();
 return IsMember(x - y, NatSet)
 """
         self.run_program(program, is_logical=True, proved=False)
+    
+    def test_exists_addition(self):
+        program = """
+x := 7;
+y := NatVar();
+return Not(Exists(y, And(y >= 0, x + y == 0)))
+"""
+        # For some reason the Z3 ignores y >= 0 while using "Exists" added in default the check
+        # So additional check needed while using "Exists"
+        self.run_program(program, is_logical=True, proved=True)
 
 if __name__ == '__main__':
     unittest.main()
