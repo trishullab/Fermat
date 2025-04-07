@@ -131,7 +131,7 @@ return IsMember(x + y, NatSet)
 """
         self.run_program(program, is_logical=True, proved=True)
     
-    def test_is_member1(self):
+    def test_is_member2(self):
         program = """
 x := NatVar();
 y := NatVar();
