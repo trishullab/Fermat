@@ -15,8 +15,7 @@ class Z3PythonicTranslation(object):
         self._NatSet = Const('z3_pythonic_dsl_nat_set', self._z3_pythonic_dsl_nat_set)
         self._z3_pythonic_dsl_x = Int(self._z3_pythonic_dsl_nat_var_prefix + '_x')
         self._z3_pythonic_dsl_solver.add(
-            ForAll([self._z3_pythonic_dsl_x], 
-            And(
+            ForAll([self._z3_pythonic_dsl_x], And(
                 Implies(
                     IsMember(self._z3_pythonic_dsl_x, self._NatSet), 
                     self._z3_pythonic_dsl_x >= 0),
@@ -28,6 +27,7 @@ class Z3PythonicTranslation(object):
     def NatVar(self):
         n = Int(self._z3_pythonic_dsl_nat_var_prefix + str(self._z3_pythonic_dsl_nat_var_counter))
         self._z3_pythonic_dsl_solver.add(n >= 0)
+        self._z3_pythonic_dsl_solver.add(IsMember(n, self._NatSet))
         self._z3_pythonic_dsl_nat_var_counter += 1
         return n
 
@@ -36,6 +36,7 @@ class Z3PythonicTranslation(object):
             return self._z3_pythonic_dsl_variable_map[name]
         n = Int(name)
         self._z3_pythonic_dsl_solver.add(n >= 0)
+        self._z3_pythonic_dsl_solver.add(IsMember(n, self._NatSet))
         self._z3_pythonic_dsl_variable_map[name] = n
         return n
 
@@ -56,6 +57,8 @@ class Z3PythonicTranslation(object):
         if not proof_found:
             counter_example = self._z3_pythonic_dsl_solver.model()
         self._z3_pythonic_dsl_solver.pop()
+        self._z3_pythonic_dsl_variable_map.clear()
+        self._z3_pythonic_dsl_nat_var_counter = 0
         return proof_found, counter_example
 
 
@@ -64,9 +67,6 @@ class Z3ComposableDsl(Grammar):
     SubExpr = namedtuple("SubExpr", ["simple_id", "var_str_id", "ctx_fun"])
     class Ctx:
         def __init__(self):
-            # self.variables_to_id: typing.Dict[str, str] = {}
-            # self.id_to_variables: typing.Dict[str, str] = {}
-            # self.simple_id_to_var_name: typing.OrderedDict[int, str] = {}
             self.simple_id_to_var_id: typing.OrderedDict[int, str] = {}
             self.var_id_to_simple_id: typing.OrderedDict[str, int] = {}
             self.simple_id_to_alias_id: typing.OrderedDict[int, int] = {}
