@@ -7,6 +7,9 @@ echo "Running experiment with existing interestingness function..."
 # Go to the project root directory
 cd "$(dirname "$0")/.."
 
+# Enable interestingness debugging
+export INTERESTINGNESS_DEBUG=1
+
 # First, check if there are any existing interestingness functions
 INTERESTINGNESS_DIR="frame/interestingness/learning/generated_programs"
 mkdir -p "$INTERESTINGNESS_DIR"
@@ -24,12 +27,9 @@ fi
 INTERESTINGNESS_PATH="$(pwd)/$INTERESTINGNESS_PATH"
 echo "Using interestingness function: $INTERESTINGNESS_PATH"
 
-# Run the experiment with the selected interestingness function
-python -m frame.run_succ_zero_with_theory_builder \
-  experiment.max_steps=5 \
-  "policy._target_=frame.policies.interestingness_guided_policy.InterestingnessGuidedPolicy" \
-  "policy.concept_selection=DIRECT_INTERESTINGNESS" \
-  "policy.action_selection=SIMULATE_AND_SCORE" \
-  "policy.interestingness_function_path=$INTERESTINGNESS_PATH"
+# Run the experiment with the existing interestingness config
+python -m frame.theory_builder \
+  --config-name succ_zero_existing_interestingness_experiment \
+  "+policy.params.interestingness_function_path=$INTERESTINGNESS_PATH"
 
 echo "Experiment completed!" 
