@@ -40,12 +40,12 @@ primitive_categories:
   "Graph Structure Primitives":
     description: "These primitives extract information about the entity's position in the knowledge graph."
     primitives:
-      - name: "get_num_ancestors"
-        return_type: "int"
-        description: "Returns the total number of ancestor nodes."
-      - name: "get_num_descendants"
-        return_type: "int"
-        description: "Returns the total number of descendant nodes."
+      - name: "get_ancestors"
+        return_type: "List[str]"
+        description: "Returns a list of ancestor nodes."
+      - name: "get_descendants"
+        return_type: "List[str]"
+        description: "Returns a list of descendant nodes."
       - name: "get_construction_depth"
         return_type: "int"
         description: "Returns the longest path from a root node."
@@ -104,3 +104,10 @@ primitive_categories:
       - name: "is_proven"
         return_type: "float"
         description: "Returns 1.0 if the entity is a proven theorem, 0.0 otherwise." 
+
+  "General Primitives":
+    description: "These primitives are general purpose functions that can be used to create more complex interestingness functions."
+    primitives:
+      - name: "create_weighted_interestingness_function"
+        return_type: "Callable"
+        description: "Creates a weighted interestingness function from a list of interestingness functions and a list of weights."
