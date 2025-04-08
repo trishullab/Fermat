@@ -8,7 +8,7 @@ import numpy as np
 
 # Import necessary DSL primitives
 from frame.interestingness.learning.dsl_primitives import (
-    get_num_ancestors, get_num_descendants, get_construction_depth,
+    get_ancestors, get_descendants, get_construction_depth,
     get_in_degree, get_out_degree, get_construction_history_rule_names,
     get_entity_node_type, get_concept_category, get_input_arity, get_num_component_types,
     get_num_examples, get_num_nonexamples, get_example_ratio, get_entity_example_density,
@@ -31,8 +31,8 @@ def calculate_interestingness(entity_id: str, graph: KnowledgeGraph) -> float:
         entity_type = get_entity_node_type(entity_id, graph)
         
         # Structural metrics
-        ancestors = get_num_ancestors(entity_id, graph)
-        descendants = get_num_descendants(entity_id, graph)
+        ancestors = get_ancestors(entity_id, graph)
+        descendants = get_ancestors(entity_id, graph)
         depth = get_construction_depth(entity_id, graph)
         
         # Examples information

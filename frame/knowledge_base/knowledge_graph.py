@@ -70,6 +70,7 @@ class KnowledgeGraph(nx.DiGraph):
         self._concept_counter = 0
         self._conjecture_counter = 0
         self._theorem_counter = 0
+        self._step_counter = 0  # Track number of construction steps
         self._available_ids = {
             "concept": set(),
             "conjecture": set(),
@@ -158,7 +159,9 @@ class KnowledgeGraph(nx.DiGraph):
             entity=concept,
             node_type=NodeType.CONCEPT,
             construction_step=construction_step,
+            creation_step=self._step_counter,  # Store the current step count
         )
+        self._step_counter += 1  # Increment the step counter
 
         if construction_step:
             for input_id in construction_step.input_node_ids:
@@ -188,7 +191,9 @@ class KnowledgeGraph(nx.DiGraph):
             entity=conjecture,
             node_type=NodeType.CONJECTURE,
             construction_step=construction_step,
+            creation_step=self._step_counter,  # Store the current step count
         )
+        self._step_counter += 1  # Increment the step counter
 
         if construction_step:
             for input_id in construction_step.input_node_ids:
@@ -211,13 +216,32 @@ class KnowledgeGraph(nx.DiGraph):
             entity=theorem,
             node_type=NodeType.THEOREM,
             construction_step=construction_step,
+            creation_step=self._step_counter,  # Store the current step count
         )
+        self._step_counter += 1  # Increment the step counter
 
         if construction_step:
             for input_id in construction_step.input_node_ids:
                 self.add_construction_edge(input_id, node_id)
 
         return node_id
+
+    def get_step_counter(self) -> int:
+        """Returns the current step counter value."""
+        return self._step_counter
+
+    def get_entity_creation_step(self, entity_id: str) -> int:
+        """Returns the step at which an entity was created."""
+        if entity_id not in self:
+            raise ValueError(f"Entity {entity_id} not found in graph")
+        return self.nodes[entity_id].get("creation_step", 0)
+        
+    def get_entity_step_age(self, entity_id: str) -> int:
+        """Returns the age of an entity in terms of construction steps."""
+        if entity_id not in self:
+            raise ValueError(f"Entity {entity_id} not found in graph")
+        creation_step = self.nodes[entity_id].get("creation_step", 0)
+        return self._step_counter - creation_step
 
     def get_node(self, node_id: str) -> Tuple[Entity, NodeType, Optional[ConstructionStep]]:
         """Get a node's data from the graph."""

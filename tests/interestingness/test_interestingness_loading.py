@@ -80,7 +80,7 @@ class TestInterestingnessLoading(unittest.TestCase):
         
         # Create policy with direct scorer
         policy = InterestingnessGuidedPolicy(
-            concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
+            concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
             action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
             interestingness_scorer=test_scorer
         )
@@ -105,7 +105,7 @@ def wrong_function_name(entity_id, graph):
         try:
             # Create policy with file loading - should use default function
             policy = InterestingnessGuidedPolicy(
-                concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
+                concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
                 action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
                 interestingness_function_path=temp_file_path
             )
@@ -126,7 +126,7 @@ def wrong_function_name(entity_id, graph):
         
         # Create policy with nonexistent file - should use default function
         policy = InterestingnessGuidedPolicy(
-            concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
+            concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
             action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
             interestingness_function_path=nonexistent_path
         )
@@ -147,7 +147,7 @@ def wrong_function_name(entity_id, graph):
         
         # Create policy with file loading
         policy = InterestingnessGuidedPolicy(
-            concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
+            concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
             action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
             interestingness_function_path=complex_test_path
         )
@@ -184,7 +184,7 @@ def wrong_function_name(entity_id, graph):
         
         # Create policy with file loading
         policy = InterestingnessGuidedPolicy(
-            concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
+            concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
             action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
             interestingness_function_path=simple_test_path
         )
