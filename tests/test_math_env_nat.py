@@ -50,7 +50,6 @@ from frame.productions.conjectures.nonexistence import NonexistenceRule
 from frame.productions.conjectures.exclusivity import ExclusivityRule
 from frame.policies.base import Policy
 from frame.productions.base import ProductionRule
-from frame.interestingness.base import Interestingness
 
 class NatSequencePolicy(Policy):
     """

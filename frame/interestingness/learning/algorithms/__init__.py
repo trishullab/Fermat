@@ -14,7 +14,7 @@ import random
 import numpy as np
 
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph
-from frame.interestingness.learning.dsl_primitives import ALL_PRIMITIVES, CONSTANTS
+from frame.interestingness.learning.dsl_primitives import ALL_PRIMITIVES
 from frame.interestingness.learning.algorithms.one_shot_llm import (
     OneShotLLMGenerator,
     prepare_prompt,

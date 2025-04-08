@@ -7,7 +7,6 @@ algorithms for learning these functions.
 
 from frame.interestingness.learning.dsl_primitives import (
     ALL_PRIMITIVES,
-    CONSTANTS,
     EXAMPLE_LEARNED_FUNCTIONS,
     recreate_comprehensibility,
     recreate_parsimony,
@@ -18,7 +17,6 @@ from frame.interestingness.learning.base import BaseInterestingnessGenerator
 
 __all__ = [
     'ALL_PRIMITIVES',
-    'CONSTANTS',
     'EXAMPLE_LEARNED_FUNCTIONS',
     'recreate_comprehensibility',
     'recreate_parsimony',
