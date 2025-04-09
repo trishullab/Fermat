@@ -30,7 +30,6 @@ class MathREPLCore(EventEmitter):
         self.env = MathEnv(
             initial_graph=initial_graph or self._create_initial_graph(),
             production_rules=production_rules or self._get_default_rules(),
-            interestingness_measures=[],  # TODO: Add default measures
             max_steps=1000,
             enumerate_actions=True
         )

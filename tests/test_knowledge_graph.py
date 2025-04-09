@@ -50,6 +50,7 @@ from frame.knowledge_base.entities import (
     Fold,
     ExampleCollection,
 )
+from frame.interestingness.learning.dsl_primitives import get_entity_step_age
 from frame.knowledge_base.demonstrations import is_prime
 import os
 
@@ -562,10 +563,60 @@ def test_knowledge_graph_construction():
     return graph
 
 
+def test_step_age_tracking():
+    """Test the step counter and entity step age functionality."""
+    print("\n=== Testing Step Age Tracking ===")
+    
+    # Initialize knowledge graph
+    graph = KnowledgeGraph()
+    
+    # Initial step counter should be 0
+    assert graph.get_step_counter() == 0
+    
+    # Add some concepts
+    successor = create_successor_concept()
+    successor_id = graph.add_concept(successor)
+    
+    # Step counter should increment after each addition
+    assert graph.get_step_counter() == 1
+    assert graph.get_entity_creation_step(successor_id) == 0
+    assert graph.get_entity_step_age(successor_id) == 1
+    
+    # Add zero concept to graph
+    zero_id = graph.add_concept(zero_concept)
+    assert graph.get_step_counter() == 2
+    assert graph.get_entity_creation_step(zero_id) == 1
+    assert graph.get_entity_step_age(zero_id) == 1
+    # First entity should now be older
+    assert graph.get_entity_step_age(successor_id) == 2
+    
+    # Add a third concept
+    map_iterate = MapIterateRule()
+    addition = map_iterate.apply(successor)
+    addition.name = "addition"
+    addition_id = graph.add_concept(
+        addition, ConstructionStep(map_iterate, [successor_id], {}, datetime.now())
+    )
+    
+    assert graph.get_step_counter() == 3
+    assert graph.get_entity_creation_step(addition_id) == 2
+    assert graph.get_entity_step_age(addition_id) == 1
+    assert graph.get_entity_step_age(zero_id) == 2
+    assert graph.get_entity_step_age(successor_id) == 3
+    
+    # Test the DSL primitive function
+    assert get_entity_step_age(successor_id, graph) == 3
+    assert get_entity_step_age(zero_id, graph) == 2
+    assert get_entity_step_age(addition_id, graph) == 1
+    
+    print("Step age tracking test passed!")
+
+
 def main():
     """Run knowledge graph tests"""
     print("\n=== Running Knowledge Graph Tests ===")
     test_knowledge_graph_construction()
+    test_step_age_tracking()
     print("\n=== All Tests Complete ===")
 
 

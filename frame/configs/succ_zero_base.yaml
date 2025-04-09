@@ -4,13 +4,14 @@
 defaults:
   - theory_building/production_rules: default  # Use all available rules
   - theory_building/interestingness: default  # Use default interestingness measures
+  - interestingness: default  # Use default HR interestingness functions
 
 # Experiment settings
 experiment:
   name: "succ_zero_experiment"
   description: "Discover mathematical concepts starting from just successor and zero"
   num_episodes: 1
-  seed: 42
+  seed: 0
   max_steps: 80  # Default max steps
 
 # Initial state configuration

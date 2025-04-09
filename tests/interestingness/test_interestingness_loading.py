@@ -80,7 +80,7 @@ class TestInterestingnessLoading(unittest.TestCase):
         
         # Create policy with direct scorer
         policy = InterestingnessGuidedPolicy(
-            concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
+            concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
             action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
             interestingness_scorer=test_scorer
         )
@@ -103,17 +103,17 @@ def wrong_function_name(entity_id, graph):
             temp_file_path = temp_file.name
         
         try:
-            # Create policy with file loading - should use default function
-            policy = InterestingnessGuidedPolicy(
-                concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
-                action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
-                interestingness_function_path=temp_file_path
-            )
+            # Create policy with file loading - should raise AttributeError
+            with self.assertRaises(AttributeError) as context:
+                policy = InterestingnessGuidedPolicy(
+                    concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
+                    action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
+                    interestingness_function_path=temp_file_path
+                )
             
-            # Test that default scoring is used (should return 0.0)
-            concept_score = policy.interestingness_scorer(self.concept_id, self.graph)
-            
-            self.assertEqual(concept_score, 0.0)
+            # Verify the error message mentions the missing function
+            self.assertIn("calculate_interestingness", str(context.exception))
+            self.assertIn("wrong_function_name", str(context.exception))
             
         finally:
             # Clean up temporary file
@@ -124,17 +124,16 @@ def wrong_function_name(entity_id, graph):
         # Use a path that doesn't exist
         nonexistent_path = "/path/to/nonexistent/file.py"
         
-        # Create policy with nonexistent file - should use default function
-        policy = InterestingnessGuidedPolicy(
-            concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
-            action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
-            interestingness_function_path=nonexistent_path
-        )
+        # Create policy with nonexistent file - should raise FileNotFoundError
+        with self.assertRaises(FileNotFoundError) as context:
+            policy = InterestingnessGuidedPolicy(
+                concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
+                action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
+                interestingness_function_path=nonexistent_path
+            )
         
-        # Test that default scoring is used (should return 0.0)
-        concept_score = policy.interestingness_scorer(self.concept_id, self.graph)
-        
-        self.assertEqual(concept_score, 0.0)
+        # Verify the error message contains the nonexistent path
+        self.assertIn(nonexistent_path, str(context.exception))
         
     def test_import_complex_test_program(self):
         """Test importing and using the complex interestingness function."""
@@ -147,7 +146,7 @@ def wrong_function_name(entity_id, graph):
         
         # Create policy with file loading
         policy = InterestingnessGuidedPolicy(
-            concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
+            concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
             action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
             interestingness_function_path=complex_test_path
         )
@@ -184,7 +183,7 @@ def wrong_function_name(entity_id, graph):
         
         # Create policy with file loading
         policy = InterestingnessGuidedPolicy(
-            concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
+            concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
             action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
             interestingness_function_path=simple_test_path
         )

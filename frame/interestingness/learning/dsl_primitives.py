@@ -13,19 +13,20 @@ from frame.knowledge_base.entities import ConceptType, ExampleType, Entity, Theo
 
 # --- Graph Structure Primitives ---
 
-def get_num_ancestors(entity_id: str, graph: KnowledgeGraph) -> int:
-    """Returns the total number of ancestor nodes."""
+def get_ancestors(entity_id: str, graph: KnowledgeGraph) -> List[str]:
+    """Returns the list of ancestor nodes."""
     try:
-        return len(graph.get_dependencies(entity_id))
+        return list(graph.get_dependencies(entity_id))
     except Exception:
-        return 0
+        return []
 
-def get_num_descendants(entity_id: str, graph: KnowledgeGraph) -> int:
-    """Returns the total number of descendant nodes."""
+def get_descendants(entity_id: str, graph: KnowledgeGraph) -> List[str]:
+    """Returns the list of descendant nodes."""
     try:
-        return len(graph.get_dependents(entity_id))
+        return list(graph.get_dependents(entity_id))
     except Exception:
-        return 0
+        return []
+
 
 def get_construction_depth(entity_id: str, graph: KnowledgeGraph) -> int:
     """Returns the longest path from a root node."""
@@ -37,14 +38,31 @@ def get_construction_depth(entity_id: str, graph: KnowledgeGraph) -> int:
 def get_in_degree(entity_id: str, graph: KnowledgeGraph) -> int:
     """Returns the number of direct parent nodes."""
     try:
-        return graph.in_degree(entity_id)
-    except Exception:
-        return 0
+        degree_info = graph.in_degree[entity_id]
+        # Handle case where graph might return a view ({node: degree}) instead of int
+        if isinstance(degree_info, int):
+            return degree_info
+        elif hasattr(degree_info, 'get'): # Check if it's dict-like (e.g., InDegreeView)
+            raise ValueError(f"Unexpected type for in_degree: {type(degree_info)}")
+            return degree_info.get(entity_id, 0) # Get degree for our specific node
+        else:
+            # Log unexpected type? For now, return 0
+            raise ValueError(f"Unexpected type for in_degree: {type(degree_info)}")
+    except Exception as e:
+        raise ValueError(f"Error getting in_degree for entity {entity_id}: Error is {e}")
 
 def get_out_degree(entity_id: str, graph: KnowledgeGraph) -> int:
     """Returns the number of direct child nodes."""
     try:
-        return graph.out_degree(entity_id)
+        degree_info = graph.out_degree(entity_id)
+        # Handle case where graph might return a view ({node: degree}) instead of int
+        if isinstance(degree_info, int):
+            return degree_info
+        elif hasattr(degree_info, 'get'): # Check if it's dict-like (e.g., OutDegreeView)
+            return degree_info.get(entity_id, 0) # Get degree for our specific node
+        else:
+            # Log unexpected type? For now, return 0
+            return 0
     except Exception:
         return 0
 
@@ -115,6 +133,23 @@ def get_construction_history_rule_names(entity_id: str, graph: KnowledgeGraph) -
             continue
 
     return rule_names # Return names in order from root to entity
+
+def get_entity_step_age(entity_id: str, graph: KnowledgeGraph) -> int:
+    """
+    Returns the age of an entity in terms of construction steps in the knowledge graph.
+    
+    Age is measured as the difference between the current step counter and 
+    the step at which the entity was created. This provides a measure of how
+    "old" the entity is relative to the current state of knowledge construction.
+    
+    Returns:
+        int: The number of construction steps since this entity was created,
+             or 0 if the entity is not found or an error occurs.
+    """
+    try:
+        return graph.get_entity_step_age(entity_id)
+    except Exception:
+        return 0
 
 # --- Entity Attribute Primitives ---
 
@@ -228,11 +263,54 @@ def is_proven(entity_id: str, graph: KnowledgeGraph) -> float:
     except Exception:
         return 0.0
 
+# --- General Primitives ---
+
+def create_weighted_interestingness_function(
+    functions: List[callable], 
+    weights: List[float]
+) -> callable:
+    """
+    Create a weighted combination of multiple interestingness functions.
+    
+    Args:
+        functions: List of interestingness functions, each taking (entity_id, graph)
+        weights: List of weights for each function
+        
+    Returns:
+        A callable function that computes the weighted average of the input functions
+        
+    Raises:
+        ValueError: If the lengths of functions and weights don't match
+    """
+    if len(functions) != len(weights):
+        raise ValueError("Number of functions must match number of weights")
+    
+    def weighted_interestingness(entity_id: str, graph: KnowledgeGraph) -> float:
+        """Calculate weighted interestingness score."""
+        total_score = 0.0
+        total_weight = sum(weights)
+        
+        for i, func in enumerate(functions):
+            try:
+                score = func(entity_id, graph)
+                total_score += weights[i] * score
+            except Exception as e:
+                # Skip this function if it fails
+                continue
+                
+        # Normalize by total weight
+        if total_weight > 0:
+            return total_score / total_weight
+        return 0.0
+        
+    return weighted_interestingness
+
 # Define the list of all primitives that can be used in learned programs
 ALL_PRIMITIVES = [
     # Graph Structure Primitives
-    get_num_ancestors, get_num_descendants, get_construction_depth,
+    get_ancestors, get_descendants, get_construction_depth,
     get_in_degree, get_out_degree, get_construction_history_rule_names, 
+    get_entity_step_age,
     
     # Entity Attribute Primitives
     get_entity_node_type, get_concept_category, get_input_arity,
@@ -246,27 +324,36 @@ ALL_PRIMITIVES = [
     get_num_construction_inputs,
 
     # Conjecture/Theorem Primitives
-    is_proven
+    is_proven,
+
+    # General Primitives
+    create_weighted_interestingness_function,
 ]
 
-# Constants that can be used in learned programs
-CONSTANTS = [0.0, 1.0, -1.0, 0.5, 2.0, 10.0]
+# --- HR Interestingness Functions ---
 
 def recreate_comprehensibility(entity_id: str, graph: KnowledgeGraph) -> float:
-    """Recreate the Comprehensibility measure using DSL primitives."""
-    # Comprehensibility is inversely proportional to construction depth
-    depth = get_construction_depth(entity_id, graph)
+    """Recreate the HR Comprehensibility measure using DSL primitives."""
+    # Comprehensibility is the reciprocal of # of concepts in construction history.
+    num_concepts = len({node for node in get_ancestors(entity_id, graph) if graph.nodes[node]['node_type'] == NodeType.CONCEPT})
     # Add 1 to avoid division by zero
-    return 1.0 / (1.0 + depth)  # Using standard Python division
+    return 1.0 / (1.0 + num_concepts)  # Using standard Python division
 
 def recreate_parsimony(entity_id: str, graph: KnowledgeGraph) -> float:
-    """Recreate the Parsimony measure using DSL primitives."""
+    """Recreate the HR Parsimony measure using DSL primitives."""
     # Parsimony is inversely proportional to number of component types
     num_comp_types = get_num_component_types(entity_id, graph)
     # Add 1 to avoid division by zero
     return 1.0 / (1.0 + num_comp_types)  # Using standard Python division
 
-# Example of a more complex interestingness function that could be learned
+# --- Example Interestingness Functions ---
+
+COMPREHENSIBILITY_PARSIMONY_WEIGHTS = [0.5, 0.5]
+COMPREHENSIBILITY_PARSIMONY_FUNCTION = create_weighted_interestingness_function(
+    [recreate_comprehensibility, recreate_parsimony],
+    COMPREHENSIBILITY_PARSIMONY_WEIGHTS
+)
+
 def example_complex_interestingness(entity_id: str, graph: KnowledgeGraph) -> float:
     """
     Example of a more complex interestingness function that combines multiple factors:
@@ -288,7 +375,7 @@ def example_complex_interestingness(entity_id: str, graph: KnowledgeGraph) -> fl
     
     # Compute utility as logarithm of 1 + number of descendants
     # (concepts with more descendants are more useful building blocks)
-    num_descendants = get_num_descendants(entity_id, graph)
+    num_descendants = len(get_descendants(entity_id, graph))
     # Using standard Python math instead of protected_log
     import math
     try:
@@ -309,4 +396,5 @@ EXAMPLE_LEARNED_FUNCTIONS = {
     "comprehensibility": recreate_comprehensibility,
     "parsimony": recreate_parsimony,
     "complex_example": example_complex_interestingness,
+    "comprehensibility_parsimony": COMPREHENSIBILITY_PARSIMONY_FUNCTION,
 }
