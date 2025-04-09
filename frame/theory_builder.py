@@ -21,6 +21,8 @@ import asyncio
 import sys
 import signal
 import atexit
+import multiprocessing
+import traceback
 from datetime import datetime
 
 from frame.environments.math_env import MathEnv
@@ -62,19 +64,640 @@ RULE_PATHS = {
     'NonexistenceRule': 'frame.productions.conjectures.NonexistenceRule'
 }
 
+def get_timestamp() -> str:
+    """Get current timestamp string."""
+    return datetime.now().strftime("%Y%m%d_%H%M%S")
+
+def setup_worker_logging(episode_num: int, logs_dir: str) -> logging.Logger:
+    """Set up logging for a worker process.
+    
+    Args:
+        episode_num: The episode number
+        logs_dir: Directory to store log files
+        
+    Returns:
+        Logger configured for this episode
+    """
+    # Create episode-specific logger
+    logger = logging.getLogger(f"episode_{episode_num}")
+    logger.setLevel(logging.INFO)
+    
+    # Remove any existing handlers
+    logger.handlers = []
+    
+    # Create file handler
+    log_file = os.path.join(logs_dir, f"episode_{episode_num}.log")
+    file_handler = logging.FileHandler(log_file)
+    file_handler.setLevel(logging.INFO)
+    
+    # Create formatter
+    formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
+    file_handler.setFormatter(formatter)
+    
+    # Add handler to logger
+    logger.addHandler(file_handler)
+    
+    # Add a console handler too for debugging
+    console_handler = logging.StreamHandler()
+    console_handler.setFormatter(formatter)
+    logger.addHandler(console_handler)
+    
+    # Important: Set propagate to False to prevent messages going to root logger
+    logger.propagate = False
+    
+    return logger
+
+def import_object_from_path(full_path: str) -> Any:
+    """
+    Import an object (function, class, variable) from its import path.
+    
+    Args:
+        full_path: The full import path (e.g., 'module.submodule.function_name')
+        
+    Returns:
+        The imported object
+        
+    Raises:
+        ImportError: If the module cannot be imported
+        AttributeError: If the object cannot be found in the module
+    """
+    try:
+        # Split the path into module path and object name
+        module_path, object_name = full_path.rsplit('.', 1)
+        
+        # Import the module
+        module = importlib.import_module(module_path)
+        
+        # Get the object
+        return getattr(module, object_name)
+        
+    except (ImportError, AttributeError) as e:
+        logging.error(f"Failed to import {full_path}: {e}")
+        raise
+
+def get_full_rule_path(rule_name: str) -> str:
+    """
+    Convert a simple rule name to its full import path.
+    
+    Args:
+        rule_name: The simple rule name (e.g., 'MapIterateRule')
+        
+    Returns:
+        The full import path (e.g., 'frame.productions.concepts.MapIterateRule')
+    """
+    if rule_name in RULE_PATHS:
+        return RULE_PATHS[rule_name]
+    else:
+        # Assume it's already a full path
+        return rule_name
+
+def create_rule_from_target(target: str, **kwargs) -> ProductionRule:
+    """
+    Create a production rule instance from its target path.
+    
+    Args:
+        target: The import path in format 'module.submodule.ClassName'
+        **kwargs: Additional parameters to pass to the constructor
+        
+    Returns:
+        An instantiated production rule
+    """
+    try:
+        rule_class = import_object_from_path(target)
+        
+        # Ensure it's a production rule or subclass
+        if not issubclass(rule_class, ProductionRule):
+            raise TypeError(f"{target} is not a ProductionRule subclass")
+            
+        # Create an instance with the provided kwargs
+        return rule_class(**kwargs)
+        
+    except Exception as e:
+        logging.error(f"Failed to create rule from {target}: {e}")
+        raise
+
+def setup_episode_directories(base_output_dir: str, episode_num: int) -> Dict[str, str]:
+    """Set up directory structure for a specific episode.
+    
+    Args:
+        base_output_dir: Base output directory
+        episode_num: The episode number
+        
+    Returns:
+        Dictionary containing paths for the episode's directories
+    """
+    # Create episode directory
+    episode_dir = os.path.join(base_output_dir, f"episode_{episode_num}")
+    os.makedirs(episode_dir, exist_ok=True)
+    
+    # Create subdirectories
+    logs_dir = os.path.join(episode_dir, "logs")
+    graphs_dir = os.path.join(episode_dir, "graphs")
+    viz_dir = os.path.join(episode_dir, "visualizations")
+    checkpoints_dir = os.path.join(episode_dir, "checkpoints")
+    
+    os.makedirs(logs_dir, exist_ok=True)
+    os.makedirs(graphs_dir, exist_ok=True)
+    os.makedirs(viz_dir, exist_ok=True)
+    os.makedirs(checkpoints_dir, exist_ok=True)
+    
+    return {
+        "episode_dir": episode_dir,
+        "logs_dir": logs_dir,
+        "graphs_dir": graphs_dir,
+        "viz_dir": viz_dir,
+        "checkpoints_dir": checkpoints_dir
+    }
+
+def save_checkpoint(env: MathEnv, step: int, checkpoints_dir: str, logger: logging.Logger) -> None:
+    """Save current state as checkpoint.
+    
+    Args:
+        env: The environment containing the graph to save
+        step: Current step number
+        checkpoints_dir: Directory to save checkpoint in
+        logger: Logger for this episode
+    """
+    if not checkpoints_dir:
+        logger.warning("Cannot save checkpoint: checkpoints directory not provided")
+        return
+        
+    # Save the current graph
+    timestamp = get_timestamp()
+    checkpoint_path = os.path.join(
+        checkpoints_dir,
+        f"checkpoint_step_{step}_{timestamp}.pkl"
+    )
+    
+    try:
+        env.graph.save(checkpoint_path)
+        logger.info(f"Checkpoint saved to {checkpoint_path}")
+    except Exception as e:
+        logger.error(f"Failed to save checkpoint: {e}")
+
+def instantiate_policy(policy_config: Dict[str, Any]) -> Policy:
+    """Instantiate a policy from its configuration.
+    
+    Args:
+        policy_config: Policy configuration dictionary
+        
+    Returns:
+        An instantiated policy
+    """
+    try:
+        # Handle the case where policy_config might be directly from OmegaConf and has _target_
+        if hasattr(policy_config, '_target_') or (isinstance(policy_config, dict) and '_target_' in policy_config):
+            target = policy_config.get('_target_', policy_config['_target_'] if isinstance(policy_config, dict) else None)
+            policy_class = import_object_from_path(target)
+            # Extract kwargs excluding _target_
+            if hasattr(policy_config, 'items'):
+                kwargs = {k: v for k, v in policy_config.items() if k != '_target_'}
+            else:
+                kwargs = {k: v for k, v in OmegaConf.to_container(policy_config, resolve=True).items() if k != '_target_'}
+            return policy_class(**kwargs)
+        # Handle the case where policy_config is a dict with 'type' and 'params'
+        elif isinstance(policy_config, dict) and 'type' in policy_config:
+            policy_type = policy_config['type']
+            # Make sure policy_type is a full path that can be imported
+            if '.' not in policy_type:
+                # This is probably just a name, not a full import path - can't directly import
+                logging.error(f"Policy type must be a full import path, got: {policy_type}")
+                raise ValueError(f"Policy type must be a full import path, got: {policy_type}")
+            
+            policy_params = policy_config.get('params', {})
+            policy_class = import_object_from_path(policy_type)
+            return policy_class(**policy_params)
+        # Handle case where the entire policy_config might be the Policy class itself
+        elif isinstance(policy_config, type) and issubclass(policy_config, Policy):
+            return policy_config()
+        else:
+            logging.error(f"Invalid policy configuration: {policy_config}")
+            raise ValueError(f"Invalid policy configuration: {policy_config}")
+    except Exception as e:
+        logging.error(f"Error instantiating policy from config {policy_config}: {e}")
+        logging.error(traceback.format_exc())
+        raise
+
+def instantiate_rules(rule_configs: Dict[str, Any]) -> List[ProductionRule]:
+    """Instantiate production rules from configurations.
+    
+    Args:
+        rule_configs: Rule configurations
+        
+    Returns:
+        List of instantiated production rules
+    """
+    rules = []
+    
+    # Process concept rules
+    concept_rules = rule_configs.get('concepts', [])
+    for rule_spec in concept_rules:
+        if isinstance(rule_spec, str):
+            target = get_full_rule_path(rule_spec)
+            rules.append(create_rule_from_target(target))
+        elif isinstance(rule_spec, dict) and '_target_' in rule_spec:
+            target = rule_spec.pop('_target_')
+            rules.append(create_rule_from_target(target, **rule_spec))
+        elif isinstance(rule_spec, dict) and 'target' in rule_spec:
+            target = get_full_rule_path(rule_spec['target'])
+            kwargs = rule_spec.get('params', {})
+            rules.append(create_rule_from_target(target, **kwargs))
+    
+    # Process conjecture rules
+    conjecture_rules = rule_configs.get('conjectures', [])
+    for rule_spec in conjecture_rules:
+        if isinstance(rule_spec, str):
+            target = get_full_rule_path(rule_spec)
+            rules.append(create_rule_from_target(target))
+        elif isinstance(rule_spec, dict) and '_target_' in rule_spec:
+            target = rule_spec.pop('_target_')
+            rules.append(create_rule_from_target(target, **rule_spec))
+        elif isinstance(rule_spec, dict) and 'target' in rule_spec:
+            target = get_full_rule_path(rule_spec['target'])
+            kwargs = rule_spec.get('params', {})
+            rules.append(create_rule_from_target(target, **kwargs))
+    
+    return rules
+
+def create_initial_graph(graph_config: Dict[str, Any]) -> KnowledgeGraph:
+    """Create initial knowledge graph from configuration.
+    
+    Args:
+        graph_config: Configuration for the initial graph
+        
+    Returns:
+        The initialized knowledge graph
+    """
+    # Create the knowledge graph
+    graph = KnowledgeGraph()
+    
+    # If there's no import_from specified, return the empty graph
+    if 'import_from' not in graph_config:
+        return graph
+        
+    # Get the module to import from
+    module_path = graph_config['import_from']
+    
+    # Add concepts to the graph
+    if 'concepts' in graph_config:
+        for concept_path in graph_config['concepts']:
+            # Check if it's a full path or needs to be combined with module_path
+            if '.' in concept_path:
+                full_path = concept_path
+            else:
+                full_path = f"{module_path}.{concept_path}"
+                
+            try:
+                # Get the concept or concept factory function
+                concept_obj = import_object_from_path(full_path)
+                
+                # Check if it's a callable (factory function) or a direct entity
+                if callable(concept_obj) and not isinstance(concept_obj, Entity):
+                    # Call the factory function to get the concept
+                    concept = concept_obj()
+                else:
+                    # Direct entity reference
+                    concept = concept_obj
+                    
+                # Add to the graph
+                graph.add_concept(concept)
+                
+            except Exception as e:
+                logging.error(f"Failed to add concept from {full_path}: {e}")
+                
+    return graph
+
+def print_episode_log_excerpt(logs_dir: str, max_lines: int = 20) -> None:
+    """Print an excerpt of the episode log file.
+    
+    Args:
+        logs_dir: Directory containing the log file
+        max_lines: Maximum number of lines to print
+    """
+    try:
+        # Find the log file
+        log_files = [f for f in os.listdir(logs_dir) if f.endswith('.log')]
+        if not log_files:
+            # Use logging.warning as finding no log files might be unexpected
+            logging.warning("No log files found in %s", logs_dir)
+            return
+        
+        log_file = os.path.join(logs_dir, log_files[0])
+        
+        # Read log file
+        with open(log_file, 'r') as f:
+            lines = f.readlines()
+        
+        # Get the last max_lines
+        excerpt = lines[-max_lines:] if len(lines) > max_lines else lines
+        
+        # Log the excerpt using logging.info
+        # TODO: Consider if this function is still needed if main log captures worker summaries.
+        logging.info(f"Log excerpt ({min(max_lines, len(lines))} lines) from {log_file}:")
+        for line in excerpt:
+            logging.info("  " + line.strip())
+    except Exception as e:
+        # Log errors using logging.error
+        logging.error(f"Error reading log file excerpt from {logs_dir}: {e}")
+
+def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
+    """
+    Worker function executed in a separate process to run a single episode.
+    
+    Args:
+        worker_args: Tuple containing all arguments needed for the worker
+            (episode_num, cfg_dict, initial_graph_config, production_rule_configs, 
+             policy_config, base_output_dir, main_seed, max_steps, checkpoint_frequency,
+             save_visualizations, visualization_step_threshold)
+            
+    Returns:
+        Dictionary containing the episode results
+    """
+    (episode_num, cfg_dict, initial_graph_config, production_rule_configs, 
+     policy_config, base_output_dir, main_seed, max_steps, checkpoint_frequency,
+     save_visualizations, visualization_step_threshold) = worker_args
+    
+    # Convert configs back to DictConfig if they were serialized
+    if isinstance(cfg_dict, str):
+        cfg_dict = OmegaConf.create(cfg_dict)
+    
+    try:
+        # Setup directories and logging for this episode
+        episode_dirs = setup_episode_directories(base_output_dir, episode_num)
+        episode_logger = setup_worker_logging(episode_num, episode_dirs['logs_dir'])
+        
+        # Configure root logger to redirect to episode logger
+        # This is critical - capture logs from all modules
+        root_logger = logging.getLogger()
+        root_logger.setLevel(logging.INFO)
+        
+        # Save original handlers
+        original_handlers = root_logger.handlers.copy()
+        original_level = root_logger.level
+        
+        # Clear root logger handlers and redirect to episode logger
+        root_logger.handlers = []
+        for handler in episode_logger.handlers:
+            root_logger.addHandler(handler)
+        
+        # Also configure framework module loggers explicitly
+        for module_name in ['frame', 'frame.environments', 'frame.environments.math_env', 
+                           'frame.policies', 'frame.knowledge_base']:
+            module_logger = logging.getLogger(module_name)
+            module_logger.handlers = []
+            for handler in episode_logger.handlers:
+                module_logger.addHandler(handler)
+            module_logger.propagate = False
+        
+        try:
+            episode_logger.info(f"Episode {episode_num} worker started with seed {main_seed + episode_num}")
+            
+            # Setup RNG for this worker
+            worker_seed = main_seed + episode_num
+            np.random.seed(worker_seed)
+            worker_rng = np.random.RandomState(worker_seed)
+            
+            # Create components
+            # 1. Create initial graph
+            initial_graph = create_initial_graph(initial_graph_config)
+            episode_logger.info(f"Created initial graph with {len(initial_graph.nodes)} nodes")
+            
+            # 2. Initialize production rules
+            production_rules = instantiate_rules(production_rule_configs)
+            episode_logger.info(f"Initialized {len(production_rules)} production rules")
+            
+            # 3. Initialize policy
+            policy = instantiate_policy(policy_config)
+            episode_logger.info(f"Initialized policy: {policy.__class__.__name__}")
+            
+            # Set random number generator for policy
+            policy.set_rng(worker_rng)
+            
+            # 4. Initialize environment
+            env = MathEnv(
+                initial_graph=initial_graph,
+                production_rules=production_rules,
+                max_steps=max_steps,
+                enumerate_actions=policy.requires_enumeration
+            )
+            
+            # 5. Set rules for the policy if it requires them
+            if hasattr(policy, 'set_rules'):
+                policy.set_rules(env.rules)
+            
+            # Run the episode
+            graph, _ = env.reset()
+            done = False
+            truncated = False
+            episode_reward = 0
+            step = 0
+            
+            # Counters for statistics
+            successful_steps = 0
+            failed_steps = 0
+            no_new_entity_steps = 0
+            
+            # Log initial state
+            episode_logger.info(f"Episode {episode_num} started with seed {worker_seed}")
+            
+            # Log policy information
+            if hasattr(policy, 'concept_selection'):
+                episode_logger.info(f"Policy concept selection strategy: {policy.concept_selection}")
+            if hasattr(policy, 'action_selection'):
+                episode_logger.info(f"Policy action selection strategy: {policy.action_selection}")
+            
+            # Log initial valid actions count
+            if env.enumerate_actions:
+                episode_logger.info(f"Initial valid actions count: {len(env.valid_actions)}")
+                # Log more info about available rules
+                if hasattr(env, 'rules'):
+                    rule_names = [rule.__class__.__name__ for rule in env.rules]
+                    episode_logger.info(f"Available rules: {rule_names}")
+            
+            # Main episode loop
+            while not (done or truncated):
+                # Select action
+                action = policy.select_action(env)
+                
+                if action is None:
+                    episode_logger.info("No valid actions available")
+                    break
+                
+                # Log action selection details
+                if hasattr(env, 'enumerate_actions') and env.enumerate_actions and hasattr(env, 'valid_actions'):
+                    episode_logger.info(f"Selected action from {len(env.valid_actions)} valid actions")
+                
+                if hasattr(action, 'rule') and hasattr(action, 'args'):
+                    rule_name = action.rule.__class__.__name__ if hasattr(action.rule, '__class__') else str(action.rule)
+                    episode_logger.info(f"Selected rule: {rule_name} with args: {action.args}")
+                elif hasattr(action, 'rule'):
+                    rule_name = action.rule.__class__.__name__ if hasattr(action.rule, '__class__') else str(action.rule)
+                    episode_logger.info(f"Selected rule: {rule_name}")
+                
+                # Take action
+                next_graph, reward, done, truncated, info = env.step(action)
+                episode_reward += reward
+                
+                # Log reward for this step
+                episode_logger.info(f"Step {step} reward: {reward}")
+                
+                # Log more details about the action if available - show that it was applied
+                if hasattr(action, 'rule') and hasattr(action, 'args'):
+                    rule_name = action.rule.__class__.__name__ if hasattr(action.rule, '__class__') else str(action.rule)
+                    episode_logger.info(f"Applied rule: {rule_name} with args: {action.args}")
+                elif hasattr(action, 'rule'):
+                    rule_name = action.rule.__class__.__name__ if hasattr(action.rule, '__class__') else str(action.rule)
+                    episode_logger.info(f"Applied rule: {rule_name}")
+                
+                # Update policy
+                policy.update(env, action, reward, done)
+                
+                # Update graph
+                graph = next_graph
+                
+                # Log step information
+                step += 1
+                if 'error' in info:
+                    episode_logger.warning(f"Step {step} failed: {info['error']}")
+                    failed_steps += 1
+                elif 'new_entities' in info and info['new_entities']:
+                    entity_ids = info['new_entities']
+                    entity_names = []
+                    for entity_id in entity_ids:
+                        entity, _, _ = graph.get_node(entity_id)
+                        name = entity.name if hasattr(entity, 'name') else str(entity)
+                        entity_names.append(name)
+                    
+                    episode_logger.info(f"Step {step}: Created {len(entity_ids)} new entities: {entity_names}")
+                    successful_steps += 1
+                else:
+                    episode_logger.info(f"Step {step}: No new entities created")
+                    no_new_entity_steps += 1
+                
+                # Save checkpoint if needed
+                if step % checkpoint_frequency == 0:
+                    save_checkpoint(env, step, episode_dirs['checkpoints_dir'], episode_logger)
+                
+                # Check if we've reached the maximum number of steps
+                if step >= max_steps:
+                    episode_logger.info(f"Reached maximum number of steps ({max_steps})")
+                    break
+            
+            # Save final graph for this episode
+            timestamp = get_timestamp()
+            final_graph_path = os.path.join(episode_dirs['graphs_dir'], f"final_graph_{timestamp}.pkl")
+            
+            try:
+                graph.save(final_graph_path)
+                episode_logger.info(f"Episode graph saved to {final_graph_path}")
+            except Exception as e:
+                episode_logger.error(f"Failed to save episode graph: {e}")
+                final_graph_path = None
+            
+            # Generate visualizations for this episode if under step threshold
+            try:
+                if save_visualizations and (visualization_step_threshold is None or step < visualization_step_threshold):
+                    episode_logger.info("Generating visualizations...")
+                    generate_visualizations(
+                        graph,
+                        episode_dirs['viz_dir'],
+                        timestamp,
+                        episode_logger
+                    )
+                    episode_logger.info(f"Visualizations saved to {episode_dirs['viz_dir']}")
+                elif save_visualizations:
+                    episode_logger.info(f"Skipping visualizations - episode steps ({step}) exceeded threshold ({visualization_step_threshold})")
+            except Exception as e:
+                episode_logger.error(f"Failed to generate visualizations: {e}")
+            
+            # Log episode statistics
+            episode_logger.info(f"Episode {episode_num} finished with reward: {episode_reward}")
+            episode_logger.info(f"Successful steps: {successful_steps}")
+            episode_logger.info(f"Failed steps: {failed_steps}")
+            episode_logger.info(f"No new entity steps: {no_new_entity_steps}")
+            
+            # Close environment
+            if hasattr(env, 'close'):
+                env.close()
+            
+            # Extract top entity names for reporting
+            try:
+                # Get the top 5 most interesting entities if available
+                top_entities = []
+                if hasattr(policy, 'get_top_entities'):
+                    top_entities = policy.get_top_entities(graph, 5)
+                elif hasattr(graph, 'get_entities'):
+                    # If policy doesn't have the method, just get the last 5 entities added
+                    all_entities = graph.get_entities()
+                    top_entities = all_entities[-5:] if len(all_entities) > 5 else all_entities
+                
+                top_entity_names = [entity.name if hasattr(entity, 'name') else str(entity) for entity in top_entities]
+            except Exception as e:
+                episode_logger.error(f"Error getting top entities: {e}")
+                top_entity_names = []
+            
+            # Return results
+            return {
+                "episode_num": episode_num,
+                "reward": episode_reward,
+                "status": "completed",
+                "total_steps": step,
+                "successful_steps": successful_steps,
+                "failed_steps": failed_steps,
+                "no_new_entity_steps": no_new_entity_steps,
+                "final_graph_path": final_graph_path,
+                "top_entity_names": top_entity_names,
+                "episode_dir": episode_dirs["episode_dir"],
+                "logs_dir": episode_dirs["logs_dir"],
+                "graphs_dir": episode_dirs["graphs_dir"],
+                "viz_dir": episode_dirs["viz_dir"],
+                "checkpoints_dir": episode_dirs["checkpoints_dir"]
+            }
+            
+        finally:
+            # Restore original root logger configuration
+            root_logger.handlers = original_handlers
+            root_logger.setLevel(original_level)
+            
+    except Exception as e:
+        # Log error
+        if 'episode_logger' in locals():
+            episode_logger.error(f"Episode {episode_num} failed: {e}\n{traceback.format_exc()}")
+        else:
+            # Use logging.error here. It might go to a default root logger if episode logger failed.
+            logging.error(f"Error in worker for episode {episode_num} before logger init: {e}")
+            logging.error(traceback.format_exc())
+        
+        # Return failure information
+        episode_dirs_dict = episode_dirs if 'episode_dirs' in locals() else {}
+        return {
+            "episode_num": episode_num,
+            "reward": 0.0,
+            "status": "failed",
+            "error": str(e),
+            "traceback": traceback.format_exc(),
+            **episode_dirs_dict
+        }
+
 @dataclass
 class TheoryBuilderConfig:
     """Configuration for theory building experiments."""
     policy_type: str
     policy_params: Dict[str, Any]
     max_steps: int
-    num_episodes: int
+    num_episodes: int # M: Episodes per function in N x M mode
     seed: int
     checkpoint_frequency: int
     print_concepts: bool = False
     print_graph: bool = False
     check_duplicates: bool = False
     save_visualizations: bool = True
+    num_workers: int = 8
+    episode_timeout_seconds: int = 10
+    visualization_step_threshold: Optional[int] = None
+    # New flags for N x M evaluation
+    evaluate_multiple_interestingness: bool = False # Enable N x M mode
+    num_interestingness_to_generate: int = 1 # N: Functions to generate in N x M mode
 
 class TheoryBuilder:
     """Coordinates the process of mathematical discovery."""
@@ -89,627 +712,568 @@ class TheoryBuilder:
         # Check if we need to generate a random seed (if seed=0 or not provided)
         self._maybe_set_random_seed(cfg)
         
-        # Set up output directories
+        # Set up output directories (must happen before processing config for flags)
         self._setup_output_directories()
         
-        # Check if we need to generate an interestingness function
-        self._maybe_generate_interestingness_function(cfg)
-        
-        # Store the interestingness function path if provided
-        self.interestingness_function_path = None
-        if hasattr(cfg.policy, 'params') and hasattr(cfg.policy.params, 'interestingness_function_path'):
-            self.interestingness_function_path = cfg.policy.params.interestingness_function_path
-        elif hasattr(cfg.policy, 'interestingness_function_path'):
-            self.interestingness_function_path = cfg.policy.interestingness_function_path
-        
-        # Process configuration
+        # Process configuration first to get flags like evaluate_multiple_interestingness
         self.config = self._process_config(cfg)
         
-        # Initialize components in the correct order
-        # 1. Create the initial knowledge graph
-        self.initial_graph = self._create_initial_graph(cfg)
-        
-        # 2. Initialize production rules
-        production_rules = self._get_production_rules(cfg)
-        
-        # 3. Initialize the policy
-        self.policy = self._create_policy(cfg)
-        
-        # 4. Initialize the environment
-        self.env = MathEnv(
-            initial_graph=self.initial_graph,
-            production_rules=production_rules,
-            max_steps=self.config.max_steps,
-            enumerate_actions=self.policy.requires_enumeration  # Set based on policy requirement
-        )
+        # Store raw configuration dictionary for passing to workers
+        # Make a deep copy to avoid issues if cfg is modified later (e.g., in _maybe_generate)
+        self.cfg_dict = copy.deepcopy(OmegaConf.to_container(cfg, resolve=True))
 
-        # 5. Set rules for the policy if it requires them
-        if hasattr(self.policy, 'set_rules'):
-            self.policy.set_rules(self.env.rules)
+        # Generate interestingness function during init ONLY if NOT in N x M mode
+        self.interestingness_function_path = None
+        if not self.config.evaluate_multiple_interestingness:
+            # Pass the original cfg object here, as this method might modify it
+            self._maybe_generate_interestingness_function(cfg)
+            # Store the path if generated or provided and NOT in N x M mode
+            # Re-read from potentially modified cfg
+            if hasattr(cfg.policy, 'params') and hasattr(cfg.policy.params, 'interestingness_function_path'):
+                self.interestingness_function_path = cfg.policy.params.interestingness_function_path
+            elif hasattr(cfg.policy, 'interestingness_function_path'):
+                self.interestingness_function_path = cfg.policy.interestingness_function_path
         
-        # 6. Set random seeds
-        np.random.seed(self.config.seed)
-        self.policy.set_rng(np.random.RandomState(self.config.seed))
-        
-        # Log the interestingness function being used if available
-        if self.interestingness_function_path:
-            logging.info(f"Using interestingness function: {self.interestingness_function_path}")
-            print(f"Using interestingness function: {self.interestingness_function_path}")
-    
-    #
-    # Factory methods for creating components
-    #
-    
-    def _get_object_from_path(self, full_path: str) -> Any:
-        """
-        Import an object (function, class, variable) from its import path.
-        
-        Args:
-            full_path: The full import path (e.g., 'module.submodule.function_name')
-            
-        Returns:
-            The imported object
-            
-        Raises:
-            ImportError: If the module cannot be imported
-            AttributeError: If the object cannot be found in the module
-        """
-        try:
-            # Split the path into module path and object name
-            module_path, object_name = full_path.rsplit('.', 1)
-            
-            # Import the module
-            module = importlib.import_module(module_path)
-            
-            # Get the object
-            return getattr(module, object_name)
-            
-        except (ImportError, AttributeError) as e:
-            logging.error(f"Failed to import {full_path}: {e}")
-            raise
-    
-    def _get_full_rule_path(self, rule_name: str) -> str:
-        """
-        Convert a simple rule name to its full import path.
-        
-        Args:
-            rule_name: The simple rule name (e.g., 'MapIterateRule')
-            
-        Returns:
-            The full import path (e.g., 'frame.productions.concepts.MapIterateRule')
-        """
-        if rule_name in RULE_PATHS:
-            return RULE_PATHS[rule_name]
-        else:
-            # Assume it's already a full path
-            return rule_name
-    
-    def _create_rule_from_target(self, target: str, **kwargs) -> ProductionRule:
-        """
-        Create a production rule instance from its target path.
-        
-        Args:
-            target: The import path in format 'module.submodule.ClassName'
-            **kwargs: Additional parameters to pass to the constructor
-            
-        Returns:
-            An instantiated production rule
-        """
-        try:
-            rule_class = self._get_object_from_path(target)
-            
-            # Ensure it's a production rule or subclass
-            if not issubclass(rule_class, ProductionRule):
-                raise TypeError(f"{target} is not a ProductionRule subclass")
-                
-            # Create an instance with the provided kwargs
-            return rule_class(**kwargs)
-            
-        except Exception as e:
-            logging.error(f"Failed to create rule from {target}: {e}")
-            raise
-    
-            
-    def _create_policy(self, cfg: DictConfig) -> Policy:
-        """
-        Create the policy based on configuration.
-        
-        Args:
-            cfg: The configuration
-            
-        Returns:
-            The initialized policy
-        """
-        try:
-            # For all other policies, use Hydra's instantiate
-            policy = hydra.utils.instantiate(cfg.policy)
-            
-            return policy
-        except Exception as e:
-            logging.error(f"Failed to create policy: {e}")
-            raise
-        
-    def _get_production_rules(self, cfg: DictConfig) -> List[ProductionRule]:
-        """
-        Get production rules based on configuration.
-        
-        Args:
-            cfg: Configuration containing production rules specification
-            
-        Returns:
-            List of instantiated production rule objects
-        """
-        # Check consistent location for production_rules
-        if hasattr(cfg, 'production_rules'):
-            production_rules_cfg = cfg.production_rules
-        elif hasattr(cfg, 'theory_building') and hasattr(cfg.theory_building, 'production_rules'):
-            production_rules_cfg = cfg.theory_building.production_rules
-        else:
-            logging.warning("No production rules found in configuration")
-            return []
-            
-        rules = []
-        
-        # Process concept rules
-        if hasattr(production_rules_cfg, 'concepts'):
-            for rule_spec in production_rules_cfg.concepts:
-                # If rule_spec is a string, assume it's a rule name to convert to path
-                if isinstance(rule_spec, str):
-                    target = self._get_full_rule_path(rule_spec)
-                    rules.append(self._create_rule_from_target(target))
-                # If it's a dictionary with '_target_' key, use that path directly
-                elif isinstance(rule_spec, dict) and '_target_' in rule_spec:
-                    target = rule_spec.pop('_target_')
-                    rules.append(self._create_rule_from_target(target, **rule_spec))
-        
-        # Process conjecture rules
-        if hasattr(production_rules_cfg, 'conjectures'):
-            for rule_spec in production_rules_cfg.conjectures:
-                # If rule_spec is a string, assume it's a rule name to convert to path
-                if isinstance(rule_spec, str):
-                    target = self._get_full_rule_path(rule_spec)
-                    rules.append(self._create_rule_from_target(target))
-                # If it's a dictionary with '_target_' key, use that path directly
-                elif isinstance(rule_spec, dict) and '_target_' in rule_spec:
-                    target = rule_spec.pop('_target_')
-                    rules.append(self._create_rule_from_target(target, **rule_spec))
-        
-        return rules
-    
-    def _create_initial_graph(self, cfg: DictConfig) -> KnowledgeGraph:
-        """
-        Create the initial knowledge graph based on configuration.
-        
-        Args:
-            cfg: Configuration containing initial state definition
-            
-        Returns:
-            The initialized knowledge graph
-        """
-        # Check consistent location for initial state configuration
+        # Extract configurations needed by workers - don't instantiate components yet
+        # 1. Store initial graph configuration
         if hasattr(cfg, 'initial_state'):
-            initial_state_cfg = cfg.initial_state
+            # Use the stored cfg_dict which reflects the initial state
+            self.initial_graph_config = self.cfg_dict.get('initial_state', {})
         elif hasattr(cfg, 'theory_building') and hasattr(cfg.theory_building, 'initial_state'):
-            initial_state_cfg = cfg.theory_building.initial_state
+            self.initial_graph_config = self.cfg_dict.get('theory_building', {}).get('initial_state', {})
         else:
+            self.initial_graph_config = {}
             logging.warning("No initial state found in configuration, using empty graph")
-            return KnowledgeGraph()
-            
-        # Create the knowledge graph
-        graph = KnowledgeGraph()
         
-        # If there's no import_from specified, return the empty graph
-        if not hasattr(initial_state_cfg, 'import_from'):
-            return graph
-            
-        # Get the module to import from
-        module_path = initial_state_cfg.import_from
+        # 2. Store production rule configurations
+        if hasattr(cfg, 'production_rules'):
+            self.production_rule_configs = self.cfg_dict.get('production_rules', {})
+        elif hasattr(cfg, 'theory_building') and hasattr(cfg.theory_building, 'production_rules'):
+            self.production_rule_configs = self.cfg_dict.get('theory_building', {}).get('production_rules', {})
+        else:
+            self.production_rule_configs = {}
+            logging.warning("No production rules found in configuration")
         
-        # Add concepts to the graph
-        if hasattr(initial_state_cfg, 'concepts'):
-            for concept_path in initial_state_cfg.concepts:
-                # Check if it's a full path or needs to be combined with module_path
-                if '.' in concept_path:
-                    full_path = concept_path
-                else:
-                    full_path = f"{module_path}.{concept_path}"
-                    
-                try:
-                    # Get the concept or concept factory function
-                    concept_obj = self._get_object_from_path(full_path)
-                    
-                    # Check if it's a callable (factory function) or a direct entity
-                    if callable(concept_obj) and not isinstance(concept_obj, Entity):
-                        # Call the factory function to get the concept
-                        concept = concept_obj()
-                    else:
-                        # Direct entity reference
-                        concept = concept_obj
-                        
-                    # Add to the graph
-                    graph.add_concept(concept)
-                    logging.info(f"Added concept: {concept.name}")
-                    
-                except Exception as e:
-                    logging.error(f"Failed to add concept from {full_path}: {e}")
-                    
-        return graph
+        # 3. Store policy configuration (reflecting any changes from _maybe_generate...)
+        # Use the potentially modified cfg object to get the latest policy config
+        self.policy_config = OmegaConf.to_container(cfg.policy, resolve=True)
         
+        # Log the interestingness function being used if available (only in standard mode)
+        if self.interestingness_function_path:
+            logging.info(f"(Standard Mode Init) Using interestingness function: {self.interestingness_function_path}")
+        elif not self.config.evaluate_multiple_interestingness:
+             logging.info("(Standard Mode Init) No specific interestingness function path set.")
+
     def run(self) -> float:
-        """Run the theory building process for specified number of episodes."""
-        total_reward = 0
+        """Run the theory building process based on the configured mode."""
         start_time = time.time()
         
-        # Track best episode information
-        best_episode_reward = float('-inf')
-        best_episode_num = -1
-        best_episode_graph_path = None
-        best_episode_graph = None
-        
-        try:
-            for episode in range(self.config.num_episodes):
-                logging.info(f"Starting episode {episode}")
-                episode_reward = self._run_episode(episode)
-                total_reward += episode_reward
+        if self.config.evaluate_multiple_interestingness:
+            # --- N x M Evaluation Mode ---
+            logging.info(f"Running in N x M evaluation mode: Generating {self.config.num_interestingness_to_generate} functions, evaluating each for {self.config.num_episodes} episodes.")
+            overall_results = []
+            
+            for func_idx in range(self.config.num_interestingness_to_generate):
+                logging.info(f"\n{'='*20} Starting Evaluation for Function {func_idx + 1}/{self.config.num_interestingness_to_generate} {'='*20}")
                 
-                # Check if this is the best episode so far
-                if episode_reward > best_episode_reward:
-                    best_episode_reward = episode_reward
-                    best_episode_num = episode
-                    best_episode_graph = copy.deepcopy(self.env.graph)  # Store a copy of the best graph
-                    
-                    # Save the best episode's graph if output directories are available
-                    if hasattr(self, 'graphs_dir') and self.graphs_dir:
-                        timestamp = self._get_timestamp()
-                        best_graph_path = os.path.join(self.graphs_dir, f"best_episode_{episode}_{timestamp}.pkl")
-                        
-                        try:
-                            self.env.graph.save(best_graph_path)
-                            best_episode_graph_path = best_graph_path
-                            logging.info(f"Best episode {episode} graph saved to {best_graph_path}")
-                        except Exception as e:
-                            logging.error(f"Failed to save best episode graph: {e}")
+                # 1. Generate the interestingness function
+                logging.info(f"Generating interestingness function {func_idx + 1}...")
+                generated_path = self._generate_interestingness_function()
                 
-            # Log experiment results
-            end_time = time.time()
-            duration = end_time - start_time
-            
-            # Get final knowledge graph
-            final_graph = self.env.graph
-            
-            # Log basic results
-            logging.info(f"Experiment completed in {duration:.2f} seconds")
-            logging.info(f"Total reward: {total_reward}")
-            logging.info(f"Entities discovered: {len(final_graph.nodes)}")
-            
-            # Add detailed reward logging
-            logging.info("=== Detailed Reward Information ===")
-            concept_count = len([n for n in final_graph.nodes if final_graph.nodes[n].get('node_type') and final_graph.nodes[n]['node_type'].value == 'concept'])
-            conjecture_count = len([n for n in final_graph.nodes if final_graph.nodes[n].get('node_type') and final_graph.nodes[n]['node_type'].value == 'conjecture'])
-            theorem_count = len([n for n in final_graph.nodes if final_graph.nodes[n].get('node_type') and final_graph.nodes[n]['node_type'].value == 'theorem'])
-            
-            # Calculate total steps potentially taken (can refine if needed)
-            total_steps_taken = self.config.max_steps * self.config.num_episodes 
-            average_reward_per_step = total_reward / total_steps_taken if total_steps_taken > 0 else 0
+                if generated_path is None:
+                    logging.error(f"Failed to generate interestingness function {func_idx + 1}. Skipping evaluation.")
+                    overall_results.append({
+                        "function_index": func_idx,
+                        "status": "generation_failed",
+                        "avg_reward": 0.0,
+                        "results": []
+                    })
+                    continue
+                
+                logging.info(f"Generated interestingness function {func_idx + 1}: {generated_path}")
+                
+                # 2. Prepare config and output dir for this function's evaluation
+                func_output_dir = os.path.join(self.output_dir, f"function_{func_idx}")
+                os.makedirs(func_output_dir, exist_ok=True)
+                logging.info(f"Results directory for function {func_idx + 1}: {func_output_dir}")
+                
+                # Create a deep copy of the base policy config and update the path
+                # Use self.cfg_dict to get the *original* policy structure before potential __init__ modifications
+                base_policy_config_dict = self.cfg_dict.get('policy', {})
+                func_policy_config = copy.deepcopy(base_policy_config_dict)
 
-            logging.info(f"Final concepts count: {concept_count}")
-            logging.info(f"Final conjectures count: {conjecture_count}")
-            logging.info(f"Final theorems count: {theorem_count}")
-            logging.info(f"Average reward per step: {average_reward_per_step:.4f}") # Use calculated average
-            
-            # Log best episode information if running multiple episodes
-            if self.config.num_episodes > 1:
-                logging.info(f"Best episode: {best_episode_num} with reward {best_episode_reward:.4f}")
-                if best_episode_graph_path:
-                    logging.info(f"Best episode graph saved at: {best_episode_graph_path}")
-            logging.info("=== End of Detailed Reward Information ===")
-            
-            # Print detailed results summary
-            print("\n" + "="*80)
-            print(f"EXPERIMENT RESULTS SUMMARY")
-            print("="*80)
-            print(f"Duration: {duration:.2f} seconds")
-            print(f"Total reward: {total_reward:.4f}")
-            print(f"Average reward per step: {average_reward_per_step:.4f}") # Use calculated average
-            print(f"Entities discovered: {len(final_graph.nodes)}")
-            print(f"  - Concepts: {concept_count}")
-            print(f"  - Conjectures: {conjecture_count}")
-            print(f"  - Theorems: {theorem_count}")
-            
-            # Print best episode information if running multiple episodes
-            if self.config.num_episodes > 1:
-                print(f"\nBest episode: {best_episode_num} with reward {best_episode_reward:.4f}")
-                if best_episode_graph_path:
-                    print(f"Best episode graph saved at: {best_episode_graph_path}")
-            print("="*80 + "\n")
-            
-            # Save the final graph if output directories are available
-            if hasattr(self, 'graphs_dir') and self.graphs_dir:
-                timestamp = self._get_timestamp()
-                graph_path = os.path.join(self.graphs_dir, f"final_graph_{timestamp}.pkl")
+                if 'params' in func_policy_config:
+                    func_policy_config['params']['interestingness_function_path'] = generated_path
+                    # Ensure concept selection uses it if applicable (might be redundant if type implies it)
+                    if 'concept_selection' in func_policy_config['params']:
+                         func_policy_config['params']['concept_selection'] = "INTERESTINGNESS"
+                else: # Handle cases where params might not exist (e.g. simple policy type)
+                     func_policy_config['interestingness_function_path'] = generated_path
+                     if 'concept_selection' in func_policy_config:
+                         func_policy_config['concept_selection'] = "INTERESTINGNESS"
+
+                logging.debug(f"Policy config for function {func_idx + 1}: {func_policy_config}")
+
+                # 3. Evaluate the function
+                logging.info(f"Evaluating function {func_idx + 1} for {self.config.num_episodes} episodes...")
                 
-                try:
-                    final_graph.save(graph_path)
-                    logging.info(f"Knowledge graph saved to {graph_path}")
-                    print(f"Knowledge graph saved to {graph_path}")
-                except Exception as e:
-                    logging.error(f"Failed to save knowledge graph: {e}")
-            
-            # Generate visualizations for the best episode if we ran multiple episodes
-            best_viz_dir = None
-            if self.config.num_episodes > 1 and best_episode_graph is not None:
-                best_viz_dir = self._save_best_episode_visualizations(
-                    best_episode_graph, 
-                    best_episode_num, 
-                    best_episode_reward
+                # Run M episodes for this specific function
+                func_results = self._evaluate_interestingness_function(
+                    function_index=func_idx,
+                    policy_config=func_policy_config, # Pass the modified config dict
+                    base_output_dir=func_output_dir,
+                    num_episodes_to_run=self.config.num_episodes # M
                 )
-            
-            # Generate visualizations for the final graph
-            if hasattr(self, 'viz_dir') and self.viz_dir and (
-                self.config.save_visualizations or 
-                (hasattr(self.config, 'num_episodes') and self.config.num_episodes == 1)
-            ):
-                try:
-                    timestamp = self._get_timestamp()
-                    print("\nGenerating visualizations for final graph...")
-                    
-                    # Define the path to the construction tree visualization
-                    viz_path = os.path.join(self.viz_dir, f"construction_tree_{timestamp}")
-                    
-                    # Generate the visualizations
-                    generate_visualizations(final_graph, self.viz_dir, timestamp, logging.getLogger())
-                    
-                    # List all generated visualization files for the user
-                    print(f"\nVisualization files:")
-                    print(f"  - Visualization directory: {self.viz_dir}")
-                    print(f"  - Construction tree: {viz_path}.png")
-                    
-                    # If we generated best episode visualizations, mention those too
-                    if best_viz_dir:
-                        print(f"  - Best episode visualizations: {best_viz_dir}")
-                    
-                    # Show additional visualization files if they exist
-                    for viz_file in os.listdir(self.viz_dir):
-                        if viz_file.startswith(f"visualization_") and timestamp in viz_file:
-                            full_path = os.path.join(self.viz_dir, viz_file)
-                            print(f"  - {viz_file}: {full_path}")
-                    
-                except Exception as e:
-                    logging.warning(f"Error generating visualizations: {e}")
-                    print(f"Error generating visualizations: {e}")
-            
-            # Print discovered entities if requested in config or running a single episode
-            if hasattr(self.config, 'print_concepts') and self.config.print_concepts:
-                # Check if we have an interestingness function to pass
-                interestingness_function = None
                 
-                # Try to get the interestingness function from the policy if available
-                if hasattr(self.policy, 'interestingness_scorer'):
-                    interestingness_function = self.policy.interestingness_scorer
-                elif hasattr(self.policy, 'get_interestingness_function'):
-                    interestingness_function = self.policy.get_interestingness_function()
-                elif hasattr(self, 'interestingness_function_path') and self.interestingness_function_path:
-                    try:
-                        from frame.interestingness.learning.base import BaseInterestingnessGenerator
-                        interestingness_function = BaseInterestingnessGenerator.load_function_from_file(
-                            self.interestingness_function_path
-                        )
-                        logging.info(f"Loaded interestingness function from {self.interestingness_function_path} for entity display")
-                    except Exception as e:
-                        logging.warning(f"Failed to load interestingness function for entity display: {e}")
+                overall_results.append(func_results)
+                logging.info(f"Evaluation complete for function {func_idx + 1}. Average reward: {func_results['avg_reward']:.4f}")
+                logging.info(f"{'='*60}")
+
+            # --- Log overall N x M summary ---
+            logging.info(f"\n{'='*30} OVERALL N x M EVALUATION SUMMARY {'='*30}")
+            total_completed = 0
+            total_reward_across_all = 0.0
+            generation_failures = 0
+            best_overall_avg_reward = float('-inf')
+            best_function_index = -1
+
+            for res in overall_results:
+                status = res.get("status", "unknown")
+                avg_rew = res.get("avg_reward", 0.0)
+                num_completed = res.get("completed_episodes", 0)
+                num_failed = res.get("failed_episodes", 0)
+                num_timeout = res.get("timeout_episodes", 0)
                 
-                # Now call print_discovered_entities with the interestingness function if available
-                print_discovered_entities(final_graph, interestingness_function)
+                logging.info(f"Function {res['function_index'] + 1}: Status={status}, Avg Reward={avg_rew:.4f}, Completed={num_completed}, Failed={num_failed}, Timeout={num_timeout}")
                 
-            # Check for duplicates if requested in config
-            if hasattr(self.config, 'check_duplicates') and self.config.check_duplicates:
-                check_for_duplicates(final_graph)
-                
-            return total_reward
-        except Exception as e:
-            logging.error(f"Error in experiment run: {e}")
-            import traceback
-            logging.error(traceback.format_exc())
-            raise
-        finally:
-            # Ensure the environment is properly closed to clean up resources
-            if hasattr(self, 'env'):
-                logging.info("Closing environment and cleaning up resources")
-                self.env.close()
+                if status == "evaluation_completed":
+                    total_completed += num_completed
+                    # Use the total reward for the function to calculate overall average correctly
+                    total_reward_across_all += res.get("total_reward", 0.0) 
+                    if avg_rew > best_overall_avg_reward:
+                         best_overall_avg_reward = avg_rew
+                         best_function_index = res['function_index']
+                elif status == "generation_failed":
+                     generation_failures += 1
+
+            overall_avg_reward = total_reward_across_all / total_completed if total_completed > 0 else 0.0
+            logging.info(f"Total Functions Generated: {self.config.num_interestingness_to_generate - generation_failures}/{self.config.num_interestingness_to_generate}")
+            logging.info(f"Total Completed Episodes (across all successful evaluations): {total_completed}")
+            logging.info(f"Overall Average Reward (across all completed episodes): {overall_avg_reward:.4f}")
+            if best_function_index != -1:
+                 logging.info(f"Best Performing Function Index: {best_function_index + 1} (Avg Reward: {best_overall_avg_reward:.4f})")
             
-            # Call cleanup_resources from experiment_utils
-            cleanup_resources()
-    
-    def _run_episode(self, episode_num: int = 0) -> float:
-        """Run a single episode of theory building.
-        
-        Args:
-            episode_num: The episode number (used for logging)
+            end_time = time.time()
+            logging.info(f"Total N x M evaluation time: {end_time - start_time:.2f} seconds")
+            logging.info(f"{'='*80}")
             
-        Returns:
-            The total reward for this episode
-        """
-        graph, _ = self.env.reset()
-        done = False
-        truncated = False
-        episode_reward = 0
-        step = 0
-        
-        # Counters for statistics
-        successful_steps = 0
-        failed_steps = 0
-        no_new_entity_steps = 0
-        
-        # Log initial valid actions count
-        if self.env.enumerate_actions:
-            logging.info(f"Episode {episode_num}, Initial valid actions count: {len(self.env.valid_actions)}")
-            print(f"Episode {episode_num}, Initial valid actions count: {len(self.env.valid_actions)}")
-        
-        while not (done or truncated):
-            # Select action
-            action = self.policy.select_action(self.env)
+            # Return overall average reward as the final result for N x M mode
+            return overall_avg_reward
+
+        else:
+            # --- Standard Mode ---
+            logging.info(f"Running in standard mode for {self.config.num_episodes} episodes.")
             
-            if action is None:
-                logging.info(f"Episode {episode_num}, No valid actions available")
-                print(f"Episode {episode_num}, No valid actions available")
-                break
-            
-            # Take action
-            next_graph, reward, done, truncated, info = self.env.step(action)
-            episode_reward += reward
-            
-            # Log reward for this step
-            logging.info(f"Episode {episode_num}, Step {step} reward: {reward}")
-            
-            # Update policy
-            self.policy.update(self.env, action, reward, done)
-            
-            # Update graph
-            graph = next_graph
-            
-            # Log step information
-            step += 1
-            if 'error' in info:
-                logging.warning(f"Episode {episode_num}, Step {step} failed: {info['error']}")
-                print(f"Episode {episode_num}, Step {step} failed: {info['error']}")
-                failed_steps += 1
-            elif 'new_entities' in info and info['new_entities']:
-                entity_ids = info['new_entities']
-                entity_names = []
-                for entity_id in entity_ids:
-                    entity, _, _ = graph.get_node(entity_id)
-                    name = entity.name if hasattr(entity, 'name') else str(entity)
-                    entity_names.append(name)
-                
-                logging.info(f"Episode {episode_num}, Step {step}: Created {len(entity_ids)} new entities: {entity_names}")
-                print(f"Episode {episode_num}, Step {step}: Created {len(entity_ids)} new entities: {entity_names}")
-                successful_steps += 1
-            else:
-                logging.info(f"Episode {episode_num}, Step {step}: No new entities created")
-                print(f"Episode {episode_num}, Step {step}: No new entities created")
-                no_new_entity_steps += 1
-            
-            # Check if we've reached the maximum number of steps
-            if step >= self.config.max_steps:
-                logging.info(f"Episode {episode_num}, Reached maximum number of steps ({self.config.max_steps})")
-                print(f"Episode {episode_num}, Reached maximum number of steps ({self.config.max_steps})")
-                break
-            
-        # Save episode checkpoint if we have multiple episodes
-        if self.config.num_episodes > 1 and hasattr(self, 'checkpoints_dir') and self.checkpoints_dir:
-            timestamp = self._get_timestamp()
-            episode_checkpoint_path = os.path.join(
-                self.checkpoints_dir,
-                f"episode_{episode_num}_reward_{episode_reward:.2f}_{timestamp}.pkl"
+            # The single function path (if any) is already reflected in self.policy_config from __init__
+            # The base output dir is self.output_dir
+            standard_results = self._evaluate_interestingness_function(
+                 function_index=0, # Only one "function group" in this mode
+                 policy_config=self.policy_config, # Use the config prepared during __init__
+                 base_output_dir=self.output_dir, # Save directly in the main output dir
+                 num_episodes_to_run=self.config.num_episodes # M
             )
             
-            try:
-                self.env.graph.save(episode_checkpoint_path)
-                logging.info(f"Episode {episode_num} graph saved to {episode_checkpoint_path}")
-            except Exception as e:
-                logging.error(f"Failed to save episode graph: {e}")
+            end_time = time.time()
+            logging.info(f"Standard run completed in {end_time - start_time:.2f} seconds")
+            logging.info(f"Average reward: {standard_results['avg_reward']:.4f}")
+            logging.info(f"Completed: {standard_results['completed_episodes']}, Failed: {standard_results['failed_episodes']}, Timeout: {standard_results['timeout_episodes']}")
+            
+            # Also mark the best episode globally in standard mode
+            if standard_results.get("best_episode_details"):
+                 self._mark_best_episode_global(standard_results["best_episode_details"])
+
+            # Return the average reward from the standard run
+            return standard_results['avg_reward']
+
+    def _evaluate_interestingness_function(
+        self,
+        function_index: int,
+        policy_config: Dict[str, Any],
+        base_output_dir: str,
+        num_episodes_to_run: int
+    ) -> Dict[str, Any]:
+        """
+        Runs M episodes in parallel to evaluate a specific interestingness function configuration.
+
+        Args:
+            function_index: The index (0 to N-1) of the function group being evaluated.
+            policy_config: The specific policy configuration dictionary to use.
+            base_output_dir: The directory where results for THIS function's episodes should be stored.
+            num_episodes_to_run: M, the number of episodes to run for evaluation.
+
+        Returns:
+            A dictionary containing aggregated results for this function's evaluation run.
+        """
+        total_reward_for_func = 0
         
-        # Log episode statistics
-        logging.info(f"Episode {episode_num} finished with reward: {episode_reward}")
-        logging.info(f"Episode {episode_num} Successful steps: {successful_steps}")
-        logging.info(f"Episode {episode_num} Failed steps: {failed_steps}")
-        logging.info(f"Episode {episode_num} No new entity steps: {no_new_entity_steps}")
+        # Track best episode information *for this function evaluation*
+        best_episode_reward = float('-inf')
+        best_episode_result_local = None # Stores the full result dict of the best episode
         
-        print(f"Episode {episode_num} finished with reward: {episode_reward}")
-        print(f"Episode {episode_num} Successful steps: {successful_steps}")
-        print(f"Episode {episode_num} Failed steps: {failed_steps}")
-        print(f"Episode {episode_num} No new entity steps: {no_new_entity_steps}")
+        # Prepare arguments for each worker process for this function
+        worker_args_list = []
+        for m in range(num_episodes_to_run):
+            # Calculate global episode number and seed for consistency and unique naming
+            # In standard mode (function_index=0), this is just episode index m and seed+m
+            global_episode_num = function_index * self.config.num_episodes + m
+            # Use main seed + global episode number for unique, deterministic worker seeds
+            worker_seed = self.config.seed + global_episode_num 
+            
+            args = (
+                global_episode_num,  # Use globally unique episode number for logs/dirs
+                self.cfg_dict,        # Pass the original raw config dict
+                self.initial_graph_config,
+                self.production_rule_configs,
+                policy_config,       # Pass the specific policy config for this run
+                base_output_dir,     # Workers save to the specific base dir for this eval
+                self.config.seed,     # Pass the main seed (worker calculates its own seed)
+                self.config.max_steps,
+                self.config.checkpoint_frequency,
+                self.config.save_visualizations,
+                self.config.visualization_step_threshold
+            )
+            worker_args_list.append(args)
         
-        return episode_reward
+        # Use multiprocessing Pool to run episodes in parallel
+        results = []
+        # Ensure num_workers doesn't exceed episodes to run
+        pool_size = min(self.config.num_workers, num_episodes_to_run) 
+        logging.info(f"(Eval Func {function_index+1}) Using {pool_size} workers for {num_episodes_to_run} episodes.")
+
+        # Ensure the pool context manager is used correctly
+        try:
+            with multiprocessing.Pool(processes=pool_size) as pool:
+                async_results = [pool.apply_async(run_episode_worker, (args,)) for args in worker_args_list]
+                
+                for i, async_result in enumerate(async_results):
+                    local_episode_index = i # Corresponds to m in the loop above (0 to M-1)
+                    global_ep_num = worker_args_list[local_episode_index][0]
+                    try:
+                        # Get result with timeout
+                        result = async_result.get(timeout=self.config.episode_timeout_seconds)
+                        results.append(result)
+                        # Check status from result dict
+                        status = result.get("status", "unknown")
+                        logging.info(f"(Eval Func {function_index+1}) Episode {local_episode_index + 1}/{num_episodes_to_run} (Global: {global_ep_num}) finished with status: {status}.")
+
+                    except multiprocessing.TimeoutError:
+                        logging.error(f"(Eval Func {function_index+1}) Episode {local_episode_index + 1} (Global: {global_ep_num}) timed out after {self.config.episode_timeout_seconds} seconds")
+                        # Append a timeout error dict
+                        results.append({
+                            "episode_num": global_ep_num,
+                            "reward": 0.0,
+                            "status": "timeout",
+                            "error": f"Timed out after {self.config.episode_timeout_seconds} seconds"
+                        })
+                    except Exception as e:
+                        logging.error(f"(Eval Func {function_index+1}) Error getting result for episode {local_episode_index + 1} (Global: {global_ep_num}): {e}")
+                        # Append a failure dict
+                        results.append({
+                            "episode_num": global_ep_num,
+                            "reward": 0.0,
+                            "status": "failed",
+                            "error": str(e),
+                            "traceback": traceback.format_exc()
+                        })
+        except Exception as pool_error:
+             logging.error(f"(Eval Func {function_index+1}) Error occurred during multiprocessing pool execution: {pool_error}")
+             logging.error(traceback.format_exc())
+             # Return a failure status for the whole evaluation if the pool fails
+             return {
+                 "function_index": function_index, "status": "evaluation_pool_failed", "error": str(pool_error),
+                 "avg_reward": 0.0, "total_reward": 0.0, "completed_episodes": 0, "failed_episodes": num_episodes_to_run,
+                 "timeout_episodes": 0, "best_episode_reward": float('-inf'), "best_episode_details": None, "individual_results": []
+             }
+
+        # Process results for this function's evaluation run
+        completed_episodes = 0
+        failed_episodes = 0
+        timeout_episodes = 0
+        episode_stats = [] # Store completed episode results for potential later analysis
         
+        for result in results:
+            # Ensure result is a dictionary before proceeding
+            if not isinstance(result, dict):
+                 logging.error(f"(Eval Func {function_index+1}) Invalid result type received: {type(result)}. Skipping.")
+                 failed_episodes += 1 # Count as failed if format is wrong
+                 continue
+
+            status = result.get("status", "unknown")
+            global_ep_num = result.get("episode_num", "N/A")
+
+            if status == "completed":
+                completed_episodes += 1
+                reward = result.get("reward", 0.0)
+                total_reward_for_func += reward
+                episode_stats.append(result)
+                
+                # Check if this is the best episode *for this function run*
+                if reward > best_episode_reward:
+                    best_episode_reward = reward
+                    best_episode_result_local = result # Store the whole dict
+                    logging.info(f"(Eval Func {function_index+1}) New best episode (Global {global_ep_num}) for this function run with reward {reward:.4f}")
+            elif status == "timeout":
+                timeout_episodes += 1
+                logging.warning(f"(Eval Func {function_index+1}) Episode (Global {global_ep_num}) timed out")
+            else:  # failed or unknown status
+                failed_episodes += 1
+                logging.error(f"(Eval Func {function_index+1}) Episode (Global {global_ep_num}) failed: {result.get('error', 'Unknown error')}")
+                if 'traceback' in result and result['traceback']:
+                    logging.error(f"Traceback for failed episode {global_ep_num}:\n{result['traceback']}")
+        
+        # Mark best episode directory *locally* within this function's base_output_dir
+        if best_episode_result_local:
+            # Pass the result dictionary which contains the path
+            self._mark_best_episode_local(best_episode_result_local) 
+            # The path within best_episode_result_local should now be updated if successful
+        
+        # Calculate average reward for this function run
+        avg_reward = total_reward_for_func / completed_episodes if completed_episodes > 0 else 0.0
+        
+        # --- Log summary for this specific function evaluation ---
+        logging.info(f"--- Evaluation Summary for Function {function_index + 1} ---")
+        logging.info(f"Base Directory: {base_output_dir}")
+        logging.info(f"Policy Config Used: {policy_config}") # Log the config used for this eval
+        logging.info(f"Average Reward: {avg_reward:.4f}")
+        logging.info(f"Total Reward: {total_reward_for_func:.4f}")
+        logging.info(f"Completed Episodes: {completed_episodes}")
+        logging.info(f"Failed Episodes: {failed_episodes}")
+        logging.info(f"Timeout Episodes: {timeout_episodes}")
+        if best_episode_result_local:
+             global_best_ep_num = best_episode_result_local.get('episode_num', 'N/A')
+             best_ep_dir = best_episode_result_local.get('episode_dir', 'N/A') # Should be updated path
+             logging.info(f"Best Episode (Global {global_best_ep_num}): Reward {best_episode_reward:.4f}")
+             logging.info(f"Best Episode Results Dir: {best_ep_dir}") 
+        else:
+             logging.info("No best episode found for this function evaluation.")
+        logging.info("--- End Summary ---")
+        
+        # Return aggregated results dict
+        return {
+            "function_index": function_index,
+            "status": "evaluation_completed", # Assuming pool didn't fail catastrophically
+            "avg_reward": avg_reward,
+            "total_reward": total_reward_for_func,
+            "completed_episodes": completed_episodes,
+            "failed_episodes": failed_episodes,
+            "timeout_episodes": timeout_episodes,
+            "best_episode_reward": best_episode_reward if best_episode_result_local else float('-inf'),
+            "best_episode_details": best_episode_result_local, # Contains paths updated by _mark_best_episode_local
+            "individual_results": episode_stats # List of dicts for completed episodes
+        }
+
+    def _mark_best_episode_local(self, best_episode_result: Dict[str, Any]) -> None:
+        """Rename the best episode directory within its function's subdirectory."""
+        if not best_episode_result or 'episode_dir' not in best_episode_result:
+            logging.warning("Could not mark local best episode: Missing result or episode_dir.")
+            return
+        
+        try:
+            old_path = best_episode_result['episode_dir']
+            # Ensure the path exists before trying to rename
+            if not os.path.isdir(old_path):
+                 logging.warning(f"Could not mark local best episode: Directory does not exist: {old_path}")
+                 # Set episode_dir to indicate failure to find it? Or just return?
+                 # Returning for now, the result dict won't be updated.
+                 return
+
+            # Place 'best_episode' within the parent directory of the episode run
+            # e.g., if old_path is '.../function_0/episode_3', new_path is '.../function_0/best_episode'
+            parent_dir = os.path.dirname(old_path)
+            new_path = os.path.join(parent_dir, "best_episode") 
+            
+            # Ensure parent directory exists (it should, being the function_X dir)
+            if not os.path.isdir(parent_dir):
+                 logging.error(f"Cannot mark local best episode: Parent directory {parent_dir} not found.")
+                 return
+
+            logging.info(f"Attempting to mark local best episode: Renaming {old_path} to {new_path}")
+
+            # Safer rename: remove existing link/dir first
+            if os.path.lexists(new_path): # Use lexists to handle dangling symlinks too
+                 logging.warning(f"Existing 'best_episode' found at {new_path}. Removing it.")
+                 if os.path.isdir(new_path) and not os.path.islink(new_path):
+                      import shutil
+                      shutil.rmtree(new_path)
+                      logging.info(f"Removed existing best_episode directory: {new_path}")
+                 else:
+                      os.remove(new_path)
+                      logging.info(f"Removed existing best_episode file/link: {new_path}")
+
+            # Rename the directory
+            os.rename(old_path, new_path)
+            
+            # Update the paths in the result dictionary (important!)
+            # Store the new path before updating potentially missing keys
+            updated_episode_dir = new_path
+            for key in ['logs_dir', 'graphs_dir', 'viz_dir', 'checkpoints_dir']:
+                if key in best_episode_result and best_episode_result[key] is not None:
+                    # Replace the original base path part with the new 'best_episode' path part
+                    # Be careful with separators and potential double replacements
+                    # Safer: reconstruct path based on new base 'new_path' and relative part
+                    relative_part = os.path.basename(best_episode_result[key]) # e.g., 'logs', 'graphs'
+                    original_base = os.path.dirname(best_episode_result[key]) # e.g., '.../function_0/episode_3'
+                    if original_base == old_path: # Ensure we only replace if it matches the old episode path
+                         best_episode_result[key] = os.path.join(new_path, relative_part)
+                    else:
+                         logging.warning(f"Path mismatch when updating '{key}': expected base '{old_path}', got '{original_base}'")
+                elif key not in best_episode_result:
+                    logging.debug(f"Key '{key}' not found in best_episode_result during path update.")
+
+            # Update the main episode directory path
+            best_episode_result['episode_dir'] = updated_episode_dir
+            
+            logging.info(f"Successfully marked local best episode directory: {new_path}")
+            logging.debug(f"Updated best_episode_result paths: {best_episode_result}")
+
+        except Exception as e:
+            logging.error(f"Failed to mark local best episode directory (from {old_path}): {e}")
+            logging.error(traceback.format_exc())
+            # Attempt to leave paths in result dict unchanged on error
+
+    # Rename original _mark_best_episode to avoid conflicts
+    def _mark_best_episode_global(self, best_episode_result: Dict[str, Any]) -> None: 
+        """Rename the best episode directory globally (used in standard mode)."""
+        # (Keep original implementation of _mark_best_episode here)
+        if not best_episode_result or 'episode_dir' not in best_episode_result:
+            logging.warning("Could not mark global best episode: Missing result or episode_dir.")
+            return
+        try:
+            old_path = best_episode_result['episode_dir']
+            if not os.path.isdir(old_path):
+                 logging.warning(f"Could not mark global best episode: Directory does not exist: {old_path}")
+                 return
+
+            parent_dir = os.path.dirname(old_path) # Should be the main output dir
+            new_path = os.path.join(parent_dir, "best_episode")
+            
+            logging.info(f"Attempting to mark global best episode: Renaming {old_path} to {new_path}")
+            
+            if os.path.lexists(new_path):
+                logging.warning(f"Existing global 'best_episode' found at {new_path}. Removing it.")
+                if os.path.isdir(new_path) and not os.path.islink(new_path):
+                    import shutil; shutil.rmtree(new_path)
+                else: os.remove(new_path)
+            
+            os.rename(old_path, new_path)
+            
+            # Update paths in the result dict
+            updated_episode_dir = new_path
+            for key in ['logs_dir', 'graphs_dir', 'viz_dir', 'checkpoints_dir']:
+                 if key in best_episode_result and best_episode_result[key] is not None:
+                      relative_part = os.path.basename(best_episode_result[key])
+                      original_base = os.path.dirname(best_episode_result[key])
+                      if original_base == old_path:
+                           best_episode_result[key] = os.path.join(new_path, relative_part)
+                      else:
+                           logging.warning(f"Path mismatch when updating global '{key}': expected base '{old_path}', got '{original_base}'")
+
+            best_episode_result['episode_dir'] = updated_episode_dir
+            logging.info(f"Successfully marked global best episode directory: {new_path}")
+        except Exception as e:
+             logging.error(f"Failed to mark global best episode directory: {e}")
+             logging.error(traceback.format_exc())
+
     def _process_config(self, cfg: DictConfig) -> TheoryBuilderConfig:
         """Process Hydra config into internal config."""
         # Set defaults for optional parameters
-        num_episodes = 1
+        num_episodes = 1 # Default M
         checkpoint_frequency = 10
         print_concepts = False
         print_graph = False
         check_duplicates = False
         save_visualizations = True
+        num_workers = 8
+        episode_timeout_seconds = 15
+        visualization_step_threshold = None
+        # Defaults for N x M mode
+        evaluate_multiple_interestingness = False
+        num_interestingness_to_generate = 1 # Default N
         
         # Extract values from configuration if available
-        if hasattr(cfg, 'experiment'):
-            if hasattr(cfg.experiment, 'num_episodes'):
-                num_episodes = cfg.experiment.num_episodes
-                
-        if hasattr(cfg, 'logging'):
-            if hasattr(cfg.logging, 'checkpoint_frequency'):
-                checkpoint_frequency = cfg.logging.checkpoint_frequency
-                
-        if hasattr(cfg, 'output'):
-            if hasattr(cfg.output, 'print_concepts'):
-                print_concepts = cfg.output.print_concepts
-            if hasattr(cfg.output, 'print_graph'):
-                print_graph = cfg.output.print_graph
-            if hasattr(cfg.output, 'save_visualizations'):
-                save_visualizations = cfg.output.save_visualizations
-                
-        return TheoryBuilderConfig(
-            policy_type=cfg.policy.type,
-            policy_params=cfg.policy.params,
-            max_steps=cfg.experiment.max_steps,
-            num_episodes=num_episodes,
-            seed=cfg.experiment.seed,
+        # Use OmegaConf.select to safely access nested attributes with defaults
+        experiment_cfg = OmegaConf.select(cfg, 'experiment', default={})
+        logging_cfg = OmegaConf.select(cfg, 'logging', default={})
+        output_cfg = OmegaConf.select(cfg, 'output', default={})
+        policy_cfg = OmegaConf.select(cfg, 'policy', default={})
+
+        # Standard params
+        num_episodes = OmegaConf.select(experiment_cfg, 'num_episodes', default=num_episodes)
+        num_workers = OmegaConf.select(experiment_cfg, 'num_workers', default=num_workers)
+        episode_timeout_seconds = OmegaConf.select(experiment_cfg, 'episode_timeout_seconds', default=episode_timeout_seconds)
+        max_steps = OmegaConf.select(experiment_cfg, 'max_steps', default=100) # Provide a default max_steps
+        seed = OmegaConf.select(experiment_cfg, 'seed', default=0) # Default seed if not set
+
+        # N x M params
+        evaluate_multiple_interestingness = OmegaConf.select(experiment_cfg, 'evaluate_multiple_interestingness', default=evaluate_multiple_interestingness)
+        num_interestingness_to_generate = OmegaConf.select(experiment_cfg, 'num_interestingness_to_generate', default=num_interestingness_to_generate)
+            
+        checkpoint_frequency = OmegaConf.select(logging_cfg, 'checkpoint_frequency', default=checkpoint_frequency)
+            
+        print_concepts = OmegaConf.select(output_cfg, 'print_concepts', default=print_concepts)
+        print_graph = OmegaConf.select(output_cfg, 'print_graph', default=print_graph)
+        save_visualizations = OmegaConf.select(output_cfg, 'save_visualizations', default=save_visualizations)
+        visualization_step_threshold = OmegaConf.select(output_cfg, 'visualization_step_threshold', default=visualization_step_threshold)
+            
+        # Determine policy type/target safely
+        policy_type = OmegaConf.select(policy_cfg, 'type', default=None)
+        if policy_type is None:
+             policy_type = OmegaConf.select(policy_cfg, '_target_', default='UnknownPolicy')
+        policy_params = OmegaConf.select(policy_cfg, 'params', default={})
+
+        # Create the config object
+        builder_config = TheoryBuilderConfig(
+            policy_type=policy_type,
+            policy_params=policy_params, # Pass as dict
+            max_steps=max_steps,
+            num_episodes=num_episodes, # M
+            seed=seed,
             checkpoint_frequency=checkpoint_frequency,
             print_concepts=print_concepts,
             print_graph=print_graph,
             check_duplicates=check_duplicates,
-            save_visualizations=save_visualizations
+            save_visualizations=save_visualizations,
+            num_workers=num_workers,
+            episode_timeout_seconds=episode_timeout_seconds,
+            visualization_step_threshold=visualization_step_threshold,
+            # N x M flags
+            evaluate_multiple_interestingness=evaluate_multiple_interestingness,
+            num_interestingness_to_generate=num_interestingness_to_generate
         )
-        
-    def _log_discoveries(self, new_entities: list, step: int) -> None:
-        """Log information about new discoveries."""
-        for entity in new_entities:
-            logging.info(f"Step {step}: Discovered new entity: {entity}")
-            
-    def _save_checkpoint(self, step: int) -> None:
-        """Save current state as checkpoint."""
-        if not hasattr(self, 'checkpoints_dir') or not self.checkpoints_dir:
-            logging.warning("Cannot save checkpoint: checkpoints directory not available")
-            return
-            
-        # Save the current graph
-        timestamp = self._get_timestamp()
-        checkpoint_path = os.path.join(
-            self.checkpoints_dir,
-            f"checkpoint_step_{step}_{timestamp}.pkl"
-        )
-        
-        try:
-            self.env.graph.save(checkpoint_path)
-            logging.info(f"Checkpoint saved to {checkpoint_path}")
-        except Exception as e:
-            logging.error(f"Failed to save checkpoint: {e}")
-            
-    def _get_timestamp(self) -> str:
-        """Get current timestamp string."""
-        from datetime import datetime
-        return datetime.now().strftime("%Y%m%d_%H%M%S")
 
+        # Log the mode being used
+        if builder_config.evaluate_multiple_interestingness:
+             logging.info(f"Config processed: N x M evaluation mode ENABLED (N={builder_config.num_interestingness_to_generate}, M={builder_config.num_episodes}).")
+        else:
+             logging.info(f"Config processed: Standard evaluation mode ENABLED (M={builder_config.num_episodes}).")
+
+        return builder_config
+        
     def _maybe_set_random_seed(self, cfg: DictConfig) -> None:
         """
         Set a random seed in the configuration if needed.
         
         If the seed is 0 or not provided, generate a random seed based on time
-        and set it in the configuration.
+        and set it in the configuration. Modifies cfg in place.
         
         Args:
             cfg: Hydra configuration
         """
         # Check if we need to generate a random seed
         need_random_seed = False
-        
-        if not hasattr(cfg, 'experiment'):
-            cfg.experiment = {}
-            need_random_seed = True
-        elif not hasattr(cfg.experiment, 'seed'):
-            need_random_seed = True
-        elif cfg.experiment.seed == 0:
+        seed_value = OmegaConf.select(cfg, 'experiment.seed', default=None)
+
+        if seed_value is None or seed_value == 0:
             need_random_seed = True
             
         if need_random_seed:
@@ -717,17 +1281,85 @@ class TheoryBuilder:
             import random
             # Use current time (milliseconds) to generate a random seed
             random_seed = int(time.time() * 1000) % 1000000
-            cfg.experiment.seed = random_seed
-            logging.info(f"Generated random seed: {random_seed}")
-            print(f"Using randomly generated seed: {random_seed}")
-        else:
-            logging.info(f"Using seed from config: {cfg.experiment.seed}")
-            print(f"Using seed from config: {cfg.experiment.seed}")
             
-    def _generate_interestingness_function(self) -> Optional[str]:
+            # Ensure experiment section exists and is writable
+            OmegaConf.set_struct(cfg, False) # Allow adding experiment if missing
+            if 'experiment' not in cfg:
+                cfg.experiment = {}
+            
+            # Ensure seed can be set (if experiment was initially defined but struct)
+            if isinstance(cfg.experiment, DictConfig):
+                 OmegaConf.set_struct(cfg.experiment, False) 
+            
+            cfg.experiment.seed = random_seed
+
+            # Optionally re-enable struct mode
+            if isinstance(cfg.experiment, DictConfig):
+                 OmegaConf.set_struct(cfg.experiment, True)
+            OmegaConf.set_struct(cfg, True) 
+            
+            logging.info(f"Generated random seed: {random_seed} and updated config.")
+        else:
+            logging.info(f"Using seed from config: {seed_value}")
+            
+    def _maybe_generate_interestingness_function(self, cfg: DictConfig) -> None:
+        """
+        Generate an interestingness function IF requested in config AND called during standard mode __init__.
+        Modifies the input cfg object in place with the generated path.
+        
+        Args:
+            cfg: The configuration object (Hydra DictConfig).
+        """
+        # This function is now only called during __init__ if NOT in N x M mode.
+        # Generation for N x M mode is handled directly in the run loop.
+
+        # Check if we need to generate (based on config flags)
+        generate_flag = OmegaConf.select(cfg, 'policy.generate_interestingness', default=False)
+        if not generate_flag:
+             generate_flag = OmegaConf.select(cfg, 'policy.params.generate_interestingness', default=False)
+            
+        if not generate_flag:
+             logging.info("Interestingness generation not requested in config for standard mode.")
+             return # Don't generate if not requested
+
+        # Proceed with generation only if needed for standard mode
+        logging.info("Standard mode init: Generating single interestingness function...")
+        interestingness_path = self._generate_interestingness_function()
+        
+        # --- Update the cfg object passed to __init__ ---
+        # This ensures the path is stored correctly in self.policy_config later in __init__
+        OmegaConf.set_struct(cfg.policy, False) # Allow modifications
+        if hasattr(cfg.policy, 'params'):
+             OmegaConf.set_struct(cfg.policy.params, False)
+        
+        if interestingness_path:
+            if hasattr(cfg.policy, 'params'):
+                cfg.policy.params.interestingness_function_path = interestingness_path
+                cfg.policy.params.concept_selection = "INTERESTINGNESS"
+            else:
+                cfg.policy.interestingness_function_path = interestingness_path
+                cfg.policy.concept_selection = "INTERESTINGNESS"
+            logging.info(f"Standard mode init: Updated config with generated path: {interestingness_path}")
+        else:
+            logging.warning("Standard mode init: Failed to generate interestingness function.")
+            # Ensure path is empty if generation fails
+            if hasattr(cfg.policy, 'params'):
+                 cfg.policy.params.interestingness_function_path = ""
+            else:
+                 cfg.policy.interestingness_function_path = ""
+
+        # Re-enable struct mode if needed
+        if hasattr(cfg.policy, 'params'):
+             OmegaConf.set_struct(cfg.policy.params, True)
+        OmegaConf.set_struct(cfg.policy, True)
+
+    def _generate_interestingness_function(self, model_config: Optional[Dict[str, Any]] = None) -> Optional[str]:
         """
         Generate an interestingness function using the one-shot LLM approach.
         
+        Args:
+            model_config: Optional model configuration dictionary
+            
         Returns:
             The path to the generated function file, or None if generation failed
         """
@@ -752,9 +1384,9 @@ class TheoryBuilder:
             # Define explicit paths using environment variables if provided
             model_config_path = os.environ.get("MODEL_CONFIG_DIR", None)
             if model_config_path:
-                model_config_path = os.path.join(model_config_path, "gpt4o.yaml")
+                model_config_path = os.path.join(model_config_path, "gpt4o-mini.yaml")
             else:
-                model_config_path = os.path.join(project_root, "frame", "configs", "models", "gpt4o.yaml")
+                model_config_path = os.path.join(project_root, "frame", "configs", "models", "gpt4o-mini.yaml")
             
             prompt_template_path = os.environ.get("PROMPT_TEMPLATE_DIR", None)
             if prompt_template_path:
@@ -792,162 +1424,67 @@ class TheoryBuilder:
             logger.error(traceback.format_exc())
             return None
 
-    def _maybe_generate_interestingness_function(self, cfg: DictConfig) -> None:
-        """
-        Generate an interestingness function if requested in the configuration.
-        
-        Args:
-            cfg: The configuration object that may contain generate_interestingness flag
-        """
-        # Check if we need to generate an interestingness function
-        need_to_generate = False
-        
-        if hasattr(cfg.policy, 'generate_interestingness') and cfg.policy.generate_interestingness:
-            need_to_generate = True
-        elif hasattr(cfg.policy, 'params') and hasattr(cfg.policy.params, 'generate_interestingness') and cfg.policy.params.generate_interestingness:
-            need_to_generate = True
-            
-        # Generate a new interestingness function if requested
-        if need_to_generate:
-            logging.info("Generating interestingness function...")
-            print("\n" + "="*80)
-            print("GENERATING INTERESTINGNESS FUNCTION")
-            print("="*80)
-            
-            interestingness_path = self._generate_interestingness_function()
-            
-            if interestingness_path:
-                # Update the configuration to use the generated function
-                if hasattr(cfg.policy, 'params'):
-                    cfg.policy.params.interestingness_function_path = interestingness_path
-                    cfg.policy.params.concept_selection = "INTERESTINGNESS"
-                else:
-                    cfg.policy.interestingness_function_path = interestingness_path
-                    cfg.policy.concept_selection = "INTERESTINGNESS"
-                    
-                logging.info(f"Using generated interestingness function: {interestingness_path}")
-                print(f"Generated interestingness function saved to: {interestingness_path}")
-                print("="*80 + "\n")
-            else:
-                logging.warning("Failed to generate interestingness function, continuing without it")
-                print("Failed to generate interestingness function, continuing without it")
-                print("="*80 + "\n")
-
     def _setup_output_directories(self) -> None:
         """Set up output directories for the experiment."""
         try:
             # Get Hydra's output directory
             output_dir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
             self.output_dir = output_dir
-
-            # Create necessary directories
+            
+            # Create output directory
             os.makedirs(output_dir, exist_ok=True)
             
-            # Data directory
-            data_dir = os.path.join(output_dir, "data")
-            os.makedirs(data_dir, exist_ok=True)
-            self.data_dir = data_dir
+            # Set up main experiment log
+            main_log_file = os.path.join(output_dir, "theory_builder.log")
+            main_handler = logging.FileHandler(main_log_file)
+            main_handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s'))
             
-            # Graphs directory
-            graphs_dir = os.path.join(data_dir, "graphs")
-            os.makedirs(graphs_dir, exist_ok=True)
-            self.graphs_dir = graphs_dir
+            # Get root logger and remove existing handlers
+            root_logger = logging.getLogger()
+            root_logger.handlers = []
+            root_logger.addHandler(main_handler)
             
-            # Visualizations directory
-            viz_dir = os.path.join(data_dir, "visualizations")
-            os.makedirs(viz_dir, exist_ok=True)
-            self.viz_dir = viz_dir
-            
-            # Checkpoints directory
-            checkpoints_dir = os.path.join(data_dir, "checkpoints")
-            os.makedirs(checkpoints_dir, exist_ok=True)
-            self.checkpoints_dir = checkpoints_dir
-            
-            logging.info(f"Created output directories in {output_dir}")
-        
         except Exception as e:
             logging.error(f"Error setting up output directories: {e}")
-            # Continue without output directories
             self.output_dir = None
-            self.data_dir = None
-            self.graphs_dir = None
-            self.viz_dir = None
-            self.checkpoints_dir = None
-
-    def _save_best_episode_visualizations(self, graph, episode_num, reward):
-        """
-        Generate and save visualizations for the best episode.
-        
-        Args:
-            graph: The knowledge graph from the best episode
-            episode_num: The episode number
-            reward: The reward achieved in this episode
-        """
-        if not (hasattr(self, 'viz_dir') and self.viz_dir):
-            logging.warning("Cannot save best episode visualizations: visualization directory not available")
-            return
-            
-        try:
-            timestamp = self._get_timestamp()
-            best_viz_dir = os.path.join(self.viz_dir, f"best_episode_{episode_num}")
-            os.makedirs(best_viz_dir, exist_ok=True)
-            
-            logging.info(f"Generating visualizations for best episode {episode_num} (reward: {reward:.4f})")
-            print(f"Generating visualizations for best episode {episode_num} (reward: {reward:.4f})")
-            
-            # Generate the visualizations
-            generate_visualizations(graph, best_viz_dir, timestamp, logging.getLogger())
-            
-            # Log path to best visualizations
-            logging.info(f"Best episode visualizations saved to {best_viz_dir}")
-            print(f"Best episode visualizations saved to {best_viz_dir}")
-            
-            return best_viz_dir
-        except Exception as e:
-            logging.warning(f"Error generating best episode visualizations: {e}")
-            print(f"Error generating best episode visualizations: {e}")
-            return None
 
 @hydra.main(version_base=None, config_path="configs", config_name="theory_discovery")
 def main(cfg: DictConfig) -> None:
     """Run theory building process."""
-    print("Starting TheoryBuilder with configuration:")
-    print(f"- Experiment: {cfg.experiment.name if hasattr(cfg.experiment, 'name') else 'unnamed'}")
-    print(f"- Policy: {cfg.policy._target_ if hasattr(cfg.policy, '_target_') else cfg.policy.type}")
-    print(f"- Max steps: {cfg.experiment.max_steps}")
+    # Log startup information instead of printing
+    logging.info("Starting TheoryBuilder with configuration:")
+    logging.info(f"- Experiment: {cfg.experiment.name if hasattr(cfg.experiment, 'name') else 'unnamed'}")
+    logging.info(f"- Policy: {cfg.policy._target_ if hasattr(cfg.policy, '_target_') else cfg.policy.type}")
+    logging.info(f"- Max steps: {cfg.experiment.max_steps}")
+    logging.info(f"- Episodes: {cfg.experiment.num_episodes if hasattr(cfg.experiment, 'num_episodes') else 1}")
+    logging.info(f"- Workers: {cfg.experiment.num_workers if hasattr(cfg.experiment, 'num_workers') else 8}")
     
     # Initialize and run the theory builder
     try:
         builder = TheoryBuilder(cfg)
         
-        # Log basic policy info
-        logger = logging.getLogger()
-        logger.info(f"Using policy: {builder.policy.__class__.__name__}")
-        if hasattr(builder.policy, 'concept_selection'):
-            logger.info(f"Concept selection strategy: {builder.policy.concept_selection}")
-        if hasattr(builder.policy, 'action_selection'):
-            logger.info(f"Action selection strategy: {builder.policy.action_selection}")
-        
         # Run the builder
         total_reward = builder.run()
         
-        # Final completion message - only print this once at the very end
-        # Note(George; 4/9): This returned the aggregated reward across all episodes
-        print(f"\nExperiment completed successfully with total reward: {total_reward}")
+        # Final completion message
+        logging.info(f"\nExperiment completed successfully with total reward: {total_reward}")
         return total_reward
     except KeyboardInterrupt:
-        print("\nExperiment interrupted by user")
+        # Log interruption instead of printing
+        logging.warning("\nExperiment interrupted by user")
         return None
     except Exception as e:
-        print(f"Error running experiment: {e}")
+        # Log error instead of printing
+        logging.error(f"Error running experiment: {e}")
         import traceback
-        traceback.print_exc()
+        # Log traceback as well
+        logging.error(traceback.format_exc())
         return None
     finally:
         # Ensure resources are cleaned up
         cleanup_resources()
 
-# Add this if name == main block to handle signal interrupts and set up environment
+# Main execution block
 if __name__ == "__main__":
     # Set Hydra environment variables
     os.environ["HYDRA_FULL_ERROR"] = "1"
@@ -963,6 +1500,10 @@ if __name__ == "__main__":
     # Global flag to track interruption
     interrupted = False
     cleanup_done = False
+    
+    # Set up multiprocessing to spawn new processes
+    # This is safer than fork(), especially when dealing with threads
+    multiprocessing.set_start_method('spawn', force=True)
     
     # Define signal handler
     def signal_handler(sig, frame):
