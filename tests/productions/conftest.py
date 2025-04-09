@@ -21,6 +21,7 @@ from frame.knowledge_base.entities import (
     Nat,
     Var,
     GroupElement,
+    Not,
 )
 from frame.knowledge_base.demonstrations import (
     multiplication,
@@ -97,6 +98,11 @@ def is_even():
             component_types=(ExampleType.NUMERIC,),
             input_arity=1,
         ),
+        z3_translation=lambda n: f"""
+n := Exec({n.to_z3()})
+x := NatVar();
+return Exists(x, n  == 2 * x)
+""",
     )
     # Add examples for even numbers 0 through 19
     # Note(Sabrina; 3/30): test_constant.py requires largest example (18,)
@@ -118,20 +124,21 @@ def is_odd():
     concept = Concept(
         name="is_odd",
         description="A number not divisible by 2",
-        symbolic_definition=lambda n: ConceptApplication(divides, Nat(2), n),
+        symbolic_definition=lambda n: Not(ConceptApplication(divides, Nat(2), n)),
         computational_implementation=lambda n: n % 2 == 1,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
             component_types=(ExampleType.NUMERIC,),
             input_arity=1,
         ),
+        z3_translation=lambda n: f"Not((exists ((m Int)) (= {n} (* 2 m))))",
     )
-    # Add examples for even numbers 0 through 16
+    # Add examples for odd numbers 0 through 16
     for i in range(20):
         if i % 2 == 1:
             concept.add_example((i,))
 
-    # Add nonexamples for odd numbers 1 through 15
+    # Add nonexamples for even numbers 1 through 15
     for i in range(20):
         if i % 2 == 0:
             concept.add_nonexample((i,))
