@@ -1,8 +1,8 @@
 # Configuration for the heuristic policy
-# This policy uses interestingness measures to guide concept selection
+# This policy uses HR interestingness functions to guide concept selection
 
-_target_: frame.policies.heuristic_policy.HeuristicPolicy
-type: heuristic
+_target_: frame.policies.interestingness_guided_policy.InterestingnessGuidedPolicy
+type: interestingness_guided
 
 params:
   # Number of top concepts to consider for production rules
@@ -11,10 +11,11 @@ params:
   # Temperature for sampling (higher = more uniform)
   temperature: 1.5
   
-  # Interestingness measures to use
-  interestingness_measures:
-    - _target_: frame.interestingness.hr.comprehensibility.Comprehensibility
-    - _target_: frame.interestingness.hr.parsimony.Parsimony
+  # Concept selection strategy
+  concept_selection: INTERESTINGNESS
   
-  # Weights for each interestingness measure (must match the number of measures)
-  interestingness_weights: [0.5, 0.5]  # Equal weights for now
+  # Use RULE_BASED_RANDOM for action selection to match original heuristic behavior
+  action_selection: RULE_BASED_RANDOM
+  
+  # Use HR interestingness functions from file
+  interestingness_function_path: "frame/interestingness/learning/generated_programs/hr_weighted.py"
