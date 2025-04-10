@@ -252,9 +252,10 @@ def check_for_duplicates(graph):  # type: (Any) -> None
     Args:
         graph: The knowledge graph to check for duplicates
     """
-    print("\n" + "="*80)
-    print("CHECKING FOR DUPLICATE CONCEPTS:")
-    print("="*80)
+    # Log and print header
+    header = "\n" + "="*80 + "\nCHECKING FOR DUPLICATE CONCEPTS:\n" + "="*80
+    print(header)
+    logging.info(header)
     
     # Get all concepts
     concepts = []
@@ -292,20 +293,35 @@ def check_for_duplicates(graph):  # type: (Any) -> None
         else:
             concept_examples[example_key] = [concept_id]
     
-    # Print the results
+    # Print and log the results
     for example_key, concept_ids in concept_examples.items():
         if len(concept_ids) > 1:
             example_values, nonexample_values = example_key
-            print(f"Found {len(concept_ids)} concepts with identical examples:")
+            duplicate_msg = f"Found {len(concept_ids)} concepts with identical examples:"
+            print(duplicate_msg)
+            logging.info(duplicate_msg)
             for concept_id in concept_ids:
                 concept = graph.nodes[concept_id]['entity']
-                print(f"  - {concept.name}: {concept.description}")
-            print()
+                concept_detail_msg = f"  - {concept.name}: {concept.description}"
+                print(concept_detail_msg)
+                logging.info(concept_detail_msg)
+            print() # Keep blank line for console readability
     
-    print(f"Total unique example sets: {len(concept_examples)}")
-    print(f"Total concepts: {len(concepts)}")
-    print(f"Total duplicates found: {duplicate_count}")
-    print("="*80)
+    # Print and log summary
+    summary1_msg = f"Total unique example sets: {len(concept_examples)}"
+    summary2_msg = f"Total concepts: {len(concepts)}"
+    summary3_msg = f"Total duplicates found: {duplicate_count}"
+    footer = "="*80
+    
+    print(summary1_msg)
+    print(summary2_msg)
+    print(summary3_msg)
+    print(footer)
+    
+    logging.info(summary1_msg)
+    logging.info(summary2_msg)
+    logging.info(summary3_msg)
+    logging.info(footer)
 
 def generate_visualizations(
     graph,  # type: Any
