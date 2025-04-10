@@ -149,7 +149,9 @@ class NegateRule(ProductionRule):
                 negate_compute if concept.has_computational_implementation() else None
             ),
             example_structure=concept.examples.example_structure,  # Negation preserves structure
-            z3_translation=self._transform_z3_translation,
+            z3_translation=lambda *args: (
+                f"n := Exec({concept.to_z3(*args)});\n" f"return Not(n)"
+            ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
         )
@@ -158,15 +160,6 @@ class NegateRule(ProductionRule):
         self._transform_examples(concept, new_concept)
 
         return new_concept
-
-    def _transform_z3_translation(self, concept: Concept, new_concept: Concept) -> None:
-        """Transform the Z3 translation of the original concept to the negated concept."""
-        concept.z3_translation = (
-            lambda *args: f"""
-n := Exec({concept.to_z3(*args)});
-return Not(n)
-"""
-        )
 
     def _transform_examples(self, concept: Concept, new_concept: Concept) -> None:
         """Transform examples and nonexamples from the original concept to the negated concept.

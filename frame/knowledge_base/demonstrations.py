@@ -45,7 +45,6 @@ from frame.knowledge_base.entities import (
     Example,
     Conjecture,
     ConceptApplication,
-    Context,
     ExampleStructure,
     ConceptType,
     Group,

@@ -1,8 +1,7 @@
 import typing
 from z3 import *
-from parglare import Parser
 from frame.tools.grammar import Grammar
-from collections import OrderedDict, namedtuple
+from collections import namedtuple
 
 
 class Z3PythonicTranslation(object):
@@ -234,18 +233,21 @@ num: /[-]*[0-9]+/;
                 # Check if the var is just an alias
                 # The variable is not an alias, and not declared but still in scope
                 raise Exception(
-                    f"Compiler Bug: Variable '{var}' is neither declared nor an alias. Some buug with registering the variable."
+                    f"Compiler Bug: Variable '{var}' is neither declared nor an alias."
+                    f"Some bug with registering the variable."
                 )
         # Check if all the variables in order are declared
         for var in new_context.variables_declared_in_order:
             if var not in new_context.simple_id_to_var_id:
                 raise Exception(
-                    f"Compiler Bug: Variable '{var}' is not declared in the program. Some buug with registering the variable."
+                    f"Compiler Bug: Variable '{var}' is not declared in the program."
+                    f"Some bug with registering the variable."
                 )
             var_str_id = new_context.simple_id_to_var_id[var]
             if var_str_id not in new_context.declarations:
                 raise Exception(
-                    f"Compiler Bug: Variable '{var_str_id}' is not declared in the program. Some buug with registering the variable."
+                    f"Compiler Bug: Variable '{var_str_id}' is not declared in the program."
+                    f"Some bug with registering the variable."
                 )
         if new_context.logical_expr is not None:
             assert new_context.arith_expr is None
@@ -727,7 +729,8 @@ num: /[-]*[0-9]+/;
                 #     var_str_id = context.simple_id_to_var_id.get(alias_id, None)
                 assert (
                     var_str_id is not None
-                ), f"Compiler Bug: Variable '{var_name}' is was registered in the local context. But alias was not assigned."
+                ), f"Compiler Bug: Variable '{var_name}' is was registered in the local context."
+                f"But alias was not assigned."
             return var_str_id
 
         # Check if the variable is already declared

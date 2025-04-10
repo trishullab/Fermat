@@ -327,13 +327,7 @@ class Set(Expression):
             return f"findall(X, ({body}), Set)"
 
     def to_z3(self) -> str:
-        if self.elements is not None:
-            elems = ", ".join(e.to_z3() for e in self.elements)
-            return f"(const_array Int Bool {elems})"
-        else:
-            var = self.predicate.var_name
-            body = self.predicate.body.to_z3()
-            return f"(lambda (({var} {self.domain.to_z3()})) {body})"
+        return NotImplementedError(f"to_z3 is not yet implemented for this set: {self}")
 
     def evaluate(self) -> Optional[set]:
         """
@@ -543,9 +537,7 @@ class Nat(Expression):
         return str(self.value)
 
     def to_z3(self) -> str:
-        return f"""
-n := {self.value};
-return n"""
+        return f"n := {self.value};\n" f"return n"
 
     def evaluate(self) -> int:
         return self.value
@@ -561,7 +553,7 @@ class NatDomain(Expression):
         return "nat"
 
     def to_z3(self) -> str:
-        return "Int"  # Z3 doesn't have built-in naturals, we use integers
+        return "NatSet"  # Z3 doesn't have built-in naturals, we use integers
 
 
 class GroupDomain(Expression):
@@ -889,10 +881,12 @@ class Group(Expression):
 
         Parameters:
         - carrier: A Set instance representing the group's carrier.
-        - op: A binary operation (can be a function or symbolic Expression) representing the group operation.
+        - op: A binary operation (can be a function or symbolic Expression)
+              representing the group operation.
         - identity: The identity element.
         - inverse: A function (or symbolic Expression) that returns the inverse of a given element.
-        - check_axioms: If True and the carrier is concrete (has elements), perform a computational check of the group axioms.
+        - check_axioms: If True and the carrier is concrete (has elements),
+                        perform a computational check of the group axioms.
         """
         self.carrier = carrier
         self.op = op

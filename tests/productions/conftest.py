@@ -99,7 +99,7 @@ def is_even():
             input_arity=1,
         ),
         z3_translation=lambda n: f"""
-n := Exec({n.to_z3()})
+n := Exec({n.to_z3()});
 x := NatVar();
 return Exists(x, n  == 2 * x)
 """,
