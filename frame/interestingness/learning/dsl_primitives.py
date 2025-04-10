@@ -9,7 +9,7 @@ from typing import Any, List, Dict, Tuple, Set, Optional, Union
 import numpy as np
 
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType
-from frame.knowledge_base.entities import ConceptType, ExampleType, Entity, Theorem
+from frame.knowledge_base.entities import ConceptType, ExampleType, Entity, Theorem, Example
 
 # --- Graph Structure Primitives ---
 
@@ -27,6 +27,19 @@ def get_descendants(entity_id: str, graph: KnowledgeGraph) -> List[str]:
     except Exception:
         return []
 
+def get_direct_descendants(entity_id: str, graph: KnowledgeGraph) -> List[str]:
+    """Returns the list of direct descendant nodes."""
+    try:
+        return list(graph.successors(entity_id))
+    except Exception:
+        return []
+    
+def get_direct_ancestors(entity_id: str, graph: KnowledgeGraph) -> List[str]:
+    """Returns the list of direct ancestor nodes."""
+    try:
+        return list(graph.predecessors(entity_id))
+    except Exception:
+        return []
 
 def get_construction_depth(entity_id: str, graph: KnowledgeGraph) -> int:
     """Returns the longest path from a root node."""
@@ -151,6 +164,14 @@ def get_entity_step_age(entity_id: str, graph: KnowledgeGraph) -> int:
     except Exception:
         return 0
 
+def get_num_concepts(graph: KnowledgeGraph) -> int:
+    """Returns the number of concepts in the graph."""
+    return len([node for node in graph.nodes if graph.nodes[node]['node_type'] == NodeType.CONCEPT])
+
+def get_num_conjectures(graph: KnowledgeGraph) -> int:
+    """Returns the number of conjectures in the graph."""
+    return len([node for node in graph.nodes if graph.nodes[node]['node_type'] == NodeType.CONJECTURE])
+
 # --- Entity Attribute Primitives ---
 
 # Note(George; 3/31): This is semi-placeholder for now, unclear that we want a method for this at present.
@@ -201,47 +222,25 @@ def get_num_component_types(entity_id: str, graph: KnowledgeGraph) -> int:
 
 # --- Example/Non-Example Primitives ---
 
-def get_num_examples(entity_id: str, graph: KnowledgeGraph) -> int:
-    """Returns the number of positive examples."""
+def get_examples(entity_id: str, graph: KnowledgeGraph) -> List[Example]:
+    """Returns the list of positive examples."""
     try:
         entity = graph.nodes[entity_id]['entity']
         if hasattr(entity, 'examples'):
-            return len(entity.examples.get_examples())
-        return 0
+            return entity.examples.get_examples()
+        return []
     except Exception:
-        return 0
+        return []
 
-def get_num_nonexamples(entity_id: str, graph: KnowledgeGraph) -> int:
-    """Returns the number of negative examples."""
+def get_nonexamples(entity_id: str, graph: KnowledgeGraph) -> List[Example]:
+    """Returns the list of negative examples."""
     try:
         entity = graph.nodes[entity_id]['entity']
         if hasattr(entity, 'examples'):
-            return len(entity.examples.get_nonexamples())
-        return 0
+            return entity.examples.get_nonexamples()
+        return []
     except Exception:
-        return 0
-
-def get_example_ratio(entity_id: str, graph: KnowledgeGraph) -> float:
-    """Returns num_examples / (num_examples + num_nonexamples + epsilon)."""
-    try:
-        n_ex = get_num_examples(entity_id, graph)
-        n_nonex = get_num_nonexamples(entity_id, graph)
-        epsilon = 1e-6  # Avoid division by zero
-        return float(n_ex) / (n_ex + n_nonex + epsilon)
-    except Exception:
-        return 0.0
-
-def get_entity_example_density(entity_id: str, graph: KnowledgeGraph) -> float:
-    """
-    Returns the density of the entity's examples.
-    
-    Calculated as num_examples / (max_possible_examples + epsilon) 
-    where max_possible_examples is estimated from the domain structure.
-    Currently returns a simple proxy: example ratio.
-    """
-    # This is a placeholder implementation
-    # In a real implementation, you'd estimate the size of the domain
-    return get_example_ratio(entity_id, graph)
+        return []
 
 # --- Construction Step Primitives ---
 
@@ -311,14 +310,13 @@ ALL_PRIMITIVES = [
     get_ancestors, get_descendants, get_construction_depth,
     get_in_degree, get_out_degree, get_construction_history_rule_names, 
     get_entity_step_age,
-    
+    get_num_concepts, get_num_conjectures,
     # Entity Attribute Primitives
     get_entity_node_type, get_concept_category, get_input_arity,
     get_num_component_types,
     
     # Example/Non-Example Primitives
-    get_num_examples, get_num_nonexamples, get_example_ratio,
-    get_entity_example_density,
+    get_examples, get_nonexamples,
     
     # Construction Step Primitives
     get_num_construction_inputs,
@@ -332,26 +330,138 @@ ALL_PRIMITIVES = [
 
 # --- HR Interestingness Functions ---
 
+# (Concepts)
+# Note(George; 4/9): Conjectural Comprehensibility is the same as Concept Comprehensibility.
 def recreate_comprehensibility(entity_id: str, graph: KnowledgeGraph) -> float:
-    """Recreate the HR Comprehensibility measure using DSL primitives."""
-    # Comprehensibility is the reciprocal of # of concepts in construction history.
-    num_concepts = len({node for node in get_ancestors(entity_id, graph) if graph.nodes[node]['node_type'] == NodeType.CONCEPT})
-    # Add 1 to avoid division by zero
-    return 1.0 / (1.0 + num_concepts)  # Using standard Python division
+    """Recreate the HR Comprehensibility measure using DSL primitives.
+    Computes the reciprocal of the number of concepts in the construction history.
+    """
+    if graph.nodes[entity_id]['node_type'] == NodeType.CONCEPT:
+        num_concepts = len({node for node in get_ancestors(entity_id, graph) if graph.nodes[node]['node_type'] == NodeType.CONCEPT})
+        # Add 1 to avoid division by zero
+        return 1.0 / (1.0 + num_concepts)  # Using standard Python division
+    else:
+        return 0.0
 
 def recreate_parsimony(entity_id: str, graph: KnowledgeGraph) -> float:
-    """Recreate the HR Parsimony measure using DSL primitives."""
-    # Parsimony is inversely proportional to number of component types
-    num_comp_types = get_num_component_types(entity_id, graph)
-    # Add 1 to avoid division by zero
-    return 1.0 / (1.0 + num_comp_types)  # Using standard Python division
+    """Recreate the HR Parsimony measure using DSL primitives.
+    Computes the reciprocal of the number of component types in the entity's example structure.
+    """
+    if graph.nodes[entity_id]['node_type'] == NodeType.CONCEPT:
+        # Parsimony is inversely proportional to number of component types
+        num_comp_types = get_num_component_types(entity_id, graph)
+        # Add 1 to avoid division by zero
+        return 1.0 / (1.0 + num_comp_types)  # Using standard Python division
+    else:
+        return 0.0
+
+def recreate_applicability(entity_id: str, graph: KnowledgeGraph) -> float:
+    """Recreate the HR Applicability measure using DSL primitives.
+    Computes the proportion of instances which are examples over the sum of examples and nonexamples.
+    """
+    if graph.nodes[entity_id]['node_type'] == NodeType.CONCEPT:
+        examples = get_examples(entity_id, graph)
+        nonexamples = get_nonexamples(entity_id, graph)
+        # Add 1 to avoid division by zero
+        return float(len(examples)) / (len(examples) + len(nonexamples) + 1.0)  # Using standard Python division
+    else:
+        return 0.0
+
+def recreate_novelty(entity_id: str, graph: KnowledgeGraph) -> float:
+    """Recreate the HR Novelty measure using DSL primitives.
+    Computes the reciprocal of the number of concepts (including the concept itself) which
+    share the same example categorization as the entity.
+    """
+    # Get the example categorization of the entity
+    entity_examples = get_examples(entity_id, graph)
+    entity_nonexamples = get_nonexamples(entity_id, graph)
+    if graph.nodes[entity_id]['node_type'] == NodeType.CONCEPT:
+        # iterate through graph concepts
+        count, total = 0, 0
+        for concept in graph.nodes:
+            if concept['node_type'] == NodeType.CONCEPT:
+                total += 1
+                concept_examples = get_examples(concept['id'], graph)
+                concept_nonexamples = get_nonexamples(concept['id'], graph)
+                # Note(George; 4/9): A relaxation of the HR requirement but we are holding concepts differently.
+                if concept_examples == entity_examples and concept_nonexamples == entity_nonexamples:
+                        count += 1
+        return float(count) / (total + 1.0)
+    else:
+        return 0.0
+
+# Note(George; 4/9): This might be changed to outdegree, wording in HR is unclear.
+def recreate_productivity(entity_id: str, graph: KnowledgeGraph) -> float:
+    """Recreate the HR Productivity measure using DSL primitives.
+    Computes the number of descendants of the entity compared to number of steps performed after the entity was created.
+    """
+    if graph.nodes[entity_id]['node_type'] == NodeType.CONCEPT:
+        num_descendants = len(get_descendants(entity_id, graph))
+        num_steps = get_entity_step_age(entity_id, graph)
+        return float(num_descendants) / (num_steps + 1.0)
+    else:
+        return 0.0
+
+def recreate_num_conjectures_appearing(entity_id: str, graph: KnowledgeGraph) -> float:
+    """Returns the number of conjectures that are directly descended from the entity."""
+    if graph.nodes[entity_id]['node_type'] == NodeType.CONCEPT:
+        descendants = get_descendants(entity_id, graph) 
+        count = 0
+        for descendant in descendants:
+            # direct descendants only
+            if graph.nodes[descendant]['node_type'] == NodeType.CONJECTURE:
+                if entity_id in graph.nodes[descendant].get('input_node_ids', []):
+                    count += 1
+        return count
+    else:
+        return 0.0
+
+# (Conjectures)
+def recreate_surprisingness(entity_id: str, graph: KnowledgeGraph) -> float:
+    """Recreate the HR Surprisingness measure using DSL primitives.
+    For equivalence and implication conjectures, computes the number of concepts 
+    appearing in exactly one of the concept's construction histories.
+    """
+    if graph.nodes[entity_id]['node_type'] == NodeType.CONJECTURE:
+        if graph.nodes[entity_id]['entity'].construction_step.rule.name in ["equivalence", "implication"]:
+            # get construction history of the two concepts
+            parent1, parent2 = get_direct_ancestors(entity_id, graph)
+            concept1_history = get_ancestors(parent1, graph)
+            concept2_history = get_ancestors(parent2, graph)
+            # count number of concepts that appear in only one of the two construction histories
+            return len(set(concept1_history) ^ set(concept2_history))
+        else:
+            return 0.0
+    else:
+        return 0.0
+
+def recreate_conjectural_applicability(entity_id: str, graph: KnowledgeGraph) -> float:
+    """Recreate the HR Conjectural Applicability measure using DSL primitives.
+    Computes the proportion of instances which are examples over the sum of examples and nonexamples.
+    """
+    if graph.nodes[entity_id]['node_type'] == NodeType.CONJECTURE:
+        conjecture_type = graph.nodes[entity_id]['entity'].construction_step.rule.name
+        parents = get_direct_ancestors(entity_id, graph)
+        if len(parents) == 0:
+            raise ValueError(f"Conjecture {entity_id} has no parents")
+        if conjecture_type == "equivalence":
+            return recreate_applicability(parents[0], graph)
+        elif conjecture_type == "implication":
+            return recreate_applicability(parents[0], graph)
+        else:
+            return 0.0
+    else:
+        return 0.0
+    
+# TODO(George; 4/9): Eventually we can add a proof length measure for theorems.
 
 # --- Example Interestingness Functions ---
 
-COMPREHENSIBILITY_PARSIMONY_WEIGHTS = [0.5, 0.5]
-COMPREHENSIBILITY_PARSIMONY_FUNCTION = create_weighted_interestingness_function(
-    [recreate_comprehensibility, recreate_parsimony],
-    COMPREHENSIBILITY_PARSIMONY_WEIGHTS
+# TODO(George; 4/9): Make configurable.
+HR_WEIGHTS = [0.17, 0.17, 0.17, 0.17, 0.17, 0.17]
+HR_INTERESTINGNESS_FUNCTION = create_weighted_interestingness_function(
+    [recreate_comprehensibility, recreate_parsimony, recreate_applicability, recreate_novelty, recreate_productivity, recreate_conjectural_applicability],
+    HR_WEIGHTS
 )
 
 def example_complex_interestingness(entity_id: str, graph: KnowledgeGraph) -> float:
@@ -370,7 +480,7 @@ def example_complex_interestingness(entity_id: str, graph: KnowledgeGraph) -> fl
     parsimony = recreate_parsimony(entity_id, graph)
     
     # Add entity-specific factors
-    example_density = get_entity_example_density(entity_id, graph)
+    example_density = recreate_applicability(entity_id, graph)
     proven_status = is_proven(entity_id, graph)
     
     # Compute utility as logarithm of 1 + number of descendants
@@ -395,6 +505,10 @@ def example_complex_interestingness(entity_id: str, graph: KnowledgeGraph) -> fl
 EXAMPLE_LEARNED_FUNCTIONS = {
     "comprehensibility": recreate_comprehensibility,
     "parsimony": recreate_parsimony,
+    "applicability": recreate_applicability,
+    "novelty": recreate_novelty,
+    "productivity": recreate_productivity,
+    "num_conjectures_appearing": recreate_num_conjectures_appearing,
     "complex_example": example_complex_interestingness,
-    "comprehensibility_parsimony": COMPREHENSIBILITY_PARSIMONY_FUNCTION,
+    "hr": HR_INTERESTINGNESS_FUNCTION,
 }
