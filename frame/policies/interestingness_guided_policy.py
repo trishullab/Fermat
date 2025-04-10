@@ -15,7 +15,7 @@ Examples of use:
 hr_policy = InterestingnessGuidedPolicy(
     concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
     action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
-    interestingness_scorer=COMPREHENSIBILITY_PARSIMONY_FUNCTION,
+    interestingness_scorer=HR_INTERESTINGNESS_FUNCTION,
     top_k_concepts=8,
     temperature=1.5
 )
@@ -66,9 +66,7 @@ from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import Concept, Conjecture, Theorem
 from frame.knowledge_base.knowledge_graph import ConstructionStep
 from frame.interestingness.learning.dsl_primitives import (
-    COMPREHENSIBILITY_PARSIMONY_FUNCTION,
-    recreate_comprehensibility,
-    recreate_parsimony
+    HR_INTERESTINGNESS_FUNCTION,
 )
 
 # Initialize logger
@@ -802,7 +800,7 @@ def main():
     """Demonstrate different configurations of the InterestingnessGuidedPolicy."""
     # Import interestingness functions from DSL primitives
     from frame.interestingness.learning.dsl_primitives import (
-        COMPREHENSIBILITY_PARSIMONY_FUNCTION,
+        HR_INTERESTINGNESS_FUNCTION,
         recreate_comprehensibility,
         recreate_parsimony
     )
@@ -820,7 +818,7 @@ def main():
     hr_policy = InterestingnessGuidedPolicy(
         concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
         action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
-        interestingness_scorer=COMPREHENSIBILITY_PARSIMONY_FUNCTION,
+        interestingness_scorer=HR_INTERESTINGNESS_FUNCTION,
         top_k_concepts=8,
         temperature=1.5
     )

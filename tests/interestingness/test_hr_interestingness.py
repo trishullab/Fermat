@@ -12,7 +12,7 @@ This file tests the DSL primitive implementations of the HR interestingness meas
 from frame.interestingness.learning.dsl_primitives import (
     recreate_comprehensibility,
     recreate_parsimony,
-    COMPREHENSIBILITY_PARSIMONY_FUNCTION
+    HR_INTERESTINGNESS_FUNCTION
 )
 
 # Expected values for each test concept
@@ -224,9 +224,9 @@ def test_recreate_parsimony():
     
     return all_tests_passed
 
-def test_comprehensibility_parsimony_function():
-    """Test the combined COMPREHENSIBILITY_PARSIMONY_FUNCTION on a simple test knowledge graph."""
-    print("\nTesting COMPREHENSIBILITY_PARSIMONY_FUNCTION...")
+def test_hr_function():
+    """Test the combined HR_INTERESTINGNESS_FUNCTION on a simple test knowledge graph."""
+    print("\nTesting HR_INTERESTINGNESS_FUNCTIONE...")
     
     # Create a simple test graph
     graph, entity_ids = create_simple_test_graph()
@@ -236,7 +236,7 @@ def test_comprehensibility_parsimony_function():
     
     # Test all concepts and check against expected values
     for entity_name, entity_id in entity_ids.items():
-        actual_score = COMPREHENSIBILITY_PARSIMONY_FUNCTION(entity_id, graph)
+        actual_score = HR_INTERESTINGNESS_FUNCTION(entity_id, graph)
         expected_score = EXPECTED_COMBINED[entity_name]
         
         # Check if scores match (use approximation for floating point)
@@ -245,6 +245,10 @@ def test_comprehensibility_parsimony_function():
         # Calculate components for debugging
         comprehensibility = recreate_comprehensibility(entity_id, graph)
         parsimony = recreate_parsimony(entity_id, graph)
+        applicability = recreate_applicability(entity_id, graph)
+        novelty = recreate_novelty(entity_id, graph)
+        productivity = recreate_productivity(entity_id, graph)
+        num_conjectures_appearing = recreate_num_conjectures_appearing(entity_id, graph)
         manual_combined = 0.5 * comprehensibility + 0.5 * parsimony
         
         # Print results
@@ -258,7 +262,7 @@ def test_comprehensibility_parsimony_function():
             print(f"× FAILED: Value mismatch for {entity_name}")
     
     # Test with invalid entity ID
-    nonexistent_score = COMPREHENSIBILITY_PARSIMONY_FUNCTION("nonexistent_id", graph)
+    nonexistent_score = HR_INTERESTINGNESS_FUNCTION("nonexistent_id", graph)
     expected_score = EXPECTED_COMBINED["nonexistent_id"]
     is_match = abs(nonexistent_score - expected_score) < 0.0001
     
@@ -293,7 +297,7 @@ def main():
     
     # Test Combined Function
     print("\nRunning Combined Function tests...")
-    combined_passed = test_comprehensibility_parsimony_function()
+    combined_passed = test_hr_function()
 
     # Overall result
     all_passed = comprehensibility_passed and parsimony_passed and combined_passed

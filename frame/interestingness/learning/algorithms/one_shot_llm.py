@@ -38,7 +38,7 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
         model: Optional[str] = None,
         temperature: Optional[float] = None,
         prompt_template: Optional[str] = None,
-        model_config_path: str = "frame/configs/models/gpt4o.yaml",
+        model_config_path: str = "frame/configs/models/gpt4o-mini.yaml",
         prompt_template_path: Optional[str] = None,
         output_dir: str = "frame/interestingness/learning/generated_programs",
         logger: Optional[logging.Logger] = None
@@ -164,8 +164,7 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
                 "get_num_component_types" 
             ],
             "Example/Non-Example Primitives": [
-                "get_num_examples", "get_num_nonexamples", "get_example_ratio",
-                "get_entity_example_density"
+                "get_examples", "get_nonexamples",
             ],
             "Construction Step Primitives": [
                 "get_num_construction_inputs"
@@ -409,8 +408,30 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
                 system_prompt=getattr(self.model_config, 'system_prompt', None)
             )
             
+            # Extract content from the response, handling different response formats
+            content = ""
+            if isinstance(response, dict):
+                # Handle dictionary response (like from OpenAI API)
+                if 'choices' in response and len(response['choices']) > 0:
+                    if 'message' in response['choices'][0]:
+                        content = response['choices'][0]['message']['content']
+                    elif 'text' in response['choices'][0]:
+                        content = response['choices'][0]['text']
+                # Hugging Face format
+                elif 'content' in response:
+                    content = response['content']
+            else:
+                # Handle object-like response
+                try:
+                    content = response.choices[0].message.content
+                except (AttributeError, IndexError):
+                    try:
+                        content = response.choices[0].text
+                    except (AttributeError, IndexError):
+                        raise ValueError("Could not extract content from LLM response")
+            
             # Extract the function code using regex pattern for code blocks
-            function_content = self._extract_code_from_response(response.choices[0].message.content)
+            function_content = self._extract_code_from_response(content)
             if not function_content:
                 raise ValueError("No valid code found in the LLM response.")
             
@@ -478,24 +499,44 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
             namespace = {}
             
             # Add necessary imports to the namespace
-            exec("from frame.knowledge_base.knowledge_graph import KnowledgeGraph", namespace)
+            # Note: exec runs in the provided namespace dict
             exec("import math", namespace)
             exec("import numpy as np", namespace)
+            exec("from frame.knowledge_base.knowledge_graph import KnowledgeGraph", namespace)
+            # Also provide commonly used types if the LLM uses them without importing
+            exec("from typing import Any, List, Dict, Optional, Tuple, Union", namespace)
             
-            # Execute the code in the namespace
-            exec(code, namespace)
-            
+            # Prepend common imports to the generated code string itself as a safety measure
+            # This helps if the code relies on these imports directly during execution
+            code_prefix = "\n".join([
+                 "from typing import Any, List, Dict, Optional, Tuple, Union",
+                 "import math",
+                 "import numpy as np",
+                 "from frame.knowledge_base.knowledge_graph import KnowledgeGraph",
+                 "# Add more common imports here if needed"
+                 "\n"
+            ])
+            full_code = code_prefix + code
+
+            # Execute the modified code in the namespace
+            try:
+                exec(full_code, namespace)
+            except NameError as ne:
+                self.logger.error(f"NameError during exec: {ne}. This might indicate a missing import not covered by the prefix.")
+                raise # Re-raise the original error after logging
+            except Exception as exec_err:
+                 self.logger.error(f"Error executing generated code: {exec_err}")
+                 raise # Re-raise other execution errors
+
             # Get the interestingness function
-            if "calculate_interestingness" in namespace:
-                interestingness_function = namespace["calculate_interestingness"]
-            else:
-                # Try to find a function that looks like an interestingness function
-                for name, obj in namespace.items():
-                    if callable(obj) and "interestingness" in name.lower():
-                        interestingness_function = obj
-                        break
-                else:
-                    raise ValueError("No interestingness function found in generated code")
+            interestingness_function = None
+            target_function_name = "calculate_interestingness"
+            for name, obj in namespace.items():
+                if callable(obj) and "interestingness" in name.lower():
+                    interestingness_function = obj
+                    break
+            if not interestingness_function:
+                raise ValueError("No interestingness function found in generated code")
             
             # Test the function with minimal inputs to ensure it works
             try:
@@ -568,8 +609,9 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
             "from frame.interestingness.learning.dsl_primitives import (",
             "    get_ancestors, get_descendants, get_construction_depth,",
             "    get_in_degree, get_out_degree, get_construction_history_rule_names,",
+            "    get_entity_step_age, get_num_concepts, get_num_conjectures,",
             "    get_entity_node_type, get_concept_category, get_input_arity, get_num_component_types,",
-            "    get_num_examples, get_num_nonexamples, get_example_ratio, get_entity_example_density,", 
+            "    get_examples, get_nonexamples,",
             "    get_num_construction_inputs, is_proven, create_weighted_interestingness_function",
             ")",
             ""
