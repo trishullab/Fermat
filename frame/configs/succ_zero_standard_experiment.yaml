@@ -1,31 +1,24 @@
-# Experiment config for running with interestingness-guided policy
+# Experiment config for running with standard policy (concept_biased_random)
 # Inherits from the base succ_zero configuration
 
 defaults:
   - succ_zero_base  # Inherit from base
   - _self_  # Allow this config to override base values
-  - theory_building/policy: interestingness_guided
   - override hydra/job_logging: default
   - override hydra/hydra_logging: default
 
 # Experiment settings override
 experiment:
-  name: "succ_zero_interestingness_experiment"
-  description: "Discover mathematical concepts starting from just successor and zero using interestingness guided policy like heuristic"
-  num_episodes: 1
-  seed: 42
-  max_steps: 80  # Default max steps
+  name: "succ_zero_standard_experiment"
+  description: "Discover mathematical concepts starting from just successor and zero using standard policy"
+  max_steps: 80
 
-# Policy configuration override 
+# Policy configuration override
 policy:
-  # Use the factory method to create a policy identical to HeuristicPolicy
-  _target_: frame.policies.interestingness_guided_policy.InterestingnessGuidedPolicy.create_like_heuristic_policy
-  type: interestingness_guided
+  _target_: frame.policies.concept_biased_random_policy.ConceptBiasedRandomPolicy
+  type: concept_biased_random
   params:
-    # Note: Interestingness measures are automatically created by TheoryBuilder
-    # with equal weights (0.5 each)
-    top_k_concepts: 10
-    temperature: 1.5
+    temperature: 1.0
 
 # Initial state configuration
 initial_state:

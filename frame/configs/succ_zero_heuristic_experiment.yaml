@@ -12,15 +12,18 @@ defaults:
 experiment:
   name: "succ_zero_heuristic_experiment"
   description: "Discover mathematical concepts starting from just successor and zero using heuristic policy"
-  max_steps: 15  # Run for 15 steps to test
+  max_steps: 80
 
 # Policy configuration override
 policy:
-  _target_: frame.policies.heuristic_policy.HeuristicPolicy
-  type: heuristic
+  _target_: frame.policies.interestingness_guided_policy.InterestingnessGuidedPolicy
+  type: interestingness_guided
   params:
+    concept_selection: INTERESTINGNESS
     top_k_concepts: 10
     temperature: 1.5
+    action_selection: RULE_BASED_RANDOM
+    interestingness_function_path: "/home/gtsoukal/Projects/FRAME/frame/interestingness/learning/generated_programs/hr_weighted.py"
 
 # Initial state configuration
 initial_state:

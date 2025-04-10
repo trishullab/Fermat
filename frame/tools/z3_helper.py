@@ -104,6 +104,8 @@ class Z3ComposableDsl(Grammar):
             self.variables_declared_in_order: typing.List[int] = []
             self.pending_arith_sub_expressions: typing.List[Z3ComposableDsl.Ctx] = []
             self.pending_logical_sub_expressions: typing.List[Z3ComposableDsl.Ctx] = []
+            self.params: typing.List[int] = []
+            self.params_map: typing.OrderedDict[int, int] = {}
 
         def __str__(self):
             vars_declared = [
@@ -160,19 +162,28 @@ LogicalExpr:
 |  'ForAll' '(' var ',' LogicalExpr ')'
 |  'Exists' '(' var ',' LogicalExpr ')'
 |  'IsMember' '(' ArithExpr ',' NatSet ')'
-|  'Not' '(' LogicalExpr ')';
+|  'Not' '(' LogicalExpr ')'
+|  'Not' '(' var ')';
 
 Declaration:
    var ':=' NatVar '(' ')' EndLine
+|  var ':=' Param EndLine
 |  var ':=' ArithExpr EndLine
 |  var ':=' LogicalExpr EndLine
 |  var ':=' Exec'(' Prog ')' EndLine;
 
+VarSeq:
+    var
+|   var ',' VarSeq;
+
 
 terminals
+Param: "Param";
 NatSet: "NatSet";
 NatVar: "NatVar";
 EndLine: ";";
+Call: "Call";
+Dot: ".";
 Nat: "Nat";
 Exec: "Exec";
 Quote: "'";
@@ -194,6 +205,7 @@ num: /[-]*[0-9]+/;
         "Nat",
         "IsMember",
         "Not",
+        "Param",
         "z3_dsl_nat_var_",
         "z3_pythonic_dsl_solver",
         "z3_pythonic_dsl_nat_var_counter",
@@ -203,6 +215,8 @@ num: /[-]*[0-9]+/;
         "z3_pythonic_dsl_result",
         "local_",
         "promoted_",
+        "Call",
+        "call",
     ]
 
     def __init__(self):
@@ -246,9 +260,14 @@ num: /[-]*[0-9]+/;
             var_str_id = new_context.simple_id_to_var_id[var]
             if var_str_id not in new_context.declarations:
                 raise Exception(
-                    f"Compiler Bug: Variable '{var_str_id}' is not declared in the program."
-                    f"Some bug with registering the variable."
+                    f"Compiler Bug: Variable '{var_str_id}' is not declared in the program. Some buug with registering the variable."
                 )
+        for simple_id, var_str_id in new_context.simple_id_to_var_id.items():
+            if var_str_id not in new_context.var_id_to_simple_id:
+                raise Exception(
+                    f"Compiler Bug: Variable '{var_str_id}' is not declared in the program. Some buug with registering the variable."
+                )
+
         if new_context.logical_expr is not None:
             assert new_context.arith_expr is None
             return new_context
@@ -357,11 +376,26 @@ num: /[-]*[0-9]+/;
             return new_context
         elif len(nodes) == 4:
             assert nodes[0] == "Not"
-            assert isinstance(nodes[2], Z3ComposableDsl.Ctx)
-            new_context.simple_id_to_var_id = nodes[2].simple_id_to_var_id
-            new_context.logical_expr = (
-                lambda ctx: f"({nodes[0]}({nodes[2].logical_expr(ctx)}))"
-            )
+            if isinstance(nodes[2], typing.Tuple):
+                var_node = nodes[2]
+                assert len(var_node) == 2
+                assert isinstance(
+                    var_node[0], int
+                ), f"Variable should have an integer id: {nodes}"
+                assert isinstance(
+                    var_node[1], typing.Callable
+                ), f"Variable should have a callable id: {nodes}"
+                new_context.simple_id_to_var_id[var_node[0]] = var_node[1](context)
+                new_context.logical_expr = lambda ctx: f"{nodes[0]}({var_node[1](ctx)})"
+            elif isinstance(nodes[2], Z3ComposableDsl.Ctx):
+                logical_node = nodes[2]
+                assert isinstance(logical_node, Z3ComposableDsl.Ctx)
+                new_context.simple_id_to_var_id = logical_node.simple_id_to_var_id
+                new_context.logical_expr = (
+                    lambda ctx: f"{nodes[0]}({logical_node.logical_expr(ctx)})"
+                )
+            else:
+                raise ValueError(f"Invalid logical expression: {nodes}")
             return new_context
         elif len(nodes) == 6:
             if nodes[0] in ["And", "Or", "Implies"]:
@@ -382,7 +416,7 @@ num: /[-]*[0-9]+/;
                     right is not None
                 ), f"Compiler Bug: Right expression is None: {nodes}"
                 new_context.logical_expr = (
-                    lambda ctx: f"({nodes[0]}({left(ctx)}, {right(ctx)}))"
+                    lambda ctx: f"{nodes[0]}({left(ctx)}, {right(ctx)})"
                 )
                 return new_context
             elif nodes[0] in ["ForAll", "Exists"]:
@@ -409,7 +443,7 @@ num: /[-]*[0-9]+/;
                     new_context.simple_id_to_var_id[var_id] = var_str_id
                 nat_valid_cond = "And" if nodes[0] == "Exists" else "Implies"
                 new_context.logical_expr = (
-                    lambda ctx: f"{nodes[0]}([{temp_context.simple_id_to_var_id[node[0]]}], {nat_valid_cond}({temp_context.simple_id_to_var_id[node[0]]} >= 0, {quantified_statement.logical_expr(ctx)}))"
+                    lambda ctx: f"{nodes[0]}([{temp_context.logical_expr(ctx)}], {nat_valid_cond}({temp_context.logical_expr(ctx)} >= 0, {quantified_statement.logical_expr(ctx)}))"
                 )
                 return new_context
             assert (
@@ -420,7 +454,7 @@ num: /[-]*[0-9]+/;
             for var_id, var_str_id in membership_expr.simple_id_to_var_id.items():
                 new_context.simple_id_to_var_id[var_id] = var_str_id
             new_context.logical_expr = (
-                lambda ctx: f"({nodes[0]}({membership_expr.arith_expr(ctx)}, {nodes[4]}))"
+                lambda ctx: f"{nodes[0]}({membership_expr.arith_expr(ctx)}, {nodes[4]})"
             )
             return new_context
         else:
@@ -496,6 +530,8 @@ num: /[-]*[0-9]+/;
         pending_logical_sub_expr = None
         if nodes[2] == "NatVar":
             declaration = lambda ctx: f"{var_id_map(ctx)} = NatVar()"
+        elif nodes[3] == "Param":
+            declaration = None
         elif nodes[2] == "Exec":
             partial_prog = nodes[4]
             sub_program = partial_prog
@@ -546,6 +582,13 @@ num: /[-]*[0-9]+/;
         new_context.var_id_to_simple_id[var_id_str] = var_id_int
         new_context.main_var_id = var_id_str
         # Add the declaration to the new context
+        if declaration is None:
+            # This is a parameter declaration
+            new_context.params.append(var_id_int)
+            new_context.params_map[var_id_int] = None
+            declaration = (
+                lambda ctx: f"{var_id_map(ctx)} = {ctx.simple_id_to_var_id[ctx.params_map[var_id_int]]}"
+            )
         new_context.declarations[var_id_str] = declaration
         assert len(new_context.variables_declared_in_order) == 0
         new_context.variables_declared_in_order.append(var_id_int)
@@ -578,11 +621,11 @@ num: /[-]*[0-9]+/;
         sub_context: Ctx,
         allow_promotion: bool = False,
     ):
-        vars_in_sub_prog = set(sub_context.declarations.keys())
+        vars_in_sub_prog = sub_context.variables_declared_in_order
         var_name_prefix = "promoted_"
-        for sub_prog_var in vars_in_sub_prog:
-            new_var_str_id = sub_prog_var
-            simple_var_id = sub_context.var_id_to_simple_id[sub_prog_var]
+        for simple_var_id in vars_in_sub_prog:
+            new_var_str_id = sub_context.simple_id_to_var_id[simple_var_id]
+            sub_prog_var = new_var_str_id
             if allow_promotion:
                 new_var_str_id = f"{var_name_prefix}{sub_prog_var}"
                 # We change the name of the variable in the sub program

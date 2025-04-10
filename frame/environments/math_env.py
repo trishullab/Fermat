@@ -21,7 +21,6 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType, ConstructionStep
 from frame.productions.base import ProductionRule
-from frame.interestingness.base import Interestingness
 from frame.knowledge_base.entities import Concept, Conjecture, Theorem, ConceptType
 from frame.environments.ground_truth_entities import (
     get_ground_truth_entity,
@@ -159,7 +158,6 @@ class MathEnv(gym.Env):
         self,
         initial_graph: KnowledgeGraph,
         production_rules: List[ProductionRule],
-        interestingness_measures: List[Interestingness],
         max_steps: int = 1000,
         enumerate_actions: bool = True,
         update_ground_truth_implementations: bool = False,
@@ -170,7 +168,6 @@ class MathEnv(gym.Env):
         self.initial_graph = initial_graph
         self.graph = initial_graph.copy()
         self.rules = production_rules
-        self.measures = interestingness_measures
         self.max_steps = max_steps
         self.current_step = 0
         self.enumerate_actions = enumerate_actions

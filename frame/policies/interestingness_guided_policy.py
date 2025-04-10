@@ -1,33 +1,32 @@
 """Enhanced Interestingness-Guided Policy implementation for the FRAME system.
 
 This policy can be configured to use different strategies for selecting concepts
-and actions, with the ability to mimic various selection approaches including
-the original HeuristicPolicy.
+and actions, allowing flexible exploration strategies for mathematical discovery.
 
 Key Features:
-- Flexible concept selection strategies: direct scoring, measure-based, or random
+- Flexible concept selection strategies: interestingness scoring or random
 - Flexible action selection strategies: simulation-based, rule-based, or pure random
 - Ability to configure each stage independently to create different policy behaviors
-- Can fully mimic the behavior of the HeuristicPolicy with appropriate configuration
 - Support for custom interestingness functions that operate on the knowledge graph
 
 Examples of use:
 ```python
-# Example 1: Create a policy that mimics the original HeuristicPolicy
-heuristic_like = InterestingnessGuidedPolicy.create_like_heuristic_policy(
-    interestingness_measures=[comprehensibility, parsimony],
-    interestingness_weights=[0.5, 0.5],
+# Example 1: Create a policy using HR interestingness functions directly
+hr_policy = InterestingnessGuidedPolicy(
+    concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
+    action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
+    interestingness_scorer=COMPREHENSIBILITY_PARSIMONY_FUNCTION,
     top_k_concepts=8,
     temperature=1.5
 )
 
-# Example 2: Create a policy that uses direct interestingness scoring
+# Example 2: Create a policy that uses custom interestingness scoring
 def my_interestingness_scorer(entity_id, graph):
     # Your custom logic to score an entity's interestingness
     return score
 
 direct_policy = InterestingnessGuidedPolicy(
-    concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
+    concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
     action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
     interestingness_scorer=my_interestingness_scorer,
     top_k_concepts=5,
@@ -37,7 +36,7 @@ direct_policy = InterestingnessGuidedPolicy(
 
 # Example 3: Create a policy that loads the interestingness function from a file
 file_policy = InterestingnessGuidedPolicy(
-    concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
+    concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
     action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
     interestingness_function_path="path/to/function.py",
     top_k_concepts=5,
@@ -56,12 +55,21 @@ from enum import Enum, auto
 import os
 import importlib.util
 import sys
+import functools  # Added import for functools
+import traceback
+import copy  # Add import for deepcopy
 
 from frame.policies.base import Policy
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType
 from frame.environments.math_env import ValidAction, MathEnv
 from frame.productions.base import ProductionRule
-from frame.interestingness.base import Interestingness
+from frame.knowledge_base.entities import Concept, Conjecture, Theorem
+from frame.knowledge_base.knowledge_graph import ConstructionStep
+from frame.interestingness.learning.dsl_primitives import (
+    COMPREHENSIBILITY_PARSIMONY_FUNCTION,
+    recreate_comprehensibility,
+    recreate_parsimony
+)
 
 # Initialize logger
 logger = logging.getLogger(__name__)
@@ -69,14 +77,13 @@ logger = logging.getLogger(__name__)
 # Define strategy types as enums
 class ConceptSelectionStrategy(Enum):
     """Strategies for selecting interesting concepts."""
-    DIRECT_INTERESTINGNESS = auto()  # Score concepts directly using interestingness function
-    MEASURE_BASED = auto()           # Use list of Interestingness measures (like HeuristicPolicy)
-    RANDOM = auto()                  # Random selection
+    INTERESTINGNESS = auto()  # Score concepts directly using interestingness function
+    RANDOM = auto()           # Random selection
 
 class ActionSelectionStrategy(Enum):
     """Strategies for selecting actions."""
     SIMULATE_AND_SCORE = auto()      # Simulate actions and score resulting entities
-    RULE_BASED_RANDOM = auto()       # Select rules randomly, then actions within rules (like HeuristicPolicy)
+    RULE_BASED_RANDOM = auto()       # Select rules randomly, then actions within rules randomly
     PURE_RANDOM = auto()             # Completely random selection
 
 class InterestingnessGuidedPolicy(Policy):
@@ -84,13 +91,11 @@ class InterestingnessGuidedPolicy(Policy):
     A flexible policy that uses interestingness in various ways to guide action selection.
     
     This policy can be configured to use different strategies for selecting
-    concepts and actions, allowing it to mimic various approaches including
-    the original HeuristicPolicy. The policy operates in two main stages:
+    concepts and actions. The policy operates in two main stages:
     
     1. Concept Selection: Identifies the most interesting concepts to use as inputs
-       for possible actions. This stage uses one of three strategies:
-       - DIRECT_INTERESTINGNESS: Uses a single scoring function to evaluate concepts
-       - MEASURE_BASED: Uses multiple interestingness measures (like HeuristicPolicy)
+       for possible actions. This stage uses one of two strategies:
+       - INTERESTINGNESS: Uses a single scoring function to evaluate concepts
        - RANDOM: Selects concepts randomly
        
     2. Action Selection: Chooses the most promising action from valid candidates.
@@ -102,29 +107,22 @@ class InterestingnessGuidedPolicy(Policy):
     By combining different strategies for each stage, this policy can be configured
     to behave in various ways - from completely random exploration to sophisticated
     simulation-based approaches or anything in between.
-    
-    Implementation Note:
-    This policy is a generalization of the HeuristicPolicy. To replicate the 
-    HeuristicPolicy behavior exactly, use:
-    - concept_selection=MEASURE_BASED with interestingness measures
-    - action_selection=RULE_BASED_RANDOM
-    The convenience method create_like_heuristic_policy() automates this configuration.
     """
     
     def __init__(self, 
                  rules: List[ProductionRule] = None,
                  # Concept selection parameters 
-                 concept_selection: ConceptSelectionStrategy = ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
+                 concept_selection: ConceptSelectionStrategy = ConceptSelectionStrategy.INTERESTINGNESS,
                  interestingness_scorer: Optional[Callable[[str, KnowledgeGraph], float]] = None,
                  interestingness_function_path: Optional[str] = None,
-                 interestingness_measures: List[Interestingness] = None,
-                 interestingness_weights: List[float] = None,
                  top_k_concepts: int = 5,
                  # Action selection parameters
                  action_selection: ActionSelectionStrategy = ActionSelectionStrategy.SIMULATE_AND_SCORE,
                  action_selection_params: Optional[Dict[str, Any]] = None,
                  # Common parameters
                  temperature: float = 1.0,
+                 # Compatible with Hydra's nested params structure
+                 params: Optional[Dict[str, Any]] = None,
                  **kwargs):
         """
         Initialize the interestingness-guided policy.
@@ -135,14 +133,10 @@ class InterestingnessGuidedPolicy(Policy):
             # Concept selection parameters
             concept_selection: Strategy to use for sampling interesting concepts.
             interestingness_scorer: A function that takes (entity_id, graph) and returns a score.
-                                    Used when concept_selection=DIRECT_INTERESTINGNESS.
+                                    Used when concept_selection=INTERESTINGNESS.
             interestingness_function_path: Path to a Python file containing an interestingness 
                                            function. If provided, will load the function from 
                                            this file and use it as the interestingness scorer.
-            interestingness_measures: List of Interestingness objects. Used when 
-                                     concept_selection=MEASURE_BASED.
-            interestingness_weights: Weights for each measure. Used when 
-                                    concept_selection=MEASURE_BASED.
             top_k_concepts: Number of top concepts to consider as inputs.
             
             # Action selection parameters
@@ -154,8 +148,44 @@ class InterestingnessGuidedPolicy(Policy):
             
             # Common parameters
             temperature: Temperature for sampling (higher = more uniform).
+            params: Optional dictionary of parameters used with Hydra configs.
+                    If provided, parameters from this dict will override direct parameters.
             **kwargs: Additional parameters.
+            
+        Raises:
+            ValueError: If required parameters for the chosen strategies are missing or invalid
         """
+        # Handle params from Hydra config if provided
+        if params is not None:
+            # Override with values from params dict if provided
+            if 'concept_selection' in params:
+                concept_selection = params['concept_selection']
+            if 'interestingness_scorer' in params:
+                interestingness_scorer = params['interestingness_scorer']
+            if 'interestingness_function_path' in params:
+                interestingness_function_path = params['interestingness_function_path']
+            if 'top_k_concepts' in params:
+                top_k_concepts = params['top_k_concepts']
+            if 'action_selection' in params:
+                action_selection = params['action_selection']
+            if 'action_selection_params' in params:
+                action_selection_params = params['action_selection_params']
+            if 'temperature' in params:
+                temperature = params['temperature']
+                
+            # Merge any additional params into kwargs
+            for k, v in params.items():
+                if k not in ('concept_selection', 'interestingness_scorer', 'interestingness_function_path',
+                             'top_k_concepts', 'action_selection', 'action_selection_params', 
+                             'temperature'):
+                    kwargs[k] = v
+        
+        # Convert string enum values to Enum members if needed
+        if isinstance(concept_selection, str):
+            concept_selection = ConceptSelectionStrategy[concept_selection]
+        if isinstance(action_selection, str):
+            action_selection = ActionSelectionStrategy[action_selection]
+        
         # This policy does not require full action enumeration
         super().__init__(requires_enumeration=False, **kwargs)
         self.rules = rules or []
@@ -163,146 +193,166 @@ class InterestingnessGuidedPolicy(Policy):
         # Set concept selection strategy
         self.concept_selection = concept_selection
         
-        # Initialize storage for loaded interestingness function
-        self._loaded_interestingness_fn = None
-        
-        # Load interestingness function from file if path is provided
-        if interestingness_function_path:
-            try:
-                # Check if the file exists
-                if os.path.exists(interestingness_function_path):
-                    logger.info(f"Loading interestingness function from: {interestingness_function_path}")
-                    self._loaded_interestingness_fn = self._load_function_from_file(interestingness_function_path)
-                    logger.info(f"Successfully loaded interestingness function from file")
-                else:
-                    # Log a warning if the file doesn't exist
-                    logger.warning(f"Interestingness function file not found: {interestingness_function_path}")
-            except Exception as e:
-                # Log error during loading
-                logger.error(f"Error loading interestingness function from {interestingness_function_path}: {e}")
-        
-        # Configure interestingness measures/scorer based on concept selection strategy
-        if concept_selection == ConceptSelectionStrategy.DIRECT_INTERESTINGNESS:
-            # If a function was loaded from file, use that
-            if self._loaded_interestingness_fn:
-                self.interestingness_scorer = self._loaded_interestingness_fn
-                logger.info("Using interestingness function loaded from file")
-            # Otherwise check for direct interestingness_scorer parameter
-            elif interestingness_scorer is None:
-                logger.warning("No interestingness_scorer provided. Will use random scoring.")
-                self.interestingness_scorer = lambda entity_id, graph: 0.0
-            else:
-                self.interestingness_scorer = interestingness_scorer
-                
-        elif concept_selection == ConceptSelectionStrategy.MEASURE_BASED:
-            if interestingness_measures is None or len(interestingness_measures) == 0:
-                logger.warning("No interestingness_measures provided. Will use random scoring.")
-                self.interestingness_measures = []
-            else:
-                self.interestingness_measures = interestingness_measures
-                
-            # Set weights for measures
-            if interestingness_weights and len(interestingness_measures or []) > 0:
-                self.interestingness_weights = interestingness_weights
-                if len(self.interestingness_weights) != len(self.interestingness_measures):
-                    logger.warning("interestingness_weights length doesn't match measures. Using equal weights.")
-                    self.interestingness_weights = [1.0 / len(self.interestingness_measures)] * len(self.interestingness_measures)
-            elif len(interestingness_measures or []) > 0:
-                # Default to equal weights
-                self.interestingness_weights = [1.0 / len(self.interestingness_measures)] * len(self.interestingness_measures)
-            else:
-                self.interestingness_weights = []
-                
-        # Set action selection strategy
-        self.action_selection = action_selection
-        
-        # Process action selection parameters
-        self.action_selection_params = action_selection_params or {}
-        
-        # Extract and validate simulation limit if using SIMULATE_AND_SCORE
-        self.simulation_limit = self.action_selection_params.get('simulation_limit', 20)
-        if action_selection == ActionSelectionStrategy.SIMULATE_AND_SCORE:
-            if self.simulation_limit <= 0:
-                logger.warning("Invalid simulation_limit provided. Using default value of 20.")
-                self.simulation_limit = 20
-        
-        # Other parameters
+        # Common parameter validation
         assert top_k_concepts > 0, "top_k_concepts must be greater than 0"
         self.top_k_concepts = top_k_concepts
         
-        self.temperature = max(temperature, 1e-6)  # Ensure temperature is positive
+        # Set temperature
+        self.temperature = temperature
         
-        # Action history
+        # Set action selection strategy
+        self.action_selection = action_selection
+        
+        # Set simulation limit for SIMULATE_AND_SCORE strategy
+        # (default used if not provided)
+        action_selection_params = action_selection_params or {}
+        self.simulation_limit = action_selection_params.get('simulation_limit', 10)
+        self.action_selection_params = action_selection_params
+        
+        # We'll store the current graph for interestingness scoring
+        self._current_graph = None
+        
+        # Configure internal scoring function based on concept selection strategy
+        if concept_selection == ConceptSelectionStrategy.INTERESTINGNESS:
+            # Load interestingness function from file if path is provided
+            if interestingness_function_path:
+                logger.info(f"Loading interestingness function from {interestingness_function_path}")
+                self._score_function = self._load_function_from_file(interestingness_function_path)
+            # Otherwise check for direct interestingness_scorer parameter
+            elif interestingness_scorer is None:
+                raise ValueError("For INTERESTINGNESS strategy, either interestingness_scorer or interestingness_function_path must be provided")
+            else:
+                self._score_function = interestingness_scorer
+        else:
+            # For RANDOM concept selection, still need a default function
+            self._score_function = lambda entity_id, graph: 0.0  # Default to zero
+        
+        # This is the public scoring function that our internal code will call
+        # It checks the graph and handles different argument patterns
+        self.interestingness_scorer = self._score_function
+        
+        # Initialize action history
         self.action_history = []
     
     def _load_function_from_file(self, file_path: str) -> Callable[[str, KnowledgeGraph], float]:
         """
         Load an interestingness function from a Python file.
         
+        The file should contain a function named 'calculate_interestingness' that 
+        takes two parameters:
+        - entity_id: str (the ID of the entity to score)
+        - graph: KnowledgeGraph (the knowledge graph)
+        
+        and returns a float value representing the interestingness score.
+        
         Args:
             file_path: Path to the Python file containing the function
             
         Returns:
-            The loaded function that takes (entity_id, graph) and returns a float
+            A callable function that takes entity_id and graph parameters
             
         Raises:
-            ImportError: If the file cannot be imported
-            AttributeError: If the expected function is not found in the module
+            FileNotFoundError: If the file doesn't exist
+            ImportError: If the module couldn't be imported
+            AttributeError: If the function isn't found in the module
+            ValueError: If the function has an invalid signature
         """
+        # Make sure the file exists
+        if not os.path.exists(file_path):
+            raise FileNotFoundError(f"Interestingness function file not found: {file_path}")
+        
         try:
-            # Get the module name from the file path
-            module_name = os.path.basename(file_path).replace('.py', '')
+            # Get the directory and filename
+            directory, filename = os.path.split(file_path)
+            module_name = os.path.splitext(filename)[0]
             
-            # Create a spec from the file path
+            # Set up the spec
             spec = importlib.util.spec_from_file_location(module_name, file_path)
             if spec is None:
-                raise ImportError(f"Could not create spec from {file_path}")
+                raise ImportError(f"Failed to create module spec from {file_path}")
                 
-            # Create a module from the spec
+            # Load the module
             module = importlib.util.module_from_spec(spec)
-            
-            # Add the module to sys.modules
             sys.modules[module_name] = module
-            
-            # Execute the module in its own namespace
             spec.loader.exec_module(module)
             
-            # Look for calculate_interestingness function
-            if hasattr(module, 'calculate_interestingness'):
-                return getattr(module, 'calculate_interestingness')
-            else:
-                # If we get here, we couldn't find a suitable function
-                raise AttributeError(f"Could not find calculate_interestingness function in {file_path}")
+            # Check for calculate_interestingness function
+            if not hasattr(module, 'calculate_interestingness'):
+                raise AttributeError(
+                    f"Module {module_name} doesn't contain a 'calculate_interestingness' function. "
+                    f"Available functions: {[f for f in dir(module) if callable(getattr(module, f)) and not f.startswith('__')]}"
+                )
             
+            function = module.calculate_interestingness
+            
+            # Test that the function has the right signature (entity_id, graph)
+            import inspect
+            sig = inspect.signature(function)
+            param_count = len(sig.parameters)
+            
+            if param_count < 2:
+                raise ValueError(
+                    f"The calculate_interestingness function should accept at least 2 parameters: "
+                    f"entity_id and graph. Found {param_count} parameters: {list(sig.parameters.keys())}"
+                )
+            
+            # Verify the function works by testing it
+            test_graph = KnowledgeGraph()  # Create an empty test graph
+            test_entity_id = "concept_999999"  # A dummy entity ID that follows the expected pattern
+            
+            try:
+                # Add a dummy node to the graph for testing
+                test_graph.add_node(test_entity_id, entity=None, node_type=NodeType.CONCEPT)
+                
+                # Try calling the function with the test parameters
+                result = function(test_entity_id, test_graph)
+                
+                # Check that the result is a number
+                if not isinstance(result, (int, float)):
+                    raise TypeError(f"Function returned {type(result).__name__}, expected a number")
+                    
+                # Verify that the result is finite
+                if not np.isfinite(result):
+                    raise ValueError(f"Function returned {result}, which is not a finite number")
+                    
+                logger.info(f"Successfully loaded and validated calculate_interestingness function from {file_path}")
+                
+                # Return the function
+                return function
+            finally:
+                # Clean up the test graph
+                if test_entity_id in test_graph.nodes:
+                    test_graph.remove_node(test_entity_id)
+                
         except Exception as e:
             logger.error(f"Error loading interestingness function from {file_path}: {e}")
-            # Return a default function that always returns 0
-            return lambda entity_id, graph: 0.0
+            
+            # For debugging, show the traceback
+            logger.debug(traceback.format_exc())
+            
+            # Log a more helpful message
+            logger.error(
+                "Make sure the file contains a function named 'calculate_interestingness' that takes "
+                "entity_id and graph parameters and returns a number."
+            )
+            
+            # Re-raise the exception
+            raise
 
     def set_rules(self, rules: List[ProductionRule]) -> None:
-        """Set the available production rules."""
+        """Set the production rules for this policy."""
         self.rules = rules
-
-    def set_interestingness_scorer(self, scorer: Callable[[str, KnowledgeGraph], float]) -> None:
-        """Update the interestingness scorer function used with DIRECT_INTERESTINGNESS strategy."""
-        if self.concept_selection == ConceptSelectionStrategy.DIRECT_INTERESTINGNESS:
-            self.interestingness_scorer = scorer
-        else:
-            logger.warning("Ignoring interestingness_scorer as concept_selection strategy is not DIRECT_INTERESTINGNESS")
+        logger.info(f"Set {len(rules)} production rules")
     
-    def set_interestingness_measures(self, measures: List[Interestingness], weights: Optional[List[float]] = None) -> None:
-        """Update the interestingness measures used with MEASURE_BASED strategy."""
-        if self.concept_selection == ConceptSelectionStrategy.MEASURE_BASED:
-            self.interestingness_measures = measures
-            if weights:
-                self.interestingness_weights = weights
-            else:
-                # Default to equal weights
-                self.interestingness_weights = [1.0 / len(self.interestingness_measures)] * len(self.interestingness_measures)
-                logger.info(f"Using equal weights for interestingness measures: {self.interestingness_weights}")
+    def set_interestingness_scorer(self, scorer: Callable[[str, KnowledgeGraph], float]) -> None:
+        """Update the interestingness scorer function used with INTERESTINGNESS strategy."""
+        if self.concept_selection == ConceptSelectionStrategy.INTERESTINGNESS:
+            self._score_function = scorer
+            # No need to redefine interestingness_scorer, as it already points to _score_entity_public
+            logger.info("Updated direct interestingness scorer")
         else:
-            logger.warning("Ignoring interestingness_measures as concept_selection strategy is not MEASURE_BASED")
-            
+            logger.warning("Ignoring interestingness_scorer as concept_selection strategy is not INTERESTINGNESS")
+    
     def select_action(self, env: MathEnv) -> Optional[ValidAction]:
         """
         Generate an action using the configured strategies.
@@ -310,12 +360,12 @@ class InterestingnessGuidedPolicy(Policy):
         Different concept and action selection strategies can be combined
         to create various behaviors:
         
-        1. Using DIRECT_INTERESTINGNESS + SIMULATE_AND_SCORE: 
+        1. Using INTERESTINGNESS + SIMULATE_AND_SCORE: 
            - Score concepts directly with the scorer
            - Simulate actions and score resulting entities
-        
-        2. Using MEASURE_BASED + RULE_BASED_RANDOM (behaves like HeuristicPolicy):
-           - Sample concepts using interestingness measures
+           
+        2. Using RANDOM + RULE_BASED_RANDOM:
+           - Sample concepts randomly
            - Select rules randomly, then actions within rules
            
         Args:
@@ -323,31 +373,38 @@ class InterestingnessGuidedPolicy(Policy):
             
         Returns:
             A ValidAction object or None if no valid action is found.
+            
+        Raises:
+            TypeError: If the interestingness function returns non-numeric values
+            ValueError: If required components are missing or concept scoring fails
         """
         graph = env.graph
+        
+        # Store current graph for interestingness scoring during printing
+        self._current_graph = graph
         
         if not self.rules:
             logger.warning("No rules available.")
             return None
-            
+        
         # 1. Sample interesting concepts based on the selected strategy
         all_concepts = graph.get_all_concepts()
         if not all_concepts:
             logger.info("No concepts in the graph.")
             return None
         
-        # Initialize measures with current graph if using MEASURE_BASED
-        if self.concept_selection == ConceptSelectionStrategy.MEASURE_BASED:
-            for measure in self.interestingness_measures:
-                if not hasattr(measure, 'knowledge_graph') or measure.knowledge_graph is None:
-                    measure.knowledge_graph = graph
-                elif measure.knowledge_graph != graph:
-                    measure.knowledge_graph = graph
-            
         # Sample concepts using the selected strategy
-        sampled_concepts = self._sample_concepts(graph, all_concepts)
-        if not sampled_concepts:
-            logger.info("Could not sample any interesting concepts.")
+        try:
+            sampled_concepts = self._sample_concepts(graph, all_concepts)
+            if not sampled_concepts:
+                logger.info("Could not sample any interesting concepts.")
+                return None
+        except TypeError as te:
+            # If we get type errors from the interestingness function, log and reraise
+            logger.error(f"Type error in interestingness function: {te}")
+            raise
+        except Exception as e:
+            logger.error(f"Error sampling concepts: {e}")
             return None
 
         # 2. Generate candidate actions involving these concepts
@@ -369,18 +426,23 @@ class InterestingnessGuidedPolicy(Policy):
             return None
             
         # 4. Select an action based on the configured strategy
-        if self.action_selection == ActionSelectionStrategy.SIMULATE_AND_SCORE:
-            return self._select_action_by_simulation(env, candidate_actions)
+        try:
+            if self.action_selection == ActionSelectionStrategy.SIMULATE_AND_SCORE:
+                return self._select_action_by_simulation(env, candidate_actions)
             
-        elif self.action_selection == ActionSelectionStrategy.RULE_BASED_RANDOM:
-            return self._select_action_by_rule_random(env, candidate_actions)
+            elif self.action_selection == ActionSelectionStrategy.RULE_BASED_RANDOM:
+                return self._select_action_by_rule_random(env, candidate_actions)
             
-        else:  # ActionSelectionStrategy.PURE_RANDOM
-            return candidate_actions[self.rng.randint(0, len(candidate_actions))]
+            else:  # ActionSelectionStrategy.PURE_RANDOM
+                return candidate_actions[self.rng.randint(0, len(candidate_actions))]
+        except TypeError as te:
+            # If we get type errors from the interestingness function, log and reraise
+            logger.error(f"Type error in interestingness function during action selection: {te}")
+            raise
     
     def _sample_concepts(self, graph: KnowledgeGraph, concepts: List[str]) -> List[str]:
         """
-        Sample interesting concepts using the configured strategy.
+        Sample concepts based on the selected strategy.
         
         Args:
             graph: The knowledge graph.
@@ -390,136 +452,99 @@ class InterestingnessGuidedPolicy(Policy):
             A list of sampled concept IDs.
         """
         if not concepts:
-            return []
+            raise ValueError("No concepts to sample from.")
             
-        # If we have fewer concepts than k, just return all concepts
-        if len(concepts) <= self.top_k_concepts:
-            return concepts
-            
-        # Use different sampling strategies based on configuration
-        if self.concept_selection == ConceptSelectionStrategy.DIRECT_INTERESTINGNESS:
-            return self._sample_concepts_direct(graph, concepts, self.top_k_concepts)
-            
-        elif self.concept_selection == ConceptSelectionStrategy.MEASURE_BASED:
-            return self._sample_concepts_measure_based(graph, concepts, self.top_k_concepts)
-            
+        # Store the graph for scoring
+        self._current_graph = graph
+        
+        # Use sampling strategy based on configuration
+        if self.concept_selection == ConceptSelectionStrategy.INTERESTINGNESS:
+            return self._sample_concepts_interesting(graph, concepts, self.top_k_concepts)
         else:  # ConceptSelectionStrategy.RANDOM
-            indices = self.rng.choice(len(concepts), size=self.top_k_concepts, replace=False)
-            return [concepts[i] for i in indices]
+            return self._sample_concepts_random(concepts, self.top_k_concepts)
     
-    def _sample_concepts_direct(self, graph: KnowledgeGraph, concepts: List[str], k: int) -> List[str]:
+    def _sample_concepts_random(self, concepts: List[str], k: int) -> List[str]:
         """
-        Sample concepts directly using the interestingness_scorer.
+        Sample k concepts randomly.
         
         Args:
-            graph: The knowledge graph.
-            concepts: List of concept IDs to sample from.
-            k: Number of concepts to sample.
+            concepts: List of concept IDs to choose from
+            k: Number of concepts to sample
             
         Returns:
-            A list of sampled concept IDs.
+            List of sampled concept IDs
         """
-        # Calculate interestingness scores
-        try:
-            scores = [self.interestingness_scorer(c_id, graph) for c_id in concepts]
-        except Exception as e:
-            logger.error(f"Error calculating interestingness scores: {e}")
-            # Fallback to random sampling
-            indices = self.rng.choice(len(concepts), size=k, replace=False)
-            return [concepts[i] for i in indices]
-            
-        scores = np.array(scores)
+        # Limit k to the number of available concepts
+        k = min(k, len(concepts))
         
-        # If all scores are identical, sample randomly
-        if np.all(scores == scores[0]):
-            indices = self.rng.choice(len(concepts), size=k, replace=False)
-            return [concepts[i] for i in indices]
-            
-        # Make scores non-negative for softmax
-        scores = scores - np.min(scores)
-        
-        # If all adjusted scores are zero, sample randomly
-        if np.sum(scores) == 0:
-            indices = self.rng.choice(len(concepts), size=k, replace=False)
-            return [concepts[i] for i in indices]
-            
-        # Apply softmax with temperature
-        scores_temp = scores / self.temperature
-        exp_scores = np.exp(scores_temp - np.max(scores_temp))  # Numerical stability
-        probs = exp_scores / np.sum(exp_scores)
-        
-        # Handle potential numerical issues
-        if np.isnan(probs).any() or not np.isclose(np.sum(probs), 1.0):
-            logger.warning("Invalid probability distribution for concept sampling.")
-            indices = self.rng.choice(len(concepts), size=k, replace=False)
-            return [concepts[i] for i in indices]
-            
-        # Sample using the probability distribution
-        indices = self.rng.choice(len(concepts), size=k, replace=False, p=probs)
-        return [concepts[i] for i in indices]
-        
-    def _sample_concepts_measure_based(self, graph: KnowledgeGraph, concepts: List[str], k: int) -> List[str]:
+        # Return random sample using self.rng instead of np.random
+        return self.rng.choice(concepts, size=k, replace=False).tolist()
+    
+    def _sample_concepts_interesting(self, graph: KnowledgeGraph, concepts: List[str], k: int) -> List[str]:
         """
-        Sample concepts using multiple interestingness measures (like HeuristicPolicy).
+        Sample concepts directly using the interestingness score function.
+        
+        This method calculates interestingness scores for each concept using the
+        provided scorer function, and samples probabilistically based on these scores.
         
         Args:
-            graph: The knowledge graph.
-            concepts: List of concept IDs to sample from.
-            k: Number of concepts to sample.
+            graph: The current knowledge graph
+            concepts: List of concept IDs to choose from
+            k: Number of concepts to sample
             
         Returns:
-            List of sampled concept IDs.
+            List of sampled concept IDs
+            
+        Raises:
+            TypeError: If the scoring function returns a non-numeric value
+            ValueError: If scores are all identical or all zero
         """
-        # Calculate combined scores for each concept using measures with weights
-        scores = np.zeros(len(concepts))
+        # Limit k to the number of available concepts
+        k = min(k, len(concepts))
         
-        # If no measures, use random sampling
-        if not self.interestingness_measures:
-            indices = self.rng.choice(len(concepts), size=k, replace=True)
-            sampled_concepts = [concepts[i] for i in indices]
-            return list(set(sampled_concepts))  # Deduplicate
-            
-        # Calculate scores using measures and weights
-        for i, entity_id in enumerate(concepts):
-            entity_score = 0.0
-            
-            # Apply each interestingness measure with its weight
-            for j, measure in enumerate(self.interestingness_measures):
-                try:
-                    # Get the weight for this measure
-                    weight = self.interestingness_weights[j] if j < len(self.interestingness_weights) else 1.0
-                    
-                    # Score the entity
-                    score = measure.score_entity(entity_id)
-                    entity_score += weight * score.score
-                except Exception as e:
-                    # If there's an error, just skip this measure
-                    logger.warning(f"Error scoring entity {entity_id} with measure {measure.__class__.__name__}: {e}")
-                    continue
-                    
-            scores[i] = entity_score
-            
-        # If no valid scores, use random sampling
-        if np.all(scores == 0):
-            indices = self.rng.choice(len(concepts), size=k, replace=True)
-            sampled_concepts = [concepts[i] for i in indices]
-            return list(set(sampled_concepts))  # Deduplicate
+        # Score all concepts
+        scores = {}
+        for concept_id in concepts:
+            try:
+                score = self._score_function(concept_id, graph)
+                
+                # Validate score type
+                if not isinstance(score, (int, float)):
+                    raise TypeError(f"Interestingness scorer returned non-numeric score: {score}")
+                
+                scores[concept_id] = max(0.0, float(score))  # Ensure score is non-negative
+            except Exception as e:
+                logger.warning(f"Error scoring concept {concept_id}: {e}")
+                scores[concept_id] = 0.0  # Use 0.0 for failed scores
         
-        # Apply temperature to scores
-        scores_temp = scores / self.temperature
-        # Subtract max for numerical stability
-        scores_temp = scores_temp - np.max(scores_temp)
-        # Convert to probabilities with softmax
-        exp_scores = np.exp(scores_temp)
-        probs = exp_scores / np.sum(exp_scores)
+        # Apply softmax with temperature to get sampling probabilities
+        def softmax(values, temp):
+            exp_values = [np.exp(val / temp) for val in values]
+            sum_exp = sum(exp_values)
+            if sum_exp == 0:  # Handle all-zero case
+                return [1.0 / len(values)] * len(values)
+            return [val / sum_exp for val in exp_values]
         
-        # Sample concepts with replacement (like original HeuristicPolicy)
-        indices = self.rng.choice(len(concepts), size=k, replace=True, p=probs)
-        sampled_concepts = [concepts[i] for i in indices]
+        # Get concepts and scores as lists
+        concept_list = list(scores.keys())
+        score_list = [scores[c] for c in concept_list]
         
-        # Deduplicate concepts (like original HeuristicPolicy)
-        return list(set(sampled_concepts))
-
+        # Calculate probabilities with softmax
+        probs = softmax(score_list, self.temperature)
+        
+        # Sample concepts based on probabilities - use self.rng instead of np.random
+        sampled_indices = self.rng.choice(
+            range(len(concept_list)), 
+            size=k, 
+            replace=False, 
+            p=probs
+        )
+        
+        # Get the sampled concepts
+        sampled_concepts = [concept_list[i] for i in sampled_indices]
+        
+        return sampled_concepts
+        
     def _select_action_by_simulation(self, env: MathEnv, candidate_actions: List[ValidAction]) -> Optional[ValidAction]:
         """
         Select an action by simulating outcomes and scoring resulting entities.
@@ -536,7 +561,12 @@ class InterestingnessGuidedPolicy(Policy):
             
         Returns:
             Selected action or None if no action could be selected.
+            
+        Raises:
+            TypeError: If the interestingness function returns non-numeric values
         """
+
+        raise NotImplementedError("Simulation not implemented yet.") # TODO(George; 4/7): Let's keep this unused for now.
         graph = env.graph
         
         # Randomly subsample candidates to keep computation manageable
@@ -554,55 +584,107 @@ class InterestingnessGuidedPolicy(Policy):
 
         # Simulate actions and score hypothetical outcomes
         simulated_results = []  # List of (action, score)
+        has_type_error = False  # Keep track of type errors during scoring
+        type_error_message = ""
+
         for action in actions_to_simulate:
             try:
+                # Create a deep copy of the graph for this simulation
+                hypothetical_graph = copy.deepcopy(graph)
                 rule = self.rules[action.rule_idx]
-                
-                # Skip if any input node no longer exists
-                if not all(node_id in graph.nodes for node_id in action.input_nodes):
-                    continue  
-                
-                # Get input entities
-                input_entities = [graph.nodes[node_id]['entity'] for node_id in action.input_nodes]
-                
-                # Simulate rule application (no changes to the environment)
-                hypothetical_entity = rule.apply(*input_entities, **action.params)
-                
-                if hypothetical_entity is None:
+
+                # Skip if any input node no longer exists *in the copied graph*
+                # (Should be same as original graph at this point, but good practice)
+                if not all(node_id in hypothetical_graph.nodes for node_id in action.input_nodes):
+                    logger.debug(f"Skipping action due to missing input node(s) {action.input_nodes} in hypothetical graph.")
                     continue
+
+                # Get input entities from the *copied* graph
+                input_entities = [hypothetical_graph.nodes[node_id]['entity'] for node_id in action.input_nodes]
+
+                # Simulate rule application (creates the entity object)
+                hypothetical_entity_object = rule.apply(*input_entities, **action.params)
+
+                if hypothetical_entity_object is None:
+                    logger.debug(f"Rule {rule.name} returned None for inputs {action.input_nodes}, skipping.")
+                    continue
+
+                # --- Add the hypothetical entity to the copied graph ---
+                # First, create the ConstructionStep data
+                construction_step_data = ConstructionStep(
+                    rule=rule,
+                    input_node_ids=list(action.input_nodes),
+                    parameters=action.params, # Field name is 'parameters'
+                    timestamp=None # Simulation doesn't need precise timestamp
+                )
+
+                # Add the entity to the graph using the appropriate method, which returns the ID
+                actual_entity_id = None
+                if isinstance(hypothetical_entity_object, Concept):
+                    actual_entity_id = hypothetical_graph.add_concept(
+                        concept=hypothetical_entity_object,
+                        construction_step=construction_step_data
+                    )
+                elif isinstance(hypothetical_entity_object, Conjecture):
+                    actual_entity_id = hypothetical_graph.add_conjecture(
+                        conjecture=hypothetical_entity_object,
+                        construction_step=construction_step_data
+                    )
+                elif isinstance(hypothetical_entity_object, Theorem):
+                    actual_entity_id = hypothetical_graph.add_theorem(
+                        theorem=hypothetical_entity_object,
+                        construction_step=construction_step_data
+                    )
+                else:
+                    logger.error(f"Unknown entity type returned by rule {rule.name}: {type(hypothetical_entity_object)}")
+                    continue # Skip this action if entity type is unknown
                 
-                # Score the hypothetical entity 
+                # Check if ID generation failed (e.g., duplicate entity)
+                if actual_entity_id is None or actual_entity_id not in hypothetical_graph:
+                    # The add_* methods in KG already log warnings for duplicates.
+                    # We might get None or the ID of the existing duplicate.
+                    # If the entity wasn't actually added *newly*, we might skip scoring it 
+                    # depending on desired behavior. For now, let's try scoring anyway if ID exists.
+                    if actual_entity_id is None:
+                        logger.warning(f"Failed to add hypothetical entity from rule {rule.name} to graph, possibly duplicate.")
+                        continue
+                
+                # No need to manually add node or edges here, add_concept/conjecture/theorem handles it.
+                # --- End graph modification ---
+
+                # Score the hypothetical entity using its actual ID and the modified graph copy
                 try:
-                    # Create a temporary ID for the hypothetical entity
-                    fake_entity_id = f"hyp_{hypothetical_entity.name}_{id(hypothetical_entity)}"
-                    
-                    # Score based on the concept selection strategy
-                    if self.concept_selection == ConceptSelectionStrategy.DIRECT_INTERESTINGNESS:
-                        # Use the direct interestingness scorer
-                        predicted_score = self.interestingness_scorer(fake_entity_id, graph)
-                    elif self.concept_selection == ConceptSelectionStrategy.MEASURE_BASED:
-                        # Compute score using measures and weights
-                        predicted_score = 0.0
-                        for j, measure in enumerate(self.interestingness_measures):
-                            try:
-                                weight = self.interestingness_weights[j] if j < len(self.interestingness_weights) else 1.0
-                                score = measure.score_entity(fake_entity_id)
-                                predicted_score += weight * score.score
-                            except Exception:
-                                continue
-                    else:
-                        # Random strategy - assign random score
-                        predicted_score = self.rng.random()
-                        
+                    # Use the actual entity ID and the *hypothetical* graph
+                    predicted_score = self._score_function(actual_entity_id, hypothetical_graph)
+
+                    # Verify the score is a number
+                    if not isinstance(predicted_score, (int, float)):
+                         # Use the actual ID in the error message
+                        raise TypeError(f"Interestingness function returned non-numeric value for entity '{actual_entity_id}': {type(predicted_score).__name__}")
+
                     simulated_results.append((action, predicted_score))
-                except Exception as e:
-                    logger.warning(f"Error scoring hypothetical entity: {e}")
+                    logger.debug(f"Simulated action {action} -> entity '{actual_entity_id}', score: {predicted_score}")
+
+                except TypeError as te:
+                    has_type_error = True
+                    type_error_message = str(te)
+                    logger.warning(f"Type error scoring hypothetical entity '{actual_entity_id}' (from action {action}): {te}")
+                    # Continue simulating other actions even if one fails scoring
                     continue
-                    
+                except Exception as e:
+                    logger.warning(f"Error scoring hypothetical entity '{actual_entity_id}' (from action {action}): {e}")
+                    # Continue simulating other actions
+                    continue
+
             except Exception as e:
-                logger.warning(f"Error simulating action: {e}")
+                # Catch errors during graph copying, rule application, or graph modification
+                logger.warning(f"Error simulating action {action}: {e}", exc_info=True) # Add stack trace for debugging
                 continue
 
+        # If we've seen a type error and have no results, fail with the type error
+        if has_type_error and not simulated_results:
+            raise TypeError(f"Interestingness function failed consistently with type errors: {type_error_message}")
+        
         if not simulated_results:
             logger.info("No actions could be successfully simulated and scored.")
             # Fallback to random selection if simulation failed for all
@@ -643,15 +725,20 @@ class InterestingnessGuidedPolicy(Policy):
     
     def _select_action_by_rule_random(self, env: MathEnv, candidate_actions: List[ValidAction]) -> Optional[ValidAction]:
         """
-        Select an action by first choosing a rule randomly, then an action within that rule.
-        This mimics the original HeuristicPolicy's approach.
+        Select an action by first randomly choosing a rule, then an action using that rule.
+        
+        This approach first groups actions by rule, then:
+        1. Randomly selects a rule with available actions
+        2. Randomly selects an action that uses that rule
+        
+        This ensures a more balanced exploration across different rule types.
         
         Args:
-            env: The math environment.
-            candidate_actions: List of valid actions to consider.
+            env: The MathEnv environment
+            candidate_actions: List of valid actions to choose from
             
         Returns:
-            Selected action or None if no action could be selected.
+            A selected ValidAction or None if no valid actions
         """
         # Group actions by rule
         valid_actions_by_rule = defaultdict(list)
@@ -675,73 +762,50 @@ class InterestingnessGuidedPolicy(Policy):
               action: Union[int, ValidAction], 
               reward: float, 
               done: bool) -> None:
-        """Record the action and observed reward."""
-        self.action_history.append({
-            'action': action,
-            'reward': reward,
-            'done': done
-        })
+        """Update the policy based on observed reward.
         
-    @classmethod
-    def create_like_heuristic_policy(cls, 
-                                    rules: List[ProductionRule] = None,
-                                    interestingness_measures: List[Interestingness] = None,
-                                    interestingness_weights: List[float] = None,
-                                    top_k_concepts: int = 5,
-                                    temperature: float = 1.0,
-                                    action_selection_params: Optional[Dict[str, Any]] = None,
-                                    **kwargs) -> 'InterestingnessGuidedPolicy':
-        """
-        Create an instance configured to behave like the original HeuristicPolicy.
-        
-        This factory method provides a convenient way to create a policy instance
-        that mimics the behavior of the original HeuristicPolicy. It sets the
-        concept selection strategy to MEASURE_BASED and the action selection
-        strategy to RULE_BASED_RANDOM, which together replicate the HeuristicPolicy's
-        approach to selecting actions.
+        Currently a no-op as this is not a learning policy.
         
         Args:
-            rules: List of available production rules.
-            interestingness_measures: List of interestingness measures.
-            interestingness_weights: Weights for each measure.
-            top_k_concepts: Number of top concepts to consider.
-            temperature: Temperature for sampling.
-            action_selection_params: Additional parameters for action selection.
-            **kwargs: Additional parameters passed to the constructor.
+            env: The environment
+            action: The action that was taken
+            reward: The reward received
+            done: Whether the episode is done
+        """
+        # Currently a no-op - for future reinforcement learning extensions
+        pass
+
+    def _score_entity_public(self, entity_id: str, graph: Optional[KnowledgeGraph] = None) -> float:
+        """
+        Public method for scoring entities, handling graph reference automatically.
+        
+        Args:
+            entity_id: The ID of the entity to score
+            graph: Optional knowledge graph (uses current graph if None)
             
         Returns:
-            An InterestingnessGuidedPolicy instance configured to mimic HeuristicPolicy.
+            Interestingness score
+            
+        Raises:
+            ValueError: If no graph is provided and no current graph is set
         """
-        return cls(
-            rules=rules,
-            concept_selection=ConceptSelectionStrategy.MEASURE_BASED,
-            interestingness_measures=interestingness_measures,
-            interestingness_weights=interestingness_weights,
-            top_k_concepts=top_k_concepts,
-            action_selection=ActionSelectionStrategy.RULE_BASED_RANDOM,
-            action_selection_params=action_selection_params,
-            temperature=temperature,
-            **kwargs
-        ) 
+        # Use provided graph or current graph
+        graph_to_use = graph if graph is not None else self._current_graph
+        
+        if graph_to_use is None:
+            raise ValueError("No graph provided for scoring and no current graph set")
+            
+        # Call the internal scoring function
+        return self._score_function(entity_id, graph_to_use)
 
 def main():
-    """
-    Demonstrate usage of the InterestingnessGuidedPolicy with different configurations.
-    
-    This function shows examples of:
-    1. Creating a policy that mimics the original HeuristicPolicy
-    2. Creating a policy using direct interestingness scoring
-    3. Creating a hybrid policy with different selection strategies
-    4. Creating a completely random policy
-    
-    These examples are intended to illustrate the flexibility of the
-    InterestingnessGuidedPolicy and show how it can be configured for
-    different exploration strategies.
-    """
-    import logging
-    from frame.interestingness.hr.comprehensibility import Comprehensibility
-    from frame.interestingness.hr.parsimony import Parsimony
-    from frame.knowledge_base.knowledge_graph import KnowledgeGraph
+    """Demonstrate different configurations of the InterestingnessGuidedPolicy."""
+    # Import interestingness functions from DSL primitives
+    from frame.interestingness.learning.dsl_primitives import (
+        COMPREHENSIBILITY_PARSIMONY_FUNCTION,
+        recreate_comprehensibility,
+        recreate_parsimony
+    )
     
     # Setup logging
     logging.basicConfig(level=logging.INFO)
@@ -751,33 +815,38 @@ def main():
     # In a real application, this would contain actual mathematical concepts
     graph = KnowledgeGraph()
     
-    # For demonstration purposes, we'll create some interestingness measures
-    # Initialize them with the knowledge graph
-    comprehensibility = Comprehensibility(knowledge_graph=graph)
-    parsimony = Parsimony(knowledge_graph=graph)
-    
-    logger.info("Created interestingness measures with an empty knowledge graph")
-    logger.info("This is for demonstration only - no actual scoring will occur")
-    
-    # Example 1: Policy that mimics the original HeuristicPolicy
-    # ----------------------------------------------------------
-    # This shows how to use the convenience factory method
-    heuristic_mimic = InterestingnessGuidedPolicy.create_like_heuristic_policy(
-        interestingness_measures=[comprehensibility, parsimony],
-        interestingness_weights=[0.6, 0.4],
+    # Example 1: Policy with HR interestingness function
+    # --------------------------------------------------
+    hr_policy = InterestingnessGuidedPolicy(
+        concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
+        action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
+        interestingness_scorer=COMPREHENSIBILITY_PARSIMONY_FUNCTION,
         top_k_concepts=8,
         temperature=1.5
     )
     
-    logger.info("\nExample 1: Policy that mimics HeuristicPolicy")
-    logger.info(f"  Concept selection: {heuristic_mimic.concept_selection}")
-    logger.info(f"  Action selection: {heuristic_mimic.action_selection}")
-    logger.info(f"  Using {len(heuristic_mimic.interestingness_measures)} interestingness measures")
+    logger.info("\nExample 1: Policy with HR interestingness functions")
+    logger.info(f"  Concept selection: {hr_policy.concept_selection}")
+    logger.info(f"  Action selection: {hr_policy.action_selection}")
+    logger.info(f"  Using combined comprehensibility and parsimony measures")
     
-    # Example 2: Policy with direct interestingness scoring
+    # Example 2: Policy using a function path
+    # -----------------------------------------------
+    function_path_policy = InterestingnessGuidedPolicy(
+        concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
+        action_selection=ActionSelectionStrategy.RULE_BASED_RANDOM,
+        interestingness_function_path="frame/interestingness/learning/generated_programs/hr_weighted.py",
+        top_k_concepts=5,
+        temperature=1.2
+    )
+    
+    logger.info("\nExample 2: Policy with function loaded from path")
+    logger.info(f"  Concept selection: {function_path_policy.concept_selection}")
+    logger.info(f"  Action selection: {function_path_policy.action_selection}")
+    logger.info(f"  Function path: frame/interestingness/learning/generated_programs/hr_weighted.py")
+    
+    # Example 3: Policy with direct interestingness scoring (custom function)
     # ----------------------------------------------------
-    # This example uses a custom interestingness scorer function
-    
     def custom_interestingness_scorer(entity_id, graph):
         """A simple example interestingness scorer."""
         # In a real application, this would analyze properties of the entity
@@ -785,7 +854,7 @@ def main():
         return len(entity_id) / 10.0  # Simple normalization
     
     direct_policy = InterestingnessGuidedPolicy(
-        concept_selection=ConceptSelectionStrategy.DIRECT_INTERESTINGNESS,
+        concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
         action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
         interestingness_scorer=custom_interestingness_scorer,
         top_k_concepts=5,
@@ -793,32 +862,27 @@ def main():
         temperature=1.2
     )
     
-    logger.info("\nExample 2: Policy with direct interestingness scoring")
+    logger.info("\nExample 3: Policy with direct interestingness scoring")
     logger.info(f"  Concept selection: {direct_policy.concept_selection}")
     logger.info(f"  Action selection: {direct_policy.action_selection}")
     logger.info(f"  Simulation limit: {direct_policy.simulation_limit}")
 
-    # Example 3: Hybrid policy
-    # -----------------------
-    # This example uses measure-based concept selection but simulation-based action selection
-    
-    hybrid_policy = InterestingnessGuidedPolicy(
-        concept_selection=ConceptSelectionStrategy.MEASURE_BASED,
-        action_selection=ActionSelectionStrategy.SIMULATE_AND_SCORE,
-        interestingness_measures=[comprehensibility, parsimony],
-        interestingness_weights=[0.5, 0.5],
+    # Example 4: Policy using just one HR function (comprehensibility)
+    # ---------------------------------------------------------------
+    comprehensibility_policy = InterestingnessGuidedPolicy(
+        concept_selection=ConceptSelectionStrategy.INTERESTINGNESS,
+        action_selection=ActionSelectionStrategy.RULE_BASED_RANDOM,
+        interestingness_scorer=recreate_comprehensibility,
         top_k_concepts=6,
-        action_selection_params={'simulation_limit': 15},
         temperature=1.0
     )
     
-    logger.info("\nExample 3: Hybrid policy")
-    logger.info(f"  Concept selection: {hybrid_policy.concept_selection}")
-    logger.info(f"  Action selection: {hybrid_policy.action_selection}")
-    logger.info(f"  This policy uses measures to select concepts")
-    logger.info(f"  but simulates action outcomes for better action selection.")
+    logger.info("\nExample 4: Policy using just comprehensibility")
+    logger.info(f"  Concept selection: {comprehensibility_policy.concept_selection}")
+    logger.info(f"  Action selection: {comprehensibility_policy.action_selection}")
+    logger.info(f"  Using only the comprehensibility measure")
     
-    # Example 4: Random policy
+    # Example 5: Random policy
     # -----------------------
     # This example uses random selection for both concepts and actions
     
@@ -828,7 +892,7 @@ def main():
         top_k_concepts=10
     )
     
-    logger.info("\nExample 4: Random policy")
+    logger.info("\nExample 5: Random policy")
     logger.info(f"  Concept selection: {random_policy.concept_selection}")
     logger.info(f"  Action selection: {random_policy.action_selection}")
     logger.info(f"  This policy performs pure random exploration.")
@@ -836,10 +900,9 @@ def main():
     # Summary
     logger.info("\nSummary:")
     logger.info("The InterestingnessGuidedPolicy is a flexible policy framework that can:")
-    logger.info("1. Mimic the original HeuristicPolicy")
-    logger.info("2. Use direct interestingness scoring of entities")
-    logger.info("3. Create hybrid approaches with different selection strategies")
-    logger.info("4. Perform pure random exploration")
+    logger.info("1. Use interestingness functions directly from code")
+    logger.info("2. Load interestingness functions from Python files")
+    logger.info("3. Perform pure random exploration")
     logger.info("\nBy configuring concept selection and action selection independently,")
     logger.info("this policy can be adapted to many different exploration strategies.")
 

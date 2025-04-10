@@ -5,8 +5,8 @@ _target_: frame.policies.interestingness_guided_policy.InterestingnessGuidedPoli
 type: interestingness_guided
 
 params:
-  # Concept selection strategy: "DIRECT_INTERESTINGNESS", "MEASURE_BASED", or "RANDOM"
-  concept_selection: DIRECT_INTERESTINGNESS
+  # Concept selection strategy: "INTERESTINGNESS" or "RANDOM"
+  concept_selection: INTERESTINGNESS
 
   # Action selection strategy: "SIMULATE_AND_SCORE", "RULE_BASED_RANDOM", or "PURE_RANDOM"
   action_selection: SIMULATE_AND_SCORE
@@ -22,27 +22,19 @@ params:
   # Temperature for sampling (higher = more uniform)
   temperature: 1.5
   
-  # Required for MEASURE_BASED strategy
-  interestingness_measures:
-    - _target_: frame.interestingness.hr.comprehensibility.Comprehensibility
-    - _target_: frame.interestingness.hr.parsimony.Parsimony
+  # Use HR interestingness function from file by default
+  interestingness_function_path: "frame/interestingness/learning/generated_programs/hr_weighted.py"
   
-  # Weights for each interestingness measure (must match the number of measures)
-  interestingness_weights: [0.5, 0.5]  # Equal weights for now
+  # Function path can be provided instead of scorer
+  # interestingness_function_path: "path/to/your/function.py"
 
 # Note: Different configurations for this policy:
 # 
-# To mimic HeuristicPolicy behavior: 
-#   concept_selection: MEASURE_BASED 
-#   action_selection: RULE_BASED_RANDOM
+# For HR interestingness functions (default):
+#   interestingness_function_path: "frame/interestingness/learning/generated_programs/hr_weighted.py"
 #
-# For direct interestingness scoring: 
-#   concept_selection: DIRECT_INTERESTINGNESS
-#   action_selection: SIMULATE_AND_SCORE
-#
-# For hybrid approach:
-#   concept_selection: MEASURE_BASED
-#   action_selection: SIMULATE_AND_SCORE
+# For loading a custom interestingness function from file:
+#   interestingness_function_path: "/path/to/your/custom/function.py"
 #
 # For completely random exploration: 
 #   concept_selection: RANDOM

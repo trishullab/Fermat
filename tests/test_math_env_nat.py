@@ -50,7 +50,6 @@ from frame.productions.conjectures.nonexistence import NonexistenceRule
 from frame.productions.conjectures.exclusivity import ExclusivityRule
 from frame.policies.base import Policy
 from frame.productions.base import ProductionRule
-from frame.interestingness.base import Interestingness
 
 class NatSequencePolicy(Policy):
     """
@@ -131,7 +130,6 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
     env = MathEnv(
         initial_graph=initial_graph,
         production_rules=production_rules,
-        interestingness_measures=[],  # No interestingness measures for this test
         max_steps=20,
         enumerate_actions=False,  # Disable action enumeration
     )
@@ -778,7 +776,6 @@ def test_action_enumeration_validation(initial_graph, production_rules):
     env = MathEnv(
         initial_graph=initial_graph,
         production_rules=production_rules,
-        interestingness_measures=[],  # No interestingness measures for this test
         max_steps=20,
         enumerate_actions=True,  # Enable action enumeration
     )
@@ -953,7 +950,6 @@ def test_entity_removal(initial_graph, production_rules):
     env = MathEnv(
         initial_graph=initial_graph,
         production_rules=production_rules,
-        interestingness_measures=[],
         allow_entity_removal=True
     )
     
@@ -1023,7 +1019,6 @@ def test_entity_removal_with_valid_actions(initial_graph, production_rules):
     env = MathEnv(
         initial_graph=initial_graph,
         production_rules=production_rules,
-        interestingness_measures=[],
         allow_entity_removal=True,
         enumerate_actions=True
     )
@@ -1078,7 +1073,6 @@ def test_entity_removal_with_dependencies(initial_graph, production_rules):
     env = MathEnv(
         initial_graph=initial_graph,
         production_rules=production_rules,
-        interestingness_measures=[],
         allow_entity_removal=True
     )
 

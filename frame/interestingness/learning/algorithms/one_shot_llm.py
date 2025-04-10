@@ -156,7 +156,7 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
         """
         return {
             "Graph Structure Primitives": [
-                "get_num_ancestors", "get_num_descendants", "get_construction_depth",
+                "get_ancestors", "get_descendants", "get_construction_depth",
                 "get_in_degree", "get_out_degree", "get_construction_history_rule_names"
             ],
             "Entity Attribute Primitives": [
@@ -172,6 +172,9 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
             ],
             "Conjecture/Theorem Primitives": [
                 "is_proven"
+            ],
+            "General Primitives": [
+                "create_weighted_interestingness_function"
             ]
         }
     
@@ -563,11 +566,11 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
             "",
             "# Import necessary DSL primitives",
             "from frame.interestingness.learning.dsl_primitives import (",
-            "    get_num_ancestors, get_num_descendants, get_construction_depth,",
+            "    get_ancestors, get_descendants, get_construction_depth,",
             "    get_in_degree, get_out_degree, get_construction_history_rule_names,",
             "    get_entity_node_type, get_concept_category, get_input_arity, get_num_component_types,",
             "    get_num_examples, get_num_nonexamples, get_example_ratio, get_entity_example_density,", 
-            "    get_num_construction_inputs, is_proven",
+            "    get_num_construction_inputs, is_proven, create_weighted_interestingness_function",
             ")",
             ""
         ]
