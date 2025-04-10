@@ -485,11 +485,11 @@ num: /[-]*[0-9]+/;
             return [lst]
 
     def _merge_program_context(self, global_context: Ctx, main_context: Ctx, sub_context: Ctx, allow_promotion: bool = False):
-        vars_in_sub_prog = set(sub_context.declarations.keys())
+        vars_in_sub_prog = sub_context.variables_declared_in_order
         var_name_prefix = "promoted_"
-        for sub_prog_var in vars_in_sub_prog:
-            new_var_str_id = sub_prog_var
-            simple_var_id = sub_context.var_id_to_simple_id[sub_prog_var]
+        for simple_var_id in vars_in_sub_prog:
+            new_var_str_id = sub_context.simple_id_to_var_id[simple_var_id]
+            sub_prog_var = new_var_str_id
             if allow_promotion:
                 new_var_str_id = f"{var_name_prefix}{sub_prog_var}"
                 # We change the name of the variable in the sub program
