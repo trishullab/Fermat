@@ -147,5 +147,18 @@ return Not(Exists(y, x + y == 0))
 """
         self.run_program(program, is_logical=True, proved=True)
 
+    def test_bug1(self):
+        program = """
+n := Exec(
+    n := Exec(
+        n := 1;
+        return n);
+    x := NatVar();
+    return Exists(x, n  == 2 * x)
+);
+return Not(n)
+"""
+        self.run_program(program, is_logical=True, proved=True)
+
 if __name__ == '__main__':
     unittest.main()
