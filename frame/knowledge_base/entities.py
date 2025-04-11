@@ -245,6 +245,10 @@ class Forall(Expression):
                 f"body := Exec({self.body.to_z3()});\n"
                 f"return ForAll(var, body)"
             )
+        elif isinstance(self.iterable, Set): 
+            return (
+                f"And"
+            )
         else:
             raise NotImplementedError(
                 f"to_z3 is not yet implemented for this iterable: {self.iterable}"
@@ -327,7 +331,15 @@ class Set(Expression):
             return f"findall(X, ({body}), Set)"
 
     def to_z3(self) -> str:
-        return NotImplementedError(f"to_z3 is not yet implemented for this set: {self}")
+        if self.elements is not None:
+            # For explicit sets, create a Z3 array and set membership for each element
+            elems = ", ".join(e.to_z3() for e in self.elements)
+            return f"(let ((s (Array Int Bool))) (and {' '.join(f'(= (select s {e.to_z3()}) true)' for e in self.elements)}))"
+        else:
+            # For predicate-defined sets, use Z3's set comprehension
+            var = self.predicate.var_name
+            body = self.predicate.body.to_z3()
+            return f"(lambda ((x Int)) {body})"
 
     def evaluate(self) -> Optional[set]:
         """

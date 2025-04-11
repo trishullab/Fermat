@@ -5,6 +5,9 @@ from collections import namedtuple
 
 
 class Z3PythonicTranslation(object):
+    """
+    This class is a DSL for writing Z3 constraints in a more Pythonic way.
+    """
     def __init__(self):
         self._z3_pythonic_dsl_solver = Solver()
         self._z3_pythonic_dsl_variable_map = {}

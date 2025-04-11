@@ -18,41 +18,12 @@ The module also includes comprehensive tests and demonstrations that can be run 
 """
 
 from frame.knowledge_base.entities import (
-    Expression,
-    Var,
-    PropVar,
-    Not,
-    And,
-    Or,
-    Implies,
-    Forall,
-    Exists,
-    Set,
-    SetDomain,
-    In,
-    Zero,
-    Succ,
-    Nat,
-    NatDomain,
-    Lambda,
-    Apply,
-    Equals,
-    SetCardinality,
-    SetSum,
-    Fold,
-    Concept,
-    ExampleType,
-    Example,
-    Conjecture,
-    ConceptApplication,
-    ExampleStructure,
-    ConceptType,
-    Group,
-    GroupElementDomain,
-    GroupElement,
-    FunctionDomain,
+    Var, Not, And, Or, Implies,
+    Forall, Exists, Set, SetDomain, In, Zero, Succ, Nat,
+    NatDomain, Lambda, Equals, SetCardinality, SetSum,
+    Fold, Concept, ExampleType, Conjecture, ConceptApplication,
+    ExampleStructure, ConceptType,
 )
-from frame.knowledge_base.entities import Z2, Z3, Z4, KleinFourGroup, S3
 
 # =============================================================================
 # Arithmetic/Number Theory Concepts & Conjectures
