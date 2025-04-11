@@ -336,6 +336,10 @@ def recreate_comprehensibility(entity_id: str, graph: KnowledgeGraph) -> float:
     """Recreate the HR Comprehensibility measure using DSL primitives.
     Computes the reciprocal of the number of concepts in the construction history.
     """
+    # Return default score if entity doesn't exist
+    if entity_id not in graph.nodes:
+        return 0.0
+        
     if graph.nodes[entity_id]['node_type'] == NodeType.CONCEPT:
         num_concepts = len({node for node in get_ancestors(entity_id, graph) if graph.nodes[node]['node_type'] == NodeType.CONCEPT})
         # Add 1 to avoid division by zero
@@ -347,6 +351,10 @@ def recreate_parsimony(entity_id: str, graph: KnowledgeGraph) -> float:
     """Recreate the HR Parsimony measure using DSL primitives.
     Computes the reciprocal of the number of component types in the entity's example structure.
     """
+    # Return default score if entity doesn't exist
+    if entity_id not in graph.nodes:
+        return 0.0
+        
     if graph.nodes[entity_id]['node_type'] == NodeType.CONCEPT:
         # Parsimony is inversely proportional to number of component types
         num_comp_types = get_num_component_types(entity_id, graph)
@@ -359,6 +367,9 @@ def recreate_applicability(entity_id: str, graph: KnowledgeGraph) -> float:
     """Recreate the HR Applicability measure using DSL primitives.
     Computes the proportion of instances which are examples over the sum of examples and nonexamples.
     """
+    if entity_id not in graph.nodes:
+        return 0.0
+        
     if graph.nodes[entity_id]['node_type'] == NodeType.CONCEPT:
         examples = get_examples(entity_id, graph)
         nonexamples = get_nonexamples(entity_id, graph)
@@ -372,20 +383,38 @@ def recreate_novelty(entity_id: str, graph: KnowledgeGraph) -> float:
     Computes the reciprocal of the number of concepts (including the concept itself) which
     share the same example categorization as the entity.
     """
+    # Return default score if entity doesn't exist
+    if entity_id not in graph.nodes:
+        return 0.0
+        
     # Get the example categorization of the entity
     entity_examples = get_examples(entity_id, graph)
     entity_nonexamples = get_nonexamples(entity_id, graph)
     if graph.nodes[entity_id]['node_type'] == NodeType.CONCEPT:
         # iterate through graph concepts
         count, total = 0, 0
-        for concept in graph.nodes:
-            if concept['node_type'] == NodeType.CONCEPT:
+        # Iterate through node IDs (keys of graph.nodes)
+        for concept_id in graph.nodes:
+            # Access node data using the ID
+            node_data = graph.nodes[concept_id]
+            if node_data['node_type'] == NodeType.CONCEPT:
                 total += 1
-                concept_examples = get_examples(concept['id'], graph)
-                concept_nonexamples = get_nonexamples(concept['id'], graph)
-                # Note(George; 4/9): A relaxation of the HR requirement but we are holding concepts differently.
-                if concept_examples == entity_examples and concept_nonexamples == entity_nonexamples:
-                        count += 1
+                # Check if the current concept_id is the entity_id itself to avoid redundant get calls
+                if concept_id == entity_id:
+                    # We already have entity_examples and entity_nonexamples
+                    # Check if the current entity has any examples/nonexamples to compare
+                    if not entity_examples and not entity_nonexamples:
+                        # If entity has no examples, only match other concepts with no examples
+                        concept_examples = get_examples(concept_id, graph)
+                        concept_nonexamples = get_nonexamples(concept_id, graph)
+                        if not concept_examples and not concept_nonexamples:
+                            count += 1
+                    else:
+                        concept_examples = get_examples(concept_id, graph)
+                        concept_nonexamples = get_nonexamples(concept_id, graph)
+                        # Note(George; 4/9): A relaxation of the HR requirement but we are holding concepts differently.
+                        if concept_examples == entity_examples and concept_nonexamples == entity_nonexamples:
+                            count += 1
         return float(count) / (total + 1.0)
     else:
         return 0.0
@@ -395,6 +424,9 @@ def recreate_productivity(entity_id: str, graph: KnowledgeGraph) -> float:
     """Recreate the HR Productivity measure using DSL primitives.
     Computes the number of descendants of the entity compared to number of steps performed after the entity was created.
     """
+    if entity_id not in graph.nodes:
+        return 0.0
+        
     if graph.nodes[entity_id]['node_type'] == NodeType.CONCEPT:
         num_descendants = len(get_descendants(entity_id, graph))
         num_steps = get_entity_step_age(entity_id, graph)
@@ -404,6 +436,9 @@ def recreate_productivity(entity_id: str, graph: KnowledgeGraph) -> float:
 
 def recreate_num_conjectures_appearing(entity_id: str, graph: KnowledgeGraph) -> float:
     """Returns the number of conjectures that are directly descended from the entity."""
+    if entity_id not in graph.nodes:
+        return 0.0
+        
     if graph.nodes[entity_id]['node_type'] == NodeType.CONCEPT:
         descendants = get_descendants(entity_id, graph) 
         count = 0
@@ -422,6 +457,9 @@ def recreate_surprisingness(entity_id: str, graph: KnowledgeGraph) -> float:
     For equivalence and implication conjectures, computes the number of concepts 
     appearing in exactly one of the concept's construction histories.
     """
+    if entity_id not in graph.nodes:
+        return 0.0
+        
     if graph.nodes[entity_id]['node_type'] == NodeType.CONJECTURE:
         if graph.nodes[entity_id]['entity'].construction_step.rule.name in ["equivalence", "implication"]:
             # get construction history of the two concepts
@@ -439,6 +477,9 @@ def recreate_conjectural_applicability(entity_id: str, graph: KnowledgeGraph) ->
     """Recreate the HR Conjectural Applicability measure using DSL primitives.
     Computes the proportion of instances which are examples over the sum of examples and nonexamples.
     """
+    if entity_id not in graph.nodes:
+        return 0.0
+        
     if graph.nodes[entity_id]['node_type'] == NodeType.CONJECTURE:
         conjecture_type = graph.nodes[entity_id]['entity'].construction_step.rule.name
         parents = get_direct_ancestors(entity_id, graph)
