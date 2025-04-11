@@ -903,8 +903,7 @@ def divisor_mod_k_equals_r():
 @pytest.fixture
 def commutes():
     """Create a concept that tests if two elements commute under group operation."""
-    from frame.knowledge_base.entities import Equals, Apply
-    from frame.knowledge_base.demonstrations import Z2, Z3, S3
+    from frame.knowledge_base.entities import Equals, Apply, Z2, Z3, S3
 
     concept = Concept(
         name="commutes",
