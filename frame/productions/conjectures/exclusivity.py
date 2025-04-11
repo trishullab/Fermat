@@ -327,12 +327,6 @@ def test_exclusivity():
         print("\nSymbolic form of conjecture:")
         symbolic_expr = excl_even_prime.symbolic()
         
-        print("\nLean4 translation:")
-        print(symbolic_expr.to_lean4())
-        print("\nProlog translation:")
-        print(symbolic_expr.to_prolog())
-        print("\nZ3 translation:")
-        print(symbolic_expr.to_z3())
 
     # Test 2: Pairs of numbers that sum to 4
     print("\n--- Testing Sum Equals 4 (Binary Predicate) ---")
@@ -355,13 +349,6 @@ def test_exclusivity():
         # Show symbolic form
         print("\nSymbolic form of conjecture:")
         symbolic_expr = excl_sum_equals_4.symbolic()
-
-        print("\nLean4 translation:")
-        print(symbolic_expr.to_lean4())
-        print("\nProlog translation:")
-        print(symbolic_expr.to_prolog())
-        print("\nZ3 translation:")
-        print(symbolic_expr.to_z3())
 
         return excl_even_prime, excl_sum_equals_4
 
