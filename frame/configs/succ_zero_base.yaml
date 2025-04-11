@@ -34,6 +34,7 @@ output:
   print_concepts: True  # Print all discovered concepts at the end
   print_graph: True     # Print the final knowledge graph
   save_visualizations: True  # Save visualizations of the knowledge graph
+  visualization_step_threshold: 300  # Only generate visualizations if episode steps are below this threshold
 
 hydra:
   run:

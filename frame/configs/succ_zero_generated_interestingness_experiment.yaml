@@ -1,4 +1,4 @@
-# Experiment config for running with generated interestingness function
+# Experiment config for evaluating multiple generated interestingness functions
 # Inherits from the base succ_zero configuration
 
 defaults:
@@ -9,9 +9,18 @@ defaults:
 
 # Experiment settings override
 experiment:
-  name: "succ_zero_generated_interestingness_experiment"
-  description: "Discover mathematical concepts starting from successor and zero using a generated interestingness function"
+  name: "succ_zero_multi_generated_interestingness_eval"
+  description: "Generate N interestingness functions and evaluate each M times, starting from successor and zero."
   max_steps: 80
+  num_episodes: 5
+  num_workers: 8
+  seed: ${oc.env:RANDOM_SEED,12345}
+
+  # --- New settings for N x M Evaluation ---
+  evaluate_multiple_interestingness: True
+  num_interestingness_to_generate: 2
+  # num_episodes_per_function is now represented by experiment.num_episodes
+  # --- End of New settings ---
 
 # Policy configuration override
 policy:
@@ -22,8 +31,8 @@ policy:
     action_selection: RULE_BASED_RANDOM # TODO(George; 4/7): Change this back to SIMULATE_AND_SCORE when that implementation has been verified.
     top_k_concepts: 5
     temperature: 1.0
-    generate_interestingness: True  # Generate a new interestingness function
-    interestingness_function_path: ""  # Will be populated by the script
+    generate_interestingness: True
+    interestingness_function_path: ""
     action_selection_params:
       simulation_limit: 20
 
@@ -48,9 +57,9 @@ logging:
 
 # Output settings
 output:
-  print_concepts: True  # Print all discovered concepts at the end
-  print_graph: True     # Print the final knowledge graph
-  save_visualizations: False  # Disable visualizations to avoid threading issues
+  print_concepts: True
+  print_graph: True
+  save_visualizations: False
 
 hydra:
   run:

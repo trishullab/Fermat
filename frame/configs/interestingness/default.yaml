@@ -1,0 +1,16 @@
+# Interestingness function configuration
+# This defines standard interestingness functions available in the system
+
+# The default function that combines comprehensibility and parsimony
+default_interestingness_function:
+  _target_: frame.interestingness.learning.dsl_primitives.HR_INTERESTINGNESS_FUNCTION
+  
+# For using custom interestingness functions from files
+# interestingness_function_path: "frame/interestingness/learning/generated_programs/hr_weighted.py"
+
+# Individual interestingness functions for more granular control
+comprehensibility_function:
+  _target_: frame.interestingness.learning.dsl_primitives.recreate_comprehensibility
+
+parsimony_function:
+  _target_: frame.interestingness.learning.dsl_primitives.recreate_parsimony 

@@ -61,7 +61,7 @@ class LLMCaller:
         self,
         conversation_id: str,
         prompt: str,
-        model: str = "gpt-4-turbo-preview",
+        model: str = "gpt-4o-mini",
         temperature: float = 0.7,
         max_tokens: Optional[int] = None,
         system_prompt: Optional[str] = None,

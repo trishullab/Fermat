@@ -18,6 +18,7 @@ import copy
 import signal
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+import os
 
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType, ConstructionStep
 from frame.productions.base import ProductionRule
@@ -32,7 +33,9 @@ from frame.environments.ground_truth_entities import (
 logger = logging.getLogger(__name__)
 
 # Timeout for rule applications in seconds
-RULE_APPLICATION_TIMEOUT = 1.0
+# Can be overridden by the FRAME_RULE_TIMEOUT environment variable
+RULE_APPLICATION_TIMEOUT = float(os.environ.get('FRAME_RULE_TIMEOUT', '0.5'))
+logger.info(f"Rule application timeout set to {RULE_APPLICATION_TIMEOUT} seconds")
 
 class TimeoutError(Exception):
     """Custom exception for timeout errors."""
@@ -180,6 +183,12 @@ class MathEnv(gym.Env):
         # Track applied actions to avoid repetition
         self.applied_actions = set()
         
+        # Track timeout statistics
+        self.timeout_count = 0
+        self.last_timeout_step = None
+        self.timed_out_rules = {}
+        self.safety_timeout_count = 0
+        
         # Initialize valid actions if enumeration is enabled
         self.valid_actions = self._compute_valid_actions() if enumerate_actions else []
         
@@ -193,9 +202,8 @@ class MathEnv(gym.Env):
         # Observation space is custom - will be handled by custom methods
         self.observation_space = spaces.Space()  # Custom space for knowledge graph
         
-        # Initialize thread pool for timeout handling
-        self.executor = ThreadPoolExecutor(max_workers=1)
-        
+        # NOTE: Removed shared executor initialization - will create per-call executors
+
     def reset(self, seed=None, options=None) -> Tuple[KnowledgeGraph, Dict]:
         """Reset environment to initial state."""
         super().reset(seed=seed)
@@ -205,6 +213,12 @@ class MathEnv(gym.Env):
         
         # Reset the applied actions set
         self.applied_actions = set()
+        
+        # Reset timeout statistics
+        self.timeout_count = 0
+        self.last_timeout_step = None
+        self.timed_out_rules = {}
+        self.safety_timeout_count = 0
         
         # Recompute valid actions for initial state if enumeration is enabled
         if self.enumerate_actions:
@@ -279,105 +293,208 @@ class MathEnv(gym.Env):
         self.current_step += 1
         done = self.current_step >= self.max_steps
 
-        # Apply the rule with timeout using ThreadPoolExecutor
+        # Apply the rule with timeout using a new ThreadPoolExecutor for each call
+        # This prevents stuck threads from affecting future rule applications
+        future = None
+        start_time = time.time()
+        executor = None
+        
+        # Set up a safety signal timeout that's slightly longer than the executor timeout
+        # This is a backup in case the executor's timeout mechanism fails
+        backup_timeout = RULE_APPLICATION_TIMEOUT * 1.5  # 50% longer than the primary timeout
+        
+        # Save the original signal handler
+        original_handler = signal.getsignal(signal.SIGALRM)
+        signal_triggered = False
+
+        # Define a handler for the timeout signal
+        def safety_timeout_handler(signum, frame):
+            nonlocal signal_triggered
+            signal_triggered = True
+            # Cancel the future and shutdown the executor
+            if future:
+                future.cancel()
+            if executor:
+                executor.shutdown(wait=False)
+            raise TimeoutError(f"Safety timeout for rule {rule.name} after {backup_timeout} seconds")
+
         try:
-            # Create a future for the rule application
-            future = self.executor.submit(rule.apply, *input_entities, **action_obj.params)
+            # Register the safety timeout handler and set the alarm
+            signal.signal(signal.SIGALRM, safety_timeout_handler)
+            signal.alarm(int(backup_timeout) + 1)  # Add 1 second for safety
             
+            # Create a fresh executor for this specific rule application
+            executor = ThreadPoolExecutor(max_workers=1)
+                
+            # Submit the rule application task
+            logger.info(f"Applying rule {rule.name} with timeout of {RULE_APPLICATION_TIMEOUT} seconds")
+            future = executor.submit(rule.apply, *input_entities, **action_obj.params)
+                
             # Wait for the result with timeout
-            new_entity = future.result(timeout=RULE_APPLICATION_TIMEOUT)
-            
-            # Check for name override
-            if hasattr(new_entity, 'name'):
-                override_name = self._check_name_override(new_entity)
-                if override_name:
-                    logger.info(f"Applying name override: {new_entity.name} -> {override_name}")
-                    new_entity.name = override_name
-                    has_override = True  # Track if we need to set the flag
-                    reward = 1.0  # Found a ground truth entity
-                    logger.info(f"Found ground truth entity: {new_entity.name}")
-                else:
-                    has_override = False
-                    reward = 0.0
-                    # Note(George; 3/25): We can make the result computation more fine-grained and extract it out into another method.
-            else:
-                raise ValueError(f"New entity {new_entity} does not have a name")
-            
-            # Add the new entity to the graph with construction information
-            construction_step = ConstructionStep(
-                rule=rule,
-                input_node_ids=action_obj.input_nodes,
-                parameters=action_obj.params,
-                timestamp=datetime.now()
-            )
-            
-            if isinstance(new_entity, Concept):
-                new_entity_id = self.graph.add_concept(new_entity, construction_step)
-            elif isinstance(new_entity, Conjecture):
-                new_entity_id = self.graph.add_conjecture(new_entity, construction_step)
-            elif isinstance(new_entity, Theorem):
-                new_entity_id = self.graph.add_theorem(new_entity, construction_step)
-            else:
-                raise ValueError(f"Unknown entity type: {type(new_entity)}")
+            try:
+                new_entity = future.result(timeout=RULE_APPLICATION_TIMEOUT)
                 
-            # Set the manual override flag if needed
-            if has_override:
-                self.graph.nodes[new_entity_id]['has_manual_override'] = True
-                
-            # Add construction edges
-            for input_id in action_obj.input_nodes:
-                self.graph.add_construction_edge(input_id, new_entity_id)
-                
-            # Add this action to the applied actions set
-            self.applied_actions.add(action_obj)
-                
-            # Update valid actions if enumeration is enabled
-            if self.enumerate_actions:
-                try:
-                    self._update_valid_actions([new_entity_id])
+                # Cancel the safety alarm since we got a result in time
+                signal.alarm(0)
                     
-                    # Debug validation of all actions
-                    # TODO(George; 3/6): This is just for debugging and should be removed once the issue is fixed.
-                    self._debug_validate_all_actions()
+                # Log execution time
+                execution_time = time.time() - start_time
+                logger.info(f"Rule {rule.name} completed in {execution_time:.3f} seconds")
                     
-                    # Remove the action from valid_actions to prevent applying it again
-                    if isinstance(action, int):
-                        self.valid_actions.pop(action)
+                # Check for name override
+                if hasattr(new_entity, 'name'):
+                    override_name = self._check_name_override(new_entity)
+                    if override_name:
+                        logger.info(f"Applying name override: {new_entity.name} -> {override_name}")
+                        new_entity.name = override_name
+                        has_override = True  # Track if we need to set the flag
+                        reward = 1.0  # Found a ground truth entity
+                        logger.info(f"Found ground truth entity: {new_entity.name}")
                     else:
-                        # Find and remove the action by comparing rule_idx, input_nodes, and params
-                        for i, valid_action in enumerate(self.valid_actions):
-                            if (valid_action.rule_idx == action_obj.rule_idx and
-                                valid_action.input_nodes == action_obj.input_nodes and
-                                valid_action.params == action_obj.params):
-                                self.valid_actions.pop(i)
-                                break
-                except Exception as e:
-                    error_traceback = traceback.format_exc()
-                    logger.error(f"Error updating actions: {e}")
-                    logger.error(error_traceback)
-                    logger.error(f"Error occurred while updating actions for new entity: {new_entity.name}")
-                    # Continue execution instead of raising the exception
-                    # This allows the step to complete even if there was an error updating actions
-                    pass
+                        has_override = False
+                        reward = 0.0
+                        # Note(George; 3/25): We can make the result computation more fine-grained and extract it out into another method.
+                else:
+                    raise ValueError(f"New entity {new_entity} does not have a name")
+                    
+                # Add the new entity to the graph with construction information
+                construction_step = ConstructionStep(
+                    rule=rule,
+                    input_node_ids=action_obj.input_nodes,
+                    parameters=action_obj.params,
+                    timestamp=datetime.now()
+                )
+                    
+                if isinstance(new_entity, Concept):
+                    new_entity_id = self.graph.add_concept(new_entity, construction_step)
+                elif isinstance(new_entity, Conjecture):
+                    new_entity_id = self.graph.add_conjecture(new_entity, construction_step)
+                elif isinstance(new_entity, Theorem):
+                    new_entity_id = self.graph.add_theorem(new_entity, construction_step)
+                else:
+                    raise ValueError(f"Unknown entity type: {type(new_entity)}")
+                        
+                # Set the manual override flag if needed
+                if has_override:
+                    self.graph.nodes[new_entity_id]['has_manual_override'] = True
+                        
+                # Add construction edges
+                for input_id in action_obj.input_nodes:
+                    self.graph.add_construction_edge(input_id, new_entity_id)
+                        
+                # Add this action to the applied actions set
+                self.applied_actions.add(action_obj)
+                        
+                # Update valid actions if enumeration is enabled
+                if self.enumerate_actions:
+                    try:
+                        self._update_valid_actions([new_entity_id])
+                            
+                        # Debug validation of all actions
+                        # TODO(George; 3/6): This is just for debugging and should be removed once the issue is fixed.
+                        self._debug_validate_all_actions()
+                            
+                        # Remove the action from valid_actions to prevent applying it again
+                        if isinstance(action, int):
+                            self.valid_actions.pop(action)
+                        else:
+                            # Find and remove the action by comparing rule_idx, input_nodes, and params
+                            for i, valid_action in enumerate(self.valid_actions):
+                                if (valid_action.rule_idx == action_obj.rule_idx and
+                                    valid_action.input_nodes == action_obj.input_nodes and
+                                    valid_action.params == action_obj.params):
+                                    self.valid_actions.pop(i)
+                                    break
+                    except Exception as e:
+                        error_traceback = traceback.format_exc()
+                        logger.error(f"Error updating actions: {e}")
+                        logger.error(error_traceback)
+                        logger.error(f"Error occurred while updating actions for new entity: {new_entity.name}")
+                        # Continue execution instead of raising the exception
+                        # This allows the step to complete even if there was an error updating actions
+                        pass
+                    
+                # Update info with success data
+                info['new_entities'] = [new_entity_id]
+                info['rule_applied'] = rule.name
+                    
+                # Log the number of valid actions after the step if enumeration is enabled
+                if self.enumerate_actions:
+                    logger.info(f"Valid actions after step: {len(self.valid_actions)}")
+                    
+                # Make sure we safely shutdown the executor
+                if executor:
+                    executor.shutdown(wait=False)
+                    executor = None
+                    
+                # Return observation, reward, done, truncated, info
+                return self.graph, reward, done, False, info
+                
+            except FuturesTimeoutError:
+                # Handle timeout within the try block to ensure executor cleanup
+                execution_time = time.time() - start_time
+                logger.error(f"Rule {rule.name} timed out after {execution_time:.3f} seconds (limit: {RULE_APPLICATION_TIMEOUT}s)")
+                
+                # Update timeout statistics
+                self.timeout_count += 1
+                self.safety_timeout_count += 1
+                self.last_timeout_step = self.current_step
+                if rule.name in self.timed_out_rules:
+                    self.timed_out_rules[rule.name] += 1
+                else:
+                    self.timed_out_rules[rule.name] = 1
+                
+                # Cancel the future and aggressive shutdown of the executor
+                if future:
+                    future.cancel()
+                
+                # Forcefully shutdown the executor to kill the thread
+                if executor:
+                    executor.shutdown(wait=False)
+                    executor = None
+                
+                # Add action to applied_actions to prevent it from being tried again
+                self.applied_actions.add(action_obj)
+                
+                # Return error info
+                info['error'] = f"Rule {rule.name} timed out after {execution_time:.3f} seconds (limit: {RULE_APPLICATION_TIMEOUT}s)"
+                info['timeout'] = True  # Add a specific flag for timeouts
+                info['timeout_stats'] = {
+                    'total_timeouts': self.timeout_count,
+                    'timed_out_rules': self.timed_out_rules.copy()
+                }
+                
+                # Cancel safety alarm and restore original signal handler
+                signal.alarm(0)
+                
+                return self.graph, 0.0, done, False, info
+                
+        except TimeoutError as te:
+            # This is triggered by our safety signal handler
+            execution_time = time.time() - start_time
+            logger.error(f"SAFETY TIMEOUT: {te}")
+            logger.error(f"Rule {rule.name} reached safety timeout after {execution_time:.3f} seconds")
             
-            # Update info with success data
-            info['new_entities'] = [new_entity_id]
-            info['rule_applied'] = rule.name
+            # Update timeout statistics
+            self.timeout_count += 1
+            self.safety_timeout_count += 1
+            self.last_timeout_step = self.current_step
+            if rule.name in self.timed_out_rules:
+                self.timed_out_rules[rule.name] += 1
+            else:
+                self.timed_out_rules[rule.name] = 1
             
-            # Log the number of valid actions after the step if enumeration is enabled
-            if self.enumerate_actions:
-                logger.info(f"Valid actions after step: {len(self.valid_actions)}")
-            
-            # Return observation, reward, done, truncated, info
-            return self.graph, reward, done, False, info
-            
-        except FuturesTimeoutError:
-            # Handle timeout
-            logger.error(f"Rule {rule.name} timed out after {RULE_APPLICATION_TIMEOUT} seconds")
             # Add action to applied_actions to prevent it from being tried again
             self.applied_actions.add(action_obj)
+            
             # Return error info
-            info['error'] = f"Rule {rule.name} timed out after {RULE_APPLICATION_TIMEOUT} seconds"
+            info['error'] = f"Rule {rule.name} safety timeout after {execution_time:.3f} seconds (limit: {backup_timeout}s)"
+            info['timeout'] = True  # Add a specific flag for timeouts
+            info['safety_timeout'] = True  # Flag for the safety timeout specifically
+            info['timeout_stats'] = {
+                'total_timeouts': self.timeout_count,
+                'timed_out_rules': self.timed_out_rules.copy()
+            }
             return self.graph, 0.0, done, False, info
             
         except Exception as e:
@@ -385,10 +502,25 @@ class MathEnv(gym.Env):
             error_traceback = traceback.format_exc()
             logger.error(f"Rule application failed: {e}")
             logger.error(error_traceback)
+            
+            # Cancel the future if possible
+            if future:
+                future.cancel()
+            
+            # Forcefully shutdown the executor to kill the thread
+            if executor:
+                executor.shutdown(wait=False)
+                executor = None
+            
             # Return the unchanged graph with error information
             info['error'] = str(error_traceback)
             
             return self.graph, 0.0, done, False, info
+            
+        finally:
+            # Always cancel the alarm and restore the original signal handler
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, original_handler)
     
     def _is_forbidden_pattern(self, rule: ProductionRule, input_nodes: List[str]) -> bool:
         """
@@ -757,13 +889,23 @@ class MathEnv(gym.Env):
     
     def close(self):
         """Clean up environment resources."""
-        # Ensure the executor is shut down properly
-        if hasattr(self, 'executor') and self.executor is not None:
-            try:
-                self.executor.shutdown(wait=False)
-                self.executor = None
-            except Exception as e:
-                logger.error(f"Error shutting down executor: {e}")
+        # Report timeout statistics
+        if self.timeout_count > 0:
+            logger.info(f"Timeout statistics for this environment:")
+            logger.info(f"  Total timeouts: {self.timeout_count}")
+            logger.info(f"  Last timeout step: {self.last_timeout_step}")
+            logger.info(f"  Timed out rules: {self.timed_out_rules}")
+            
+            # If we have safety_timeout_count attribute, report that too
+            if hasattr(self, 'safety_timeout_count') and self.safety_timeout_count > 0:
+                logger.info(f"  Safety timeout count: {self.safety_timeout_count}")
+        
+        # Ensure all signals are reset
+        try:
+            signal.alarm(0)
+        except Exception:
+            pass
+            
         # Call the parent class's close method
         super().close()
 
