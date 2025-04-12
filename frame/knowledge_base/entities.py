@@ -245,10 +245,6 @@ class Forall(Expression):
                 f"body := Exec({self.body.to_z3()});\n"
                 f"return ForAll(var, body)"
             )
-        elif isinstance(self.iterable, Set): 
-            return (
-                f"And"
-            )
         else:
             raise NotImplementedError(
                 f"to_z3 is not yet implemented for this iterable: {self.iterable}"
