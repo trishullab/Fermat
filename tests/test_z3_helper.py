@@ -160,5 +160,15 @@ return Not(n)
 """
         self.run_program(program, is_logical=True, proved=True)
 
+    def test_bug2(self):
+        program = """
+left := Exec(n := 1;
+return n);
+right := Exec(n := Exec(n := 0;
+return n);
+return n + 1);
+return left == right"""
+        self.run_program(program, is_logical=True, proved=True)
+
 if __name__ == '__main__':
     unittest.main()
