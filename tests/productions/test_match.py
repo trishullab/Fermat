@@ -7,12 +7,10 @@ from frame.knowledge_base.entities import (
     ExampleType,
     ExampleStructure,
     ConceptType,
-    Set,
-    NatDomain,
-    Equals,
+    Nat,
 )
 from frame.knowledge_base.demonstrations import multiplication, addition, SetCardinality
-
+from frame.tools.z3_helper import Z3ComposableDsl
 
 @pytest.fixture
 def match_rule():
@@ -368,3 +366,28 @@ class TestMatchRuleIntegration:
         # There should be no nonexamples (since a == a is always true)
         nonexamples = [ex.value for ex in tautology.examples.get_nonexamples()]
         assert len(nonexamples) == 0
+
+
+# ==============================
+# Z3 Translation Tests
+# ==============================
+
+
+class TestMatchRuleZ3:
+    """Test Z3 translation of match concepts."""
+
+    @pytest.fixture
+    def z3_helper(self):
+        """Create a fresh Z3ComposableDsl instance for each test."""
+        return Z3ComposableDsl()
+
+    def test_concrete_negation_translation(self, z3_helper, match_rule, add_two_numbers):
+        """Test Z3 translation of negating a concrete number."""
+        # Create is_odd using negate rule
+        double = match_rule.apply(add_two_numbers, indices_to_match=[0, 1])
+
+        # Test the translation of the negated concept
+        program = double.to_z3(Nat(1))
+        result = z3_helper.run(program + "==2")
+
+        assert result.proved

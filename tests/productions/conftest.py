@@ -495,6 +495,11 @@ def add_two_numbers():
             ),
             input_arity=2,
         ),
+        z3_translation=lambda a, b: (
+            f"a := Exec({a.to_z3()});\n"
+            f"b := Exec({b.to_z3()});\n"
+            f"return a + b"
+        ),
     )
 
     # Add examples
