@@ -122,8 +122,8 @@ class Z3ComposableDsl(Grammar):
             logical = self.logical_expr(self) if self.logical_expr is not None else None
             assert arith is not None or logical is not None
             expr = arith if arith is not None else logical
-            return f"""{declartions}\n{expr}"""
-
+            return f"""{declartions}\nReturn {expr}"""
+        
         def __repr__(self):
             return self.__str__()
 
@@ -625,12 +625,13 @@ num: /[-]*[0-9]+/;
         allow_promotion: bool = False,
     ):
         vars_in_sub_prog = sub_context.variables_declared_in_order
-        var_name_prefix = "promoted_"
+        sub_prog_var_name_prefix = "promoted_"
+        main_prog_var_name_prefix = "local_"
         for simple_var_id in vars_in_sub_prog:
             new_var_str_id = sub_context.simple_id_to_var_id[simple_var_id]
             sub_prog_var = new_var_str_id
             if allow_promotion:
-                new_var_str_id = f"{var_name_prefix}{sub_prog_var}"
+                new_var_str_id = f"{sub_prog_var_name_prefix}{sub_prog_var}"
                 # We change the name of the variable in the sub program
                 sub_context.simple_id_to_var_id[simple_var_id] = new_var_str_id
                 sub_context.var_id_to_simple_id[new_var_str_id] = simple_var_id
@@ -643,7 +644,7 @@ num: /[-]*[0-9]+/;
                 ):
                     # We cannot change the name of the variable in the sub program
                     # So we promote the conflict variable in the main context/program
-                    temp_var_str_id = f"{var_name_prefix}{sub_prog_var}"
+                    temp_var_str_id = f"{main_prog_var_name_prefix}{sub_prog_var}"
                     old_simple_var_id = main_context.var_id_to_simple_id[sub_prog_var]
                     main_context.simple_id_to_var_id[old_simple_var_id] = (
                         temp_var_str_id
@@ -652,9 +653,9 @@ num: /[-]*[0-9]+/;
                         old_simple_var_id
                     )
                     del main_context.var_id_to_simple_id[sub_prog_var]
-                    global_context.simple_id_to_var_id[old_simple_var_id] = (
-                        temp_var_str_id
-                    )
+                    main_context.declarations[temp_var_str_id] = main_context.declarations[sub_prog_var]
+                    del main_context.declarations[sub_prog_var]
+                    global_context.simple_id_to_var_id[old_simple_var_id] = temp_var_str_id
             main_context.simple_id_to_var_id[simple_var_id] = new_var_str_id
             main_context.var_id_to_simple_id[new_var_str_id] = simple_var_id
             main_context.var_count += 1

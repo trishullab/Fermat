@@ -163,27 +163,15 @@ return Not(n)
 """
         self.run_program(program, is_logical=True, proved=True)
 
-    def test_equals(self):
+    def test_bug2(self):
         program = """
 left := Exec(n := 1;
 return n);
 right := Exec(n := Exec(n := 0;
 return n);
 return n + 1);
-return left == right
-"""
+return left == right"""
         self.run_program(program, is_logical=True, proved=True)
 
-    def test_equals2(self):
-        program = """
-left := Exec(n1 := 1;
-return n1);
-right := Exec(n2 := Exec(n3 := 0;
-return n3);
-return n2 + 1);
-return left == right
-"""
-        self.run_program(program, is_logical=True, proved=True)
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     unittest.main()

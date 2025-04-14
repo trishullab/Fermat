@@ -58,6 +58,15 @@ primitive_categories:
       - name: "get_construction_history_rule_names"
         return_type: "List[str]"
         description: "Returns a list of rule names used in construction history."
+      - name: "get_entity_step_age"
+        return_type: "int"
+        description: "Returns the age of an entity in terms of construction steps in the knowledge graph."
+      - name: "get_num_concepts"
+        return_type: "int"
+        description: "Returns the number of concepts in the graph."
+      - name: "get_num_conjectures"
+        return_type: "int"
+        description: "Returns the number of conjectures in the graph."
   
   "Entity Attribute Primitives":
     description: "These primitives extract information about the entity's attributes."
@@ -78,19 +87,13 @@ primitive_categories:
   "Example/Non-Example Primitives":
     description: "These primitives extract information about examples and non-examples of the entity."
     primitives:
-      - name: "get_num_examples"
-        return_type: "int"
-        description: "Returns the number of positive examples."
-      - name: "get_num_nonexamples"
-        return_type: "int"
-        description: "Returns the number of negative examples."
-      - name: "get_example_ratio"
-        return_type: "float"
-        description: "Returns num_examples / (num_examples + num_nonexamples + epsilon)."
-      - name: "get_entity_example_density"
-        return_type: "float"
-        description: "Returns the density of the entity's examples in the possible space."
-  
+      - name: "get_examples"
+        return_type: "List[Example]"
+        description: "Returns the list of positive examples."
+      - name: "get_nonexamples"
+        return_type: "List[Example]"
+        description: "Returns the list of negative examples."
+
   "Construction Step Primitives":
     description: "These primitives extract information about how the entity was constructed."
     primitives:
