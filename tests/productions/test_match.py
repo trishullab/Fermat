@@ -381,13 +381,13 @@ class TestMatchRuleZ3:
         """Create a fresh Z3ComposableDsl instance for each test."""
         return Z3ComposableDsl()
 
-    def test_concrete_negation_translation(self, z3_helper, match_rule, add_two_numbers):
-        """Test Z3 translation of negating a concrete number."""
+    def test_concrete_match_translation(self, z3_helper, match_rule, add_two_numbers):
+        """Test Z3 translation of matching."""
         # Create is_odd using negate rule
         double = match_rule.apply(add_two_numbers, indices_to_match=[0, 1])
 
         # Test the translation of the negated concept
         program = double.to_z3(Nat(1))
-        result = z3_helper.run(program + "==2")
+        result = z3_helper.run(program + "== 2")
 
         assert result.proved

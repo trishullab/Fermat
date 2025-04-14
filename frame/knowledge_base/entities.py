@@ -48,6 +48,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 import typing
 from frame.utils.logging import logger
 
+
 # Timeout duration for example verification (in seconds)
 EXAMPLE_VERIFICATION_TIMEOUT = 0.05
 
@@ -241,9 +242,9 @@ class Forall(Expression):
     def to_z3(self) -> str:
         if isinstance(self.iterable, NatDomain):
             return (
-                f"var := NatVar();\n"
+                f"{self.var} := NatVar();\n"
                 f"body := Exec({self.body.to_z3()});\n"
-                f"return ForAll(var, body)"
+                f"return ForAll({self.var}, body)"
             )
         else:
             raise NotImplementedError(
@@ -270,9 +271,9 @@ class Exists(Expression):
     def to_z3(self) -> str:
         if isinstance(self.domain, NatDomain):
             return (
-                f"var := NatVar();\n"
+                f"{self.var} := NatVar();\n"
                 f"body := Exec({self.body.to_z3()});\n"
-                f"return Exists(var, body)"
+                f"return Exists({self.var}, body)"
             )
         else:
             raise NotImplementedError(

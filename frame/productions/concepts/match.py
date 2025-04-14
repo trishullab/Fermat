@@ -10,11 +10,9 @@ from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from itertools import combinations
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Var,
     ConceptApplication,
     Entity,
     Concept,
-    ExampleType,
     ExampleStructure,
     ConceptType,
 )
@@ -237,6 +235,14 @@ class MatchRule(ProductionRule):
             for i in range(input_arity):  # Only expand input indices
                 expanded_args.append(args[old_to_new[i]])
             return concept.compute(*expanded_args)
+        
+        def matched_to_z3(*args):
+            """Helper function to convert matched arguments to Z3"""
+            # Expand args back to original arity
+            expanded_args = []
+            for i in range(input_arity):  # Only expand input indices
+                expanded_args.append(args[old_to_new[i]])
+            return concept.to_z3(*expanded_args)
 
         # Create new type with reduced arity
         new_types = []
@@ -278,6 +284,7 @@ class MatchRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
+            z3_translation=matched_to_z3,
         )
 
         # Store indices_to_match for use in transform_examples
@@ -350,3 +357,4 @@ class MatchRule(ProductionRule):
             except ValueError:
                 continue
 
+    
