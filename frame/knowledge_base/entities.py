@@ -527,7 +527,10 @@ class Succ(Expression):
         return f"succ({self.n.to_prolog()})"
 
     def to_z3(self) -> str:
-        return f"(succ {self.n.to_z3()})"
+        return (
+            f"n := Exec({self.n.to_z3()});\n" 
+            f"return n + 1"
+        )
 
 
 class Nat(Expression):
@@ -697,9 +700,11 @@ class Equals(Expression):
         return f"equals({left}, {right})"
 
     def to_z3(self) -> str:
-        left = self.left.to_z3()
-        right = self.right.to_z3()
-        return f"(= {left} {right})"
+        return (
+            f"left := Exec({self.left.to_z3()});\n"
+            f"right := Exec({self.right.to_z3()});\n"
+            f"return left == right"
+        )
 
     def evaluate(self) -> Optional[bool]:
         """
