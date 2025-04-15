@@ -975,7 +975,6 @@ def test_entity_removal(initial_graph, production_rules):
     action = ValidAction(rule_idx=map_iterate_idx, input_nodes=[successor_id], params={})
     env.step(action)
     
-    print(f"Applied actions after applying action once: {env.applied_actions}") # TODO(George; 3/28): Remove this
     # Get the created concept ID
     concept_ids = env.graph.get_all_concepts()
     created_concept_id = next(id for id in concept_ids 
@@ -989,15 +988,12 @@ def test_entity_removal(initial_graph, production_rules):
     assert created_concept_id not in env.graph
     assert action not in env.applied_actions
     
-    print(f"Applied actions after removing concept: {env.applied_actions}") # TODO(George; 3/28): Remove this
 
     # Verify we can reapply the exact same action
     env.step(action)  # Should work since we removed it from applied_actions
     concept_ids = env.graph.get_all_concepts()
     assert len(concept_ids) > 0
     
-    print(f"Applied actions after reapplying action: {env.applied_actions}") # TODO(George; 3/28): Remove this
-
     # Test removal without rediscovery
     assert env.remove_concept(created_concept_id, allow_rediscovery=False)
     assert created_concept_id not in env.graph
