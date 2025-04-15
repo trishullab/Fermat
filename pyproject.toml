@@ -29,10 +29,15 @@ dependencies = [
     "gymnasium (>=0.29.0,<0.30.0)",
     "sphinx (<7.0.0)",
     "sphinx-rtd-theme (<2.0.0)",
-    "rich (>=13.7.0,<14.0.0)"
+    "rich (>=13.7.0,<14.0.0)",
+    "parglare (>=0.16.1)"
 ]
 
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[tool.poetry.group.dev.dependencies]
+ipykernel = "^6.29.5"
+

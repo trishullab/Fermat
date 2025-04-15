@@ -6,17 +6,13 @@ For example:
 - Applying MatchRule with indices [0,1] produces square(n) = n * n
 """
 
-from typing import List, Optional, Set, Tuple, Any, Dict, Type, Union
+from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from itertools import combinations
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression,
-    Var,
     ConceptApplication,
     Entity,
     Concept,
-    Example,
-    ExampleType,
     ExampleStructure,
     ConceptType,
 )
@@ -100,12 +96,12 @@ class MatchRule(ProductionRule):
 
         try:
             # Get input arity from example structure
-            arity = concept.examples.example_structure.input_arity
+            arity = concept.get_input_arity()
             if arity <= 1:
                 return []  # Concept must take multiple arguments
 
             # Get component types
-            component_types = concept.examples.example_structure.component_types
+            component_types = concept.get_component_types()
 
             # Generate all possible combinations of indices to match
             valid_parameterizations = []
@@ -163,7 +159,7 @@ class MatchRule(ProductionRule):
 
         try:
             # Get input arity from example structure
-            arity = concept.examples.example_structure.input_arity
+            arity = concept.get_input_arity()
             if arity <= 1:
                 if verbose:
                     print("❌ Failed: Concept must take multiple arguments")
@@ -184,7 +180,7 @@ class MatchRule(ProductionRule):
                 return False
 
             # Check that all indices have the same type
-            component_types = concept.examples.example_structure.component_types
+            component_types = concept.get_component_types()
             base_type = component_types[indices_to_match[0]]
             if not all(component_types[i] == base_type for i in indices_to_match):
                 if verbose:
@@ -212,8 +208,8 @@ class MatchRule(ProductionRule):
             raise ValueError("Cannot apply Match to these inputs")
 
         concept = inputs[0]
-        input_arity = concept.examples.example_structure.input_arity
-        component_types = concept.examples.example_structure.component_types
+        input_arity = concept.get_input_arity()
+        component_types = concept.get_component_types()
 
         # Create mapping from old indices to new indices
         # Indices being matched will map to the same new index
@@ -239,6 +235,14 @@ class MatchRule(ProductionRule):
             for i in range(input_arity):  # Only expand input indices
                 expanded_args.append(args[old_to_new[i]])
             return concept.compute(*expanded_args)
+        
+        def matched_to_z3(*args):
+            """Helper function to convert matched arguments to Z3"""
+            # Expand args back to original arity
+            expanded_args = []
+            for i in range(input_arity):  # Only expand input indices
+                expanded_args.append(args[old_to_new[i]])
+            return concept.to_z3(*expanded_args)
 
         # Create new type with reduced arity
         new_types = []
@@ -280,6 +284,7 @@ class MatchRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
+            z3_translation=matched_to_z3,
         )
 
         # Store indices_to_match for use in transform_examples
@@ -298,7 +303,7 @@ class MatchRule(ProductionRule):
         """
         indices_to_match = new_concept._indices_to_match
         old_to_new = new_concept._old_to_new
-        input_arity = concept.examples.example_structure.input_arity
+        input_arity = concept.get_input_arity()
 
         for ex in concept.examples.get_examples():
             if not isinstance(ex.value, tuple):
@@ -352,218 +357,4 @@ class MatchRule(ProductionRule):
             except ValueError:
                 continue
 
-
-def test_match():
-    """Test the match production rule"""
-    print("\n=== Testing Match Production Rule ===")
-
-    print("\n--- Testing Binary Multiplication ---")
-    # Create multiplication concept
-    multiply = Concept(
-        name="multiply",
-        description="Multiplication of two numbers",
-        symbolic_definition=lambda a, b: ConceptApplication(multiply, a, b),
-        computational_implementation=lambda a, b: a * b,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-            ),
-            input_arity=2,
-        ),
-        lean4_translation=lambda a, b: f"({a} * {b})",
-        prolog_translation=lambda a, b: f"times({a}, {b}, Result)",
-        z3_translation=lambda a, b: f"(* {a} {b})",
-    )
-
-    # Add some examples
-    multiply.add_example((2, 3, 6))  # 2 * 3 = 6
-    multiply.add_example((3, 3, 9))  # 3 * 3 = 9 (this will be kept for square)
-    multiply.add_example((4, 4, 16))  # 4 * 4 = 16 (this will be kept for square)
-    multiply.add_example((2, 5, 10))  # 2 * 5 = 10
-
-    # Add some nonexamples (incorrect results)
-    multiply.add_nonexample((2, 2, 5))  # 2 * 2 ≠ 5
-    multiply.add_nonexample((3, 3, 8))  # 3 * 3 ≠ 8
-
-    print("\nCreated multiply concept with examples:")
-    print(f"Examples: {[ex.value for ex in multiply.examples.get_examples()]}")
-    print(f"Nonexamples: {[ex.value for ex in multiply.examples.get_nonexamples()]}")
-
-    # Create Match rule
-    match = MatchRule()
-
-    # Test get_input_types
-    print("\nTesting get_input_types:")
-    input_types = match.get_input_types()
-    print(f"Expected input types: {input_types}")
-
-    # Test get_valid_parameterizations
-    print("\nTesting get_valid_parameterizations:")
-    valid_params = match.get_valid_parameterizations(multiply)
-    print(f"Valid parameterizations for multiply: {valid_params}")
-
-    # Create and apply Match
-    print("\nChecking if rule can be applied to multiply...")
-    can_apply = match.can_apply(
-        multiply, indices_to_match=[0, 1]
-    )  # Match both arguments
-    print(f"Can apply: {can_apply}")
-
-    if can_apply:
-        print("\nApplying rule to create square...")
-        square = match.apply(multiply, indices_to_match=[0, 1])
-
-        # Show transformed examples
-        print("\nTransformed examples:")
-        print(f"Examples: {[ex.value for ex in square.examples.get_examples()]}")
-        print(f"Nonexamples: {[ex.value for ex in square.examples.get_nonexamples()]}")
-
-        # Test some computations
-        test_cases = [1, 2, 3, 4, 5]
-        print("\nTesting computations:")
-        for n in test_cases:
-            result = square.compute(n)
-            print(f"{n}² = {result}")
-
-        # Test translations
-        print("\nTesting translations:")
-        n = Var("n")
-        symbolic_expr = square(n)
-
-        print("\nLean4 translation:")
-        print(symbolic_expr.to_lean4())
-        print("\nProlog translation:")
-        print(symbolic_expr.to_prolog())
-        print("\nZ3 translation:")
-        print(symbolic_expr.to_z3())
-
-    print("\n--- Testing Ternary Multiplication ---")
-    # Create ternary multiplication concept
-    multiply3 = Concept(
-        name="multiply3",
-        description="Multiplication of three numbers",
-        symbolic_definition=lambda a, b, c: ConceptApplication(multiply3, a, b, c),
-        computational_implementation=lambda a, b, c: a * b * c,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-            ),
-            input_arity=3,
-        ),
-        lean4_translation=lambda a, b, c: f"({a} * {b} * {c})",
-        prolog_translation=lambda a, b, c: f"times3({a}, {b}, {c}, Result)",
-        z3_translation=lambda a, b, c: f"(* {a} (* {b} {c}))",
-    )
-
-    # Add examples for ternary multiplication
-    multiply3.add_example((2, 3, 4, 24))  # 2 * 3 * 4 = 24
-    multiply3.add_example((2, 2, 2, 8))  # 2 * 2 * 2 = 8
-    multiply3.add_example((1, 2, 3, 6))  # 1 * 2 * 3 = 6
-    multiply3.add_example((3, 3, 3, 27))  # 3 * 3 * 3 = 27
-
-    # Add nonexamples
-    multiply3.add_nonexample((2, 2, 2, 9))  # 2 * 2 * 2 ≠ 9
-    multiply3.add_nonexample((3, 3, 3, 28))  # 3 * 3 * 3 ≠ 28
-
-    print("\nCreated multiply3 concept with examples:")
-    print(f"Examples: {[ex.value for ex in multiply3.examples.get_examples()]}")
-    print(f"Nonexamples: {[ex.value for ex in multiply3.examples.get_nonexamples()]}")
-
-    # Test get_valid_parameterizations for ternary multiplication
-    print("\nTesting get_valid_parameterizations for multiply3:")
-    valid_params3 = match.get_valid_parameterizations(multiply3)
-    print(f"Valid parameterizations for multiply3: {valid_params3}")
-    print(f"Number of valid parameterizations: {len(valid_params3)}")
-
-    # Test matching first two arguments
-    print("\nTesting matching first two arguments (a=b)...")
-    can_apply = match.can_apply(multiply3, indices_to_match=[0, 1])
-    print(f"Can apply: {can_apply}")
-
-    if can_apply:
-        square_times = match.apply(multiply3, indices_to_match=[0, 1])
-        print("\nTransformed examples for square_times (n² * c):")
-        print(f"Examples: {[ex.value for ex in square_times.examples.get_examples()]}")
-        print(
-            f"Nonexamples: {[ex.value for ex in square_times.examples.get_nonexamples()]}"
-        )
-
-        # Test computations
-        print("\nTesting computations:")
-        test_cases = [(2, 3), (3, 2), (2, 2)]
-        for n, c in test_cases:
-            result = square_times.compute(n, c)
-            print(f"{n}² * {c} = {result}")
-
-    # Test matching all arguments
-    print("\nTesting matching all arguments (a=b=c)...")
-    can_apply = match.can_apply(multiply3, indices_to_match=[0, 1, 2])
-    print(f"Can apply: {can_apply}")
-
-    if can_apply:
-        cube = match.apply(multiply3, indices_to_match=[0, 1, 2])
-        print("\nTransformed examples for cube (n³):")
-        print(f"Examples: {[ex.value for ex in cube.examples.get_examples()]}")
-        print(f"Nonexamples: {[ex.value for ex in cube.examples.get_nonexamples()]}")
-
-        # Test computations
-        print("\nTesting computations:")
-        test_cases = [1, 2, 3]
-        for n in test_cases:
-            result = cube.compute(n)
-            print(f"{n}³ = {result}")
-
-        # Test translations
-        print("\nTesting translations:")
-        n = Var("n")
-        symbolic_expr = cube(n)
-
-        print("\nLean4 translation:")
-        print(symbolic_expr.to_lean4())
-        print("\nProlog translation:")
-        print(symbolic_expr.to_prolog())
-        print("\nZ3 translation:")
-        print(symbolic_expr.to_z3())
-
-    # Create a concept with many arguments to test parameterization limit
-    print("\n--- Testing Concept with Many Arguments ---")
-    many_args = Concept(
-        name="many_args",
-        description="A function with many arguments",
-        symbolic_definition=lambda a, b, c, d, e, f, g: ConceptApplication(
-            many_args, a, b, c, d, e, f, g
-        ),
-        computational_implementation=lambda a, b, c, d, e, f, g: a
-        + b
-        + c
-        + d
-        + e
-        + f
-        + g,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC,) * 8,  # 7 inputs + 1 output
-            input_arity=7,
-        ),
-    )
-
-    # Test get_valid_parameterizations for many arguments
-    print("\nTesting get_valid_parameterizations for many_args:")
-    valid_params_many = match.get_valid_parameterizations(many_args)
-    print(f"Number of valid parameterizations: {len(valid_params_many)}")
-    print("First 5 parameterizations (should be smallest):")
-    for i, param in enumerate(valid_params_many[:5]):
-        print(f"  {i+1}. {param}")
-
-    return square, square_times, cube
-
-
-if __name__ == "__main__":
-    test_match()
+    

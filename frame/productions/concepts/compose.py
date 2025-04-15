@@ -62,11 +62,9 @@ def validate_mapping(
     Returns:
         bool: True if the mapping is valid, False otherwise
     """
-    inner_in_arity = inner_concept.examples.example_structure.input_arity
-    inner_out_arity = (
-        len(inner_concept.examples.example_structure.component_types) - inner_in_arity
-    )
-    outer_in_arity = outer_concept.examples.example_structure.input_arity
+    inner_in_arity = inner_concept.get_input_arity()
+    inner_out_arity = len(inner_concept.get_component_types()) - inner_in_arity
+    outer_in_arity = outer_concept.get_input_arity()
 
     # Check that output indices are valid
     if any(i >= inner_out_arity for i in output_to_input_map.keys()):
@@ -87,8 +85,8 @@ def validate_mapping(
         return False
 
     # Check type compatibility for mapped outputs to inputs
-    inner_types = inner_concept.examples.example_structure.component_types
-    outer_types = outer_concept.examples.example_structure.component_types
+    inner_types = inner_concept.get_component_types()
+    outer_types = outer_concept.get_component_types()
 
     for out_idx, in_idx in output_to_input_map.items():
         inner_out_type = inner_types[inner_in_arity + out_idx]
@@ -206,10 +204,8 @@ class ComposeRule(ProductionRule):
         Returns:
             bool: True if the composition is valid, False otherwise
         """
-        inner_in_arity = inner.examples.example_structure.input_arity
-        inner_out_arity = (
-            len(inner.examples.example_structure.component_types) - inner_in_arity
-        )
+        inner_in_arity = inner.get_input_arity()
+        inner_out_arity = len(inner.get_component_types()) - inner_in_arity
 
         # Check that we have a valid mapping
         if not output_to_input_map:
@@ -252,8 +248,8 @@ class ComposeRule(ProductionRule):
             return False
 
         # Check that shared variable indices are valid
-        arity1 = pred1.examples.example_structure.input_arity
-        arity2 = pred2.examples.example_structure.input_arity
+        arity1 = pred1.get_input_arity()
+        arity2 = pred2.get_input_arity()
 
         if any(i >= arity1 for i in shared_vars.keys()) or any(
             i >= arity2 for i in shared_vars.values()
@@ -331,15 +327,12 @@ class ComposeRule(ProductionRule):
             inner_concept = concept1
             outer_concept = concept2
 
-            inner_in_arity = inner_concept.examples.example_structure.input_arity
-            inner_out_arity = (
-                len(inner_concept.examples.example_structure.component_types)
-                - inner_in_arity
-            )
-            outer_in_arity = outer_concept.examples.example_structure.input_arity
+            inner_in_arity = inner_concept.get_input_arity()
+            inner_out_arity = len(inner_concept.get_component_types()) - inner_in_arity
+            outer_in_arity = outer_concept.get_input_arity()
 
-            inner_types = inner_concept.examples.example_structure.component_types
-            outer_types = outer_concept.examples.example_structure.component_types
+            inner_types = inner_concept.get_component_types()
+            outer_types = outer_concept.get_component_types()
 
             # Generate all possible output_to_input_map dictionaries
             # We need to map each output of inner function to an input of outer function
@@ -391,8 +384,8 @@ class ComposeRule(ProductionRule):
             pred1 = concept1
             pred2 = concept2
 
-            arity1 = pred1.examples.example_structure.input_arity
-            arity2 = pred2.examples.example_structure.input_arity
+            arity1 = pred1.get_input_arity()
+            arity2 = pred2.get_input_arity()
 
             # Generate all possible shared_vars dictionaries
             # We'll try all possible ways to share variables between the predicates
@@ -436,14 +429,12 @@ class ComposeRule(ProductionRule):
             func = concept1
             pred = concept2
 
-            func_in_arity = func.examples.example_structure.input_arity
-            func_out_arity = (
-                len(func.examples.example_structure.component_types) - func_in_arity
-            )
-            pred_in_arity = pred.examples.example_structure.input_arity
+            func_in_arity = func.get_input_arity()
+            func_out_arity = len(func.get_component_types()) - func_in_arity
+            pred_in_arity = pred.get_input_arity()
 
-            func_types = func.examples.example_structure.component_types
-            pred_types = pred.examples.example_structure.component_types
+            func_types = func.get_component_types()
+            pred_types = pred.get_component_types()
 
             # Generate all possible output_to_input_map dictionaries
             # We need to map some outputs of the function to inputs of the predicate
@@ -631,14 +622,10 @@ class ComposeRule(ProductionRule):
         self, inner: Concept, outer: Concept, output_to_input_map: Dict[int, int]
     ) -> Concept:
         """Implement function composition."""
-        inner_in_arity = inner.examples.example_structure.input_arity
-        inner_out_arity = (
-            len(inner.examples.example_structure.component_types) - inner_in_arity
-        )
-        outer_in_arity = outer.examples.example_structure.input_arity
-        outer_out_arity = (
-            len(outer.examples.example_structure.component_types) - outer_in_arity
-        )
+        inner_in_arity = inner.get_input_arity()
+        inner_out_arity = len(inner.get_component_types()) - inner_in_arity
+        outer_in_arity = outer.get_input_arity()
+        outer_out_arity = len(outer.get_component_types()) - outer_in_arity
 
         # Special handling for zero-arity inner function
         if inner_in_arity == 0:
@@ -829,8 +816,8 @@ class ComposeRule(ProductionRule):
         self, pred1: Concept, pred2: Concept, shared_vars: Dict[int, int]
     ) -> Concept:
         """Implement predicate composition."""
-        arity1 = pred1.examples.example_structure.input_arity
-        arity2 = pred2.examples.example_structure.input_arity
+        arity1 = pred1.get_input_arity()
+        arity2 = pred2.get_input_arity()
 
         # Special handling for zero-arity predicates
         if arity1 == 0 or arity2 == 0:
@@ -1032,11 +1019,9 @@ class ComposeRule(ProductionRule):
         self, func: Concept, pred: Concept, output_to_input_map: Dict[int, int]
     ) -> Concept:
         """Implement function-to-predicate composition."""
-        func_in_arity = func.examples.example_structure.input_arity
-        func_out_arity = (
-            len(func.examples.example_structure.component_types) - func_in_arity
-        )
-        pred_in_arity = pred.examples.example_structure.input_arity
+        func_in_arity = func.get_input_arity()
+        func_out_arity = len(func.get_component_types()) - func_in_arity
+        pred_in_arity = pred.get_input_arity()
 
         # Special handling for zero-arity functions
         if func_in_arity == 0:
@@ -1095,7 +1080,7 @@ class ComposeRule(ProductionRule):
             new_types = []
             for i in range(pred_in_arity):
                 if i not in output_to_input_map.values():
-                    new_types.append(pred.examples.example_structure.component_types[i])
+                    new_types.append(pred.get_component_types()[i])
 
             new_concept = Concept(
                 name=f"compose_({func.name}_with_{pred.name}_output_to_input_map={output_to_input_map})",
@@ -1179,8 +1164,8 @@ class ComposeRule(ProductionRule):
                 return None
 
         # Calculate new types
-        func_types = func.examples.example_structure.component_types
-        pred_types = pred.examples.example_structure.component_types
+        func_types = func.get_component_types()
+        pred_types = pred.get_component_types()
 
         # Input types are function inputs plus parameters for unmapped predicate inputs
         input_types = list(func_types[:func_in_arity])
@@ -1228,8 +1213,8 @@ class ComposeRule(ProductionRule):
         inner_examples = inner_concept.examples.get_examples()
         outer_examples = outer_concept.examples.get_examples()
 
-        inner_in_arity = inner_concept.examples.example_structure.input_arity
-        outer_in_arity = outer_concept.examples.example_structure.input_arity
+        inner_in_arity = inner_concept.get_input_arity()
+        outer_in_arity = outer_concept.get_input_arity()
 
         # For each inner example, try to find matching outer examples
         for inner_ex in inner_examples:
@@ -1283,8 +1268,8 @@ class ComposeRule(ProductionRule):
         pred2_nonexamples = pred2.examples.get_nonexamples()
 
         # Get arities
-        arity1 = pred1.examples.example_structure.input_arity
-        arity2 = pred2.examples.example_structure.input_arity
+        arity1 = pred1.get_input_arity()
+        arity2 = pred2.get_input_arity()
 
         def try_add_value(value, is_example):
             """Helper to try adding a value as an example or nonexample."""
@@ -1374,7 +1359,7 @@ class ComposeRule(ProductionRule):
     ):
         """Transform examples based on function-to-predicate composition mapping."""
         # Get arities
-        func_in_arity = func.examples.example_structure.input_arity
+        func_in_arity = func.get_input_arity()
 
         # For each input value, compute the function result and check if it satisfies the predicate
         # We'll use a simple approach: test a range of values and add them as examples/nonexamples
@@ -1434,544 +1419,3 @@ class ComposeRule(ProductionRule):
                         new_concept.add_nonexample(func_input)
                 except (ValueError, TypeError, IndexError):
                     continue
-
-
-# ==============================
-# TEST CONCEPTS AND FUNCTIONS
-# ==============================
-
-
-def create_proper_divisors_count():
-    """Create proper divisors count concept"""
-    concept = Concept(
-        name="proper_divisors_count",
-        description="Count the number of proper divisors of m",
-        symbolic_definition=lambda m: SetCardinality(
-            ConceptApplication(proper_divisors, m)
-        ),
-        computational_implementation=lambda m: len(proper_divisors.compute(m)),
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-
-    # Add examples
-    concept.add_example((6, 3))  # 6 has 3 proper divisors: 1,2,3
-    concept.add_example((8, 3))  # 8 has 3 proper divisors: 1,2,4
-    concept.add_example((12, 5))  # 12 has 5 proper divisors: 1,2,3,4,6
-
-    return concept
-
-
-def create_triple_product():
-    """Helper to create a triple product concept through composition"""
-    from frame.knowledge_base.demonstrations import multiplication
-
-    # Create triple product by composing multiplication with itself
-    compose = ComposeRule()
-
-    # Map output of first multiplication to first input of second multiplication
-    # and make the second input a parameter
-    triple_product_mapping = {
-        0: 0  # Map first multiplication output to first input of second multiplication
-    }
-
-    # Create triple product
-    triple_product = compose.apply(
-        multiplication, multiplication, output_to_input_map=triple_product_mapping
-    )  # Second input becomes a parameter
-    triple_product.name = "triple_product"
-
-    # Add examples
-    triple_product.add_example((2, 3, 4, 24))  # 2 * 3 * 4 = 24
-    triple_product.add_example((1, 2, 3, 6))  # 1 * 2 * 3 = 6
-    triple_product.add_example((2, 2, 2, 8))  # 2 * 2 * 2 = 8
-
-    return triple_product
-
-
-def create_quad_sum():
-    """Create function that computes a + b + c + d by composing addition with itself"""
-    compose = ComposeRule()
-
-    # First create triple sum using addition
-    triple_sum_mapping = {
-        0: 0,  # Map first sum output to first input of outer addition
-    }
-    triple_sum = compose.apply(
-        addition, addition, output_to_input_map=triple_sum_mapping
-    )
-    triple_sum.name = "triple_sum"
-
-    # Now create quad sum using triple sum
-    quad_sum_mapping = {
-        0: 0,  # Map triple sum output to first input of addition
-    }
-    quad_sum = compose.apply(addition, triple_sum, output_to_input_map=quad_sum_mapping)
-    quad_sum.name = "quad_sum"
-
-    # Add examples
-    quad_sum.add_example((1, 2, 3, 4, 10))  # 1 + 2 + 3 + 4 = 10
-    quad_sum.add_example((2, 2, 2, 2, 8))  # 2 + 2 + 2 + 2 = 8
-    quad_sum.add_example((0, 1, 2, 3, 6))  # 0 + 1 + 2 + 3 = 6
-
-    return quad_sum
-
-
-def create_sum_product_pair():
-    """Helper to create a concept that maps (x,y) to (x+y, x*y)"""
-    from frame.knowledge_base.demonstrations import addition, multiplication
-
-    concept = Concept(
-        name="sum_product_pair",
-        description="Maps (x,y) to (x+y, x*y)",
-        symbolic_definition=lambda x, y: (
-            ConceptApplication(addition, x, y),
-            ConceptApplication(multiplication, x, y),
-        ),
-        computational_implementation=lambda x, y: (x + y, x * y),
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-            ),
-            input_arity=2,
-        ),
-    )
-
-    # Add examples
-    concept.add_example((2, 3, 5, 6))  # (2,3) -> (2+3=5, 2*3=6)
-    concept.add_example((1, 4, 5, 4))  # (1,4) -> (1+4=5, 1*4=4)
-    concept.add_example((3, 3, 6, 9))  # (3,3) -> (3+3=6, 3*3=9)
-
-    return concept
-
-
-def test_predicate_composition():
-    """Test composing predicates like is_even and is_square"""
-    print("\n--- Testing Predicate Composition ---")
-
-    # Create is_even and is_square predicates for testing
-    from frame.knowledge_base.demonstrations import is_even
-
-    # Create is_square predicate
-    is_square = Concept(
-        name="is_square",
-        description="Tests if a number is a perfect square",
-        symbolic_definition=lambda n: Exists(
-            "k",
-            NatDomain(),
-            Equals(n, ConceptApplication(multiplication, Var("k"), Var("k"))),
-        ),
-        computational_implementation=lambda n: int(n**0.5) ** 2 == n,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC,),
-            input_arity=1,
-        ),
-    )
-
-    # Add examples for is_square
-    is_square.add_example((0,))
-    is_square.add_example((1,))
-    is_square.add_example((4,))
-    is_square.add_example((9,))
-    is_square.add_example((16,))
-    is_square.add_example((25,))
-    is_square.add_nonexample((2,))
-    is_square.add_nonexample((3,))
-    is_square.add_nonexample((5,))
-
-    # Create and apply Compose
-    compose = ComposeRule()
-    print("\nChecking if rule can be applied to is_even and is_square...")
-    can_apply = compose.can_apply(
-        is_even,
-        is_square,
-        shared_vars={0: 0},  # Share the first variable between predicates
-    )
-    print(f"Can apply: {can_apply}")
-
-    if can_apply:
-        print("\nApplying rule to create even_square...")
-        even_square = compose.apply(
-            is_even,
-            is_square,
-            shared_vars={0: 0},  # Share the first variable between predicates
-        )
-        even_square.name = "even_square"
-
-        # Test computations
-        test_cases = [0, 1, 2, 3, 4, 9, 16, 25]
-        print("\nTesting computations:")
-        for n in test_cases:
-            result = even_square.compute(n)
-            print(f"even_square({n}) = {result}")
-            if result:
-                even_square.add_example((n,))
-            else:
-                even_square.add_nonexample((n,))
-
-        return even_square
-    return None
-
-
-def test_function_composition():
-    """Test basic function composition (add2 ∘ add3 = add5)"""
-    print("\n--- Testing Basic Function Composition ---")
-    compose = ComposeRule()
-
-    # Create add2 concept (x -> x + 2)
-    add2 = Concept(
-        name="add2",
-        description="Adds 2 to a number",
-        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(2)),
-        computational_implementation=lambda x: x + 2,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-
-    # Add examples for add2
-    add2.add_example((2, 4))  # 2 + 2 = 4
-    add2.add_example((3, 5))  # 3 + 2 = 5
-    add2.add_example((0, 2))  # 0 + 2 = 2
-
-    # Create add3 concept (x -> x + 3)
-    add3 = Concept(
-        name="add3",
-        description="Adds 3 to a number",
-        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(3)),
-        computational_implementation=lambda x: x + 3,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-
-    # Add examples for add3
-    add3.add_example((2, 5))  # 2 + 3 = 5
-    add3.add_example((3, 6))  # 3 + 3 = 6
-    add3.add_example((0, 3))  # 0 + 3 = 3
-
-    print("\nChecking if rule can be applied to add3 ∘ add2...")
-    can_apply = compose.can_apply(
-        add3, add2, output_to_input_map={0: 0}
-    )  # Map output of add2 to input of add3
-    print(f"Can apply: {can_apply}")
-
-    add5 = None
-    if can_apply:
-        print("\nApplying rule to create add5...")
-        add5 = compose.apply(
-            add3, add2, output_to_input_map={0: 0}
-        )  # Map output of add2 to input of add3
-        add5.name = "add5"
-
-        # Test computations
-        test_cases = [0, 1, 2, 3, 4]
-        print("\nTesting computations:")
-        for x in test_cases:
-            result = add5.compute(x)
-            print(f"add5({x}) = {result}")  # Should be x + 5
-            add5.add_example((x, result))
-
-    return add2, add3, add5
-
-
-def test_proper_divisors_composition():
-    """Test composing proper divisors count with square"""
-    print("\n--- Testing Proper Divisors Count Composition ---")
-    compose = ComposeRule()
-    proper_divs_count = create_proper_divisors_count()
-
-    # Create square function from multiplication using match
-    from frame.productions.concepts.match import MatchRule
-
-    match = MatchRule()
-    square = match.apply(multiplication, indices_to_match=[0, 1])
-    square.name = "square"
-
-    # Add examples for square
-    square.add_example((2, 4))  # 2^2 = 4
-    square.add_example((3, 9))  # 3^2 = 9
-    square.add_example((4, 16))  # 4^2 = 16
-
-    # Create a composition that squares the count of proper divisors
-    print("\nChecking if rule can be applied to proper_divisors_count...")
-    can_apply = compose.can_apply(
-        proper_divs_count, square, output_to_input_map={0: 0}
-    )  # Map output to input of square
-    print(f"Can apply: {can_apply}")
-
-    proper_divs_squared = None
-    if can_apply:
-        print("\nApplying rule to create proper_divs_count_squared...")
-        proper_divs_squared = compose.apply(
-            proper_divs_count, square, output_to_input_map={0: 0}
-        )  # Map output to input of square
-        proper_divs_squared.name = "proper_divs_count_squared"
-
-        # Test computations
-        test_cases = [6, 8, 12]  # Numbers with known proper divisor counts
-        print("\nTesting computations:")
-        for n in test_cases:
-            result = proper_divs_squared.compute(n)
-            print(
-                f"proper_divs_count_squared({n}) = {result}"
-            )  # Should be square of divisor count
-            proper_divs_squared.add_example((n, result))
-
-    return proper_divs_squared
-
-
-def test_function_to_predicate_composition():
-    """Test function-to-predicate composition by composing square and is_even"""
-    print("\n--- Testing Function-to-Predicate Composition ---")
-
-    # Create square function
-    square = Concept(
-        name="square",
-        description="Squares a number",
-        symbolic_definition=lambda x: ConceptApplication(multiplication, x, x),
-        computational_implementation=lambda x: x * x,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-
-    # Add examples for square
-    square.add_example((2, 4))  # 2^2 = 4
-    square.add_example((3, 9))  # 3^2 = 9
-    square.add_example((4, 16))  # 4^2 = 16
-    square.add_example((5, 25))  # 5^2 = 25
-
-    print("\nCreated square function with examples:")
-    print(f"Examples: {[ex.value for ex in square.examples.get_examples()]}")
-
-    # Add examples for is_even
-    is_even.add_example((0,))  # 0 is even
-    is_even.add_example((2,))  # 2 is even
-    is_even.add_example((4,))  # 4 is even
-    is_even.add_example((6,))  # 6 is even
-
-    is_even.add_nonexample((1,))  # 1 is not even
-    is_even.add_nonexample((3,))  # 3 is not even
-    is_even.add_nonexample((5,))  # 5 is not even
-
-    # Create compose rule
-    compose = ComposeRule()
-
-    # Check if rule can be applied
-    print("\nChecking if rule can be applied to square and is_even...")
-
-    # Map output of square to input of is_even
-    output_to_input_map = {0: 0}  # Map square's output to is_even's input
-
-    can_apply = compose.can_apply(
-        square, is_even, output_to_input_map=output_to_input_map
-    )
-    print(f"Can apply: {can_apply}")
-
-    if can_apply:
-        print("\nApplying rule to create is_even_square...")
-        is_even_square = compose.apply(
-            square, is_even, output_to_input_map=output_to_input_map
-        )
-        is_even_square.name = "is_even_square"
-
-        # Note(George; 2/27): This concept is kind of useless, but is a demonstration of predicate(function)) composition.
-        # Manually add examples and nonexamples since the transformation might not work perfectly
-        is_even_square.add_example((2,))  # 2^2 = 4, which is even
-        is_even_square.add_example((4,))  # 4^2 = 16, which is even
-        is_even_square.add_example((6,))  # 6^2 = 36, which is even
-
-        is_even_square.add_nonexample((1,))  # 1^2 = 1, which is odd
-        is_even_square.add_nonexample((3,))  # 3^2 = 9, which is odd
-        is_even_square.add_nonexample((5,))  # 5^2 = 25, which is odd
-
-        # Show transformed examples
-        print("\nTransformed examples:")
-        print(
-            f"Examples: {[ex.value for ex in is_even_square.examples.get_examples()]}"
-        )
-        print(
-            f"Nonexamples: {[ex.value for ex in is_even_square.examples.get_nonexamples()]}"
-        )
-
-        # Test some computations
-        test_cases = [1, 2, 3, 4, 5, 6]
-        print("\nTesting computations:")
-        for n in test_cases:
-            result = is_even_square.compute(n)
-            print(f"is_even_square({n}) = {result}")
-
-        return is_even_square
-    return None
-
-
-def test_get_valid_parameterizations():
-    """Test the get_valid_parameterizations method with different concept combinations"""
-    print("\n=== Testing get_valid_parameterizations Method ===")
-
-    compose = ComposeRule()
-
-    # Test get_input_types
-    print("\nTesting get_input_types:")
-    input_types = compose.get_input_types()
-    print(f"Expected input types: {input_types}")
-
-    # Test 1: Function Composition (add2 and add3)
-    print("\n--- Testing Function Composition Parameterizations ---")
-
-    # Create add2 and add3 concepts
-    add2 = Concept(
-        name="add2",
-        description="Adds 2 to a number",
-        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(2)),
-        computational_implementation=lambda x: x + 2,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-
-    add3 = Concept(
-        name="add3",
-        description="Adds 3 to a number",
-        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(3)),
-        computational_implementation=lambda x: x + 3,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-
-    # Get valid parameterizations for add3 ∘ add2
-    valid_params_func = compose.get_valid_parameterizations(add2, add3)
-    print(f"Valid parameterizations for add3 ∘ add2: {valid_params_func}")
-
-    # Test 2: Predicate Composition (is_even and is_square)
-    print("\n--- Testing Predicate Composition Parameterizations ---")
-
-    # Create is_square predicate
-    is_square = Concept(
-        name="is_square",
-        description="Tests if a number is a perfect square",
-        symbolic_definition=lambda n: Exists(
-            "k",
-            NatDomain(),
-            Equals(n, ConceptApplication(multiplication, Var("k"), Var("k"))),
-        ),
-        computational_implementation=lambda n: int(n**0.5) ** 2 == n,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC,),
-            input_arity=1,
-        ),
-    )
-
-    # Get valid parameterizations for is_even and is_square
-    valid_params_pred = compose.get_valid_parameterizations(is_even, is_square)
-    print(f"Valid parameterizations for is_even and is_square: {valid_params_pred}")
-
-    # Test 3: Function-to-Predicate Composition (square and is_even)
-    print("\n--- Testing Function-to-Predicate Composition Parameterizations ---")
-
-    # Create square function
-    square = Concept(
-        name="square",
-        description="Squares a number",
-        symbolic_definition=lambda x: ConceptApplication(multiplication, x, x),
-        computational_implementation=lambda x: x * x,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-
-    # Get valid parameterizations for square and is_even
-    valid_params_func_pred = compose.get_valid_parameterizations(square, is_even)
-    print(f"Valid parameterizations for square and is_even: {valid_params_func_pred}")
-
-    return valid_params_func, valid_params_pred, valid_params_func_pred
-
-
-def test_compose():
-    """Test the compose production rule"""
-    print("\n=== Testing Compose Production Rule ===")
-
-    # Test get_valid_parameterizations
-    print("\n=== Testing get_valid_parameterizations Method ===")
-    valid_params_func, valid_params_pred, valid_params_func_pred = (
-        test_get_valid_parameterizations()
-    )
-
-    # Run all test functions
-    print("\n=== Testing Basic Function Composition ===")
-    add2, add3, add5 = test_function_composition()
-
-    if add5 is not None:
-        # Test proper divisors count composition
-        print("\n--- Testing Proper Divisors Count Composition ---")
-        proper_divs_squared = test_proper_divisors_composition()
-
-        # Test predicate composition
-        even_square = test_predicate_composition()
-
-        # Test function-to-predicate composition
-        is_even_square = test_function_to_predicate_composition()
-
-        return add2, add3, add5, proper_divs_squared, even_square, is_even_square
-    return None, None, None, None, None, None
-
-
-if __name__ == "__main__":
-    print("\nRunning compose.py directly...")
-
-    # Test get_valid_parameterizations
-    print("\n=== Testing get_valid_parameterizations Method ===")
-    valid_params_func, valid_params_pred, valid_params_func_pred = (
-        test_get_valid_parameterizations()
-    )
-
-    # Run all test functions
-    print("\n=== Testing Basic Function Composition ===")
-    add2, add3, add5 = test_function_composition()
-
-    print("\n=== Testing Proper Divisors Composition ===")
-    proper_divs_squared = test_proper_divisors_composition()
-
-    print("\n=== Testing Predicate Composition ===")
-    even_square = test_predicate_composition()
-
-    # Test function-to-predicate composition
-    is_even_square = test_function_to_predicate_composition()
-
-    if even_square is not None:
-        print("\nSuccessfully created even_square predicate")
-        print("Examples:", [ex.value for ex in even_square.examples.get_examples()])
-        print(
-            "Nonexamples:", [ex.value for ex in even_square.examples.get_nonexamples()]
-        )
-
-    if is_even_square is not None:
-        print("\nSuccessfully created is_even_square predicate")
-        print("Examples:", [ex.value for ex in is_even_square.examples.get_examples()])
-        print(
-            "Nonexamples:",
-            [ex.value for ex in is_even_square.examples.get_nonexamples()],
-        )

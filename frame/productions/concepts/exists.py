@@ -119,7 +119,7 @@ class ExistsRule(ProductionRule):
             return []
 
         # Get the input arity of the concept
-        input_arity = concept.examples.example_structure.input_arity
+        input_arity = concept.get_input_arity()
 
         # Generate all possible combinations of indices to quantify
         # We start from combinations of size 1 (quantify over one index)
@@ -176,7 +176,7 @@ class ExistsRule(ProductionRule):
 
         try:
             # Get input arity from example structure
-            arity = concept.examples.example_structure.input_arity
+            arity = concept.get_input_arity()
             is_function = (
                 concept.examples.example_structure.concept_type == ConceptType.FUNCTION
             )
@@ -215,7 +215,7 @@ class ExistsRule(ProductionRule):
 
             # Add check in can_apply to prevent quantifying over outputs
             if is_function:
-                num_inputs = concept.examples.example_structure.input_arity
+                num_inputs = concept.get_input_arity()
                 if any(i >= num_inputs for i in indices_to_quantify):
                     if verbose:
                         print("❌ Failed: Cannot quantify over function outputs")
@@ -257,7 +257,7 @@ class ExistsRule(ProductionRule):
 
         if is_function:
             # For functions, keep unquantified inputs and all outputs
-            num_inputs = concept.examples.example_structure.input_arity
+            num_inputs = concept.get_input_arity()
             num_outputs = len(component_types) - num_inputs
 
             # For functions, keep unquantified inputs and all outputs
@@ -340,7 +340,7 @@ class ExistsRule(ProductionRule):
 
             if is_function:
                 # For functions, keep unquantified inputs and all outputs
-                num_inputs = concept.examples.example_structure.input_arity
+                num_inputs = concept.get_input_arity()
                 inputs = ex.value[:num_inputs]  # All inputs
                 outputs = ex.value[num_inputs:]  # All outputs (could be multiple)
 
@@ -386,10 +386,8 @@ class ExistsRule(ProductionRule):
             # First create the inner equality expression
             inner_args = []
             arg_idx = 0
-            num_inputs = concept.examples.example_structure.input_arity
-            num_outputs = (
-                len(concept.examples.example_structure.component_types) - num_inputs
-            )
+            num_inputs = concept.get_input_arity()
+            num_outputs = len(concept.get_component_types()) - num_inputs
 
             # Build argument list, using Vars for quantified indices
             for i in range(num_inputs):
@@ -418,13 +416,13 @@ class ExistsRule(ProductionRule):
             # For predicates, use original logic
             arg_map = {}
             arg_idx = 0
-            for i in range(concept.examples.example_structure.input_arity):
+            for i in range(concept.get_input_arity()):
                 if i not in indices_to_quantify:
                     arg_map[i] = args[arg_idx]
                     arg_idx += 1
 
             inner_args = []
-            for i in range(concept.examples.example_structure.input_arity):
+            for i in range(concept.get_input_arity()):
                 if i in indices_to_quantify:
                     inner_args.append(Var(f"y{i}"))
                 else:
@@ -539,240 +537,3 @@ class ExistsRule(ProductionRule):
                 
                 return False
             return impl
-
-
-# ==============================
-# TESTING THE PRODUCTION RULE
-# ==============================
-
-
-def create_divides_and_even_concept():
-    """Helper to create a concept for numbers with an even divisor"""
-    concept = Concept(
-        name="divides_and_even",
-        description="Tests if b divides a and b is even",
-        symbolic_definition=lambda a, b: And(
-            ConceptApplication(divides, b, a), ConceptApplication(is_even, b)
-        ),
-        computational_implementation=lambda a, b: b != 0 and a % b == 0 and b % 2 == 0,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=2,
-        ),
-    )
-
-    # Add examples with just the input values (a,b)
-    concept.add_example((4, 2))  # 2 divides 4 and is even -> True
-    concept.add_example((6, 2))  # 2 divides 6 and is even -> True
-    concept.add_example((8, 4))  # 4 divides 8 and is even -> True
-    concept.add_example((12, 6))  # 6 divides 12 and is even -> True
-
-    # Add nonexamples with just the input values (a,b)
-    concept.add_nonexample((4, 3))  # 3 divides 4 but isn't even -> False
-    concept.add_nonexample((7, 2))  # 2 is even but doesn't divide 7 -> False
-    concept.add_nonexample((9, 3))  # 3 isn't even -> False
-    concept.add_nonexample((10, 5))  # 5 isn't even -> False
-
-    return concept
-
-
-def create_multi_output_function():
-    """Helper to create a function that returns multiple outputs: f(x,y) = (x+y, x-y)"""
-    concept = Concept(
-        name="add_subtract",
-        description="Function that returns both sum and difference of inputs",
-        symbolic_definition=lambda x, y: (
-            ConceptApplication(addition, x, y),
-            ConceptApplication(multiplication, x, y),
-        ),
-        computational_implementation=lambda x, y: (x + y, x * y),
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(
-                ExampleType.NUMERIC,  # First input
-                ExampleType.NUMERIC,  # Second input
-                ExampleType.NUMERIC,  # First output (sum)
-                ExampleType.NUMERIC,  # Second output (product)
-            ),
-            input_arity=2,  # Takes two inputs
-        ),
-    )
-
-    # Add examples
-    concept.add_example((3, 2, 5, 6))  # 3+2=5, 3*2=6
-    concept.add_example((5, 3, 8, 15))  # 5+3=8, 5*3=15
-    concept.add_example((2, 2, 4, 4))  # 2+2=4, 2*2=4
-    concept.add_example((4, 1, 5, 4))  # 4+1=5, 4*1=4
-
-    return concept
-
-
-def test_exists():
-    """Test the Exists production rule"""
-    print("\n=== Testing Exists Production Rule ===")
-
-    # Test the get_input_types method
-    exists = ExistsRule()
-    input_types = exists.get_input_types()
-    print("\nExpected input types:")
-    print(input_types)
-
-    # Test 1: Basic function case (square)
-    print("\n--- Testing Basic Function Case (square) ---")
-    from frame.knowledge_base.demonstrations import multiplication
-
-    # Create square concept through matching
-    from frame.productions.concepts.match import MatchRule
-
-    match = MatchRule()
-    square = match.apply(multiplication, indices_to_match=[0, 1])
-    square.name = "square"
-
-    # Add examples for square
-    square.add_example((2, 4))  # 2^2 = 4
-    square.add_example((3, 9))  # 3^2 = 9
-    square.add_example((4, 16))  # 4^2 = 16
-
-    # Test get_valid_parameterizations for square
-    print("\nValid parameterizations for square:")
-    valid_params = exists.get_valid_parameterizations(square)
-    print(valid_params)
-
-    # Create is_square predicate through exists
-    print("\nChecking if rule can be applied to square...")
-    can_apply = exists.can_apply(square, indices_to_quantify=[0])
-    print(f"Can apply: {can_apply}")
-
-    if can_apply:
-        print("\nApplying rule to create is_square...")
-        is_square = exists.apply(square, indices_to_quantify=[0])
-        is_square.name = "is_square"
-        is_square.set_computational_implementation(lambda n: int(n**0.5) ** 2 == n)
-
-        # Test computations
-        test_cases = [0, 1, 2, 3, 4, 9, 16, 25]
-        print("\nTesting computations:")
-        for n in test_cases:
-            result = is_square.compute(n)
-            print(f"is_square({n}) = {result}")
-            if result:
-                is_square.add_example((n,))
-            else:
-                is_square.add_nonexample((n,))
-
-    # Test 2: Multiple quantification patterns with multiplication
-    print("\n--- Testing Multiple Quantification Patterns (multiplication) ---")
-
-    # Test get_valid_parameterizations for multiplication
-    print("\nValid parameterizations for multiplication:")
-    valid_params = exists.get_valid_parameterizations(multiplication)
-    print(valid_params)
-
-    # Test 2a: Quantify over first input to get has_factor
-    print("\nCreating has_factor predicate by quantifying over first input...")
-    has_factor = exists.apply(multiplication, indices_to_quantify=[0])
-    has_factor.name = "has_factor"
-    has_factor.set_computational_implementation(
-        lambda y, target: any(
-            multiplication.compute(x, y) == target for x in range(2, abs(target) + 1)
-        )
-    )
-
-    # Test computations for has_factor
-    test_cases = [(2, 4), (3, 6), (2, 5)]
-    print("\nTesting has_factor computations:")
-    for y, t in test_cases:
-        result = has_factor.compute(y, t)
-        print(f"has_factor({y}, {t}) = {result}")
-        if result:
-            has_factor.add_example((y, t))
-        else:
-            has_factor.add_nonexample((y, t))
-
-    # Test 2b: Quantify over second input to get can_multiply_to
-    print("\nCreating can_multiply_to predicate by quantifying over second input...")
-    can_multiply_to = exists.apply(multiplication, indices_to_quantify=[1])
-    can_multiply_to.name = "can_multiply_to"
-    can_multiply_to.set_computational_implementation(
-        lambda x, target: any(
-            multiplication.compute(x, y) == target for y in range(2, abs(target) + 1)
-        )
-    )
-
-    # Test computations for can_multiply_to
-    test_cases = [(2, 4), (3, 6), (2, 5), (4, 8)]
-    print("\nTesting can_multiply_to computations:")
-    for x, target in test_cases:
-        result = can_multiply_to.compute(x, target)
-        print(f"can_multiply_to({x}, {target}) = {result}")
-        if result:
-            can_multiply_to.add_example((x, target))
-        else:
-            can_multiply_to.add_nonexample((x, target))
-
-    # Test 3: Function with multiple outputs
-    print("\n--- Testing Function with Multiple Outputs ---")
-    add_subtract = create_multi_output_function()
-
-    # Test get_valid_parameterizations for add_subtract
-    print("\nValid parameterizations for add_subtract:")
-    valid_params = exists.get_valid_parameterizations(add_subtract)
-    print(valid_params)
-
-    # Test 3a: Quantify over first input to get can_add_subtract_to(y, sum, diff)
-    print("\nCreating can_add_subtract_to predicate by quantifying over first input...")
-    can_add_subtract_to = exists.apply(add_subtract, indices_to_quantify=[0])
-    can_add_subtract_to.name = "can_add_subtract_to"
-    can_add_subtract_to.set_computational_implementation(
-        lambda y, target_sum, target_diff: any(
-            add_subtract.compute(x, y) == (target_sum, target_diff)
-            for x in range(abs(target_sum) + abs(target_diff) + 1)
-        )
-    )
-
-    # Test computations for can_add_subtract_to
-    test_cases = [(2, 5, 1), (3, 8, 2), (2, 4, 0)]
-    print("\nTesting can_add_subtract_to computations:")
-    for y, s, d in test_cases:
-        result = can_add_subtract_to.compute(y, s, d)
-        print(f"can_add_subtract_to({y}, {s}, {d}) = {result}")
-        if result:
-            can_add_subtract_to.add_example((y, s, d))
-        else:
-            can_add_subtract_to.add_nonexample((y, s, d))
-
-    # Test 3b: Quantify over both inputs to get possible_sums_diffs(sum, diff)
-    print("\nCreating possible_sums_diffs predicate by quantifying over both inputs...")
-    possible_sums_diffs = exists.apply(add_subtract, indices_to_quantify=[0, 1])
-    possible_sums_diffs.name = "possible_sums_diffs"
-    possible_sums_diffs.set_computational_implementation(
-        lambda s, d: any(
-            add_subtract.compute(x, y) == (s, d)
-            for x in range(-abs(s) - abs(d), abs(s) + abs(d) + 1)
-            for y in range(-abs(s) - abs(d), abs(s) + abs(d) + 1)
-        )
-    )
-
-    # Test computations for possible_sums_diffs
-    test_cases = [(5, 1), (8, 2), (4, 0), (7, 3)]
-    print("\nTesting possible_sums_diffs computations:")
-    for s, d in test_cases:
-        result = possible_sums_diffs.compute(s, d)
-        print(f"possible_sums_diffs({s}, {d}) = {result}")
-        if result:
-            possible_sums_diffs.add_example((s, d))
-        else:
-            possible_sums_diffs.add_nonexample((s, d))
-
-    return (
-        is_square,
-        has_factor,
-        can_multiply_to,
-        possible_sums_diffs,
-        can_add_subtract_to,
-    )
-
-
-if __name__ == "__main__":
-    test_exists()

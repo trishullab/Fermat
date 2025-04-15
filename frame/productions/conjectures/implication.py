@@ -375,12 +375,6 @@ def test_implication():
         print("\nSymbolic form of conjecture:")
         symbolic_expr = conjecture.symbolic()
         
-        print("\nLean4 translation:")
-        print(symbolic_expr.to_lean4())
-        print("\nProlog translation:")
-        print(symbolic_expr.to_prolog())
-        print("\nZ3 translation:")
-        print(symbolic_expr.to_z3())
         
         return conjecture
     return None

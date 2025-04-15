@@ -442,12 +442,6 @@ def test_equivalence():
         print("\nSymbolic form of conjecture:")
         symbolic_expr = conjecture.symbolic()
         
-        print("\nLean4 translation:")
-        print(symbolic_expr.to_lean4())
-        print("\nProlog translation:")
-        print(symbolic_expr.to_prolog())
-        print("\nZ3 translation:")
-        print(symbolic_expr.to_z3())
     
     # Test function equivalence
     print("\nTesting function equivalence (add1 ↔ successor)...")
@@ -460,8 +454,6 @@ def test_equivalence():
         print("\nSymbolic form of function conjecture:")
         symbolic_expr = conjecture.symbolic()
 
-        print("\nLean4 translation:")
-        print(symbolic_expr.to_lean4())
         
         return conjecture
     return None
