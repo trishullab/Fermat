@@ -599,8 +599,6 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
             f"Generation time: {timestamp}",
             "\"\"\"",
             "",
-            "# TODO(George; 4/1): figure out how to keep a better database of these programs.",
-            "",
             "from frame.knowledge_base.knowledge_graph import KnowledgeGraph",
             "import math",
             "import numpy as np",
