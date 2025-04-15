@@ -1,0 +1,49 @@
+# Low settings configuration for FunSearch
+# Based on funsearch.implementation.config but with minimal resources
+
+programs_database:
+  functions_per_prompt: 1
+  num_islands: 1
+  reset_period: 3600 # 1 hour in seconds
+  cluster_sampling_temperature_init: 0.1
+  cluster_sampling_temperature_period: 30000
+samples_per_prompt: 2
+num_samplers: 1 # Single-threaded setup
+num_evaluators: 1 # Single-threaded setup
+
+# LLM Config (For frame.tools.llm_caller)
+llm:
+  model_name: "gpt-4o-mini" # Less expensive model
+  temperature: 0.8
+  top_p: 0.95
+  max_tokens: 1000 # Reduced token count
+  # API key should be set via environment variable OPENAI_API_KEY
+
+# FRAME Evaluation Settings (used by TheoryBuilderSandbox)
+# NOTE: base_theory_builder_config is now expected via command-line override or parent config
+# tb_config_path: ??? # REQUIRED: Set via command line: python -m frame.funsearch.main tb_config_path=/path/to/your/tb_config.yaml
+tb_config_path: "${hydra:runtime.cwd}/frame/configs/succ_zero_base.yaml" # Provide the default path here
+frame: 
+  evaluation_episodes_M: 1 # Reduced episodes count (M)
+  evaluation_timeout_seconds: 300 # Reduced timeout to 5 minutes
+
+# Template/Specification File
+spec_path: "${hydra:runtime.cwd}/frame/funsearch/interestingness_spec.py"
+
+# Persistence
+database_backup_path: "${hydra:runtime.output_dir}/population_backup.pkl"
+backup_frequency_seconds: 300 # Save DB every 5 minutes
+
+# Output Dirs
+output_directory: "${hydra:runtime.output_dir}"
+evaluations_dir: "${hydra:runtime.output_dir}/evaluations"
+
+# Max iterations
+iterations: 2 # Run only 3 iterations to test
+
+# Hydra settings
+hydra:
+  run:
+    dir: outputs/funsearch_runs/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  job:
+    chdir: true 
