@@ -1,12 +1,5 @@
 import pytest
-from frame.knowledge_base.entities import (
-    ConceptType,
-    NatDomain,
-    Z2,
-    Z3,
-    S3,
-)
-
+from frame.knowledge_base.entities import ConceptType
 from frame.productions.concepts.forall import ForallRule
 
 # ==============================

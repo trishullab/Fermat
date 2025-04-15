@@ -17,18 +17,17 @@ from frame.productions.concepts import (
     MapIterateRule,
     MatchRule,
     NegateRule,
-    test_compose,
-    test_exists,
-    test_map_iteration,
-    test_match,
-    test_negate
+    ForallRule,
+    ConstantRule,
+    SizeRule,
+    SpecializeRule,
 )
 
 from frame.productions.conjectures import (
     EquivalenceRule,
     ImplicationRule,
-    test_equivalence,
-    test_implication
+    NonexistenceRule,
+    ExclusivityRule,
 )
 
 __all__ = [
@@ -38,15 +37,13 @@ __all__ = [
     'MapIterateRule',
     'MatchRule',
     'NegateRule',
-    'test_compose',
-    'test_exists',
-    'test_map_iteration',
-    'test_match',
-    'test_negate',
-    
+    'ForallRule',
+    'ConstantRule',
+    'SizeRule',
+    'SpecializeRule',
     # Conjecture rules
     'EquivalenceRule',
     'ImplicationRule',
-    'test_equivalence',
-    'test_implication'
+    'NonexistenceRule',
+    'ExclusivityRule',
 ] 

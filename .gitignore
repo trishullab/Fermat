@@ -66,3 +66,7 @@ packages/
 
 outputs/
 multirun/
+
+
+# Scratch notebooks
+scratch_notebooks/
