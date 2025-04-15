@@ -1,0 +1,5 @@
+name: google/gemma-2b-it
+provider: huggingface
+temperature: 0.7
+max_tokens: 1024
+top_p: 0.95

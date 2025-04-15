@@ -20,7 +20,7 @@ policy:
   type: interestingness_guided
   params:
     concept_selection: INTERESTINGNESS
-    top_k_concepts: 10
+    top_k_concepts: 5
     temperature: 1.5
     action_selection: RULE_BASED_RANDOM
     interestingness_function_path: "/home/gtsoukal/Projects/FRAME/frame/interestingness/learning/generated_programs/hr_weighted.py"
