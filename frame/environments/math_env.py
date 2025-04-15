@@ -32,10 +32,9 @@ from frame.environments.ground_truth_entities import (
 # Define logger at the top of the file
 logger = logging.getLogger(__name__)
 
-# Timeout for rule applications in seconds
-# Can be overridden by the FRAME_RULE_TIMEOUT environment variable
-RULE_APPLICATION_TIMEOUT = float(os.environ.get('FRAME_RULE_TIMEOUT', '0.5'))
-logger.info(f"Rule application timeout set to {RULE_APPLICATION_TIMEOUT} seconds")
+# Default timeout for rule applications in seconds
+# This can be overridden by the configuration
+DEFAULT_RULE_APPLICATION_TIMEOUT = 0.5
 
 class TimeoutError(Exception):
     """Custom exception for timeout errors."""
@@ -44,6 +43,9 @@ class TimeoutError(Exception):
 def timeout_handler(signum, frame):
     """Signal handler for timeout."""
     raise TimeoutError("Rule application timed out")
+
+# Export these for use by other modules
+__all__ = ['MathEnv', 'ValidAction', 'DEFAULT_RULE_APPLICATION_TIMEOUT']
 
 @dataclass
 class ValidAction:
@@ -164,7 +166,8 @@ class MathEnv(gym.Env):
         max_steps: int = 1000,
         enumerate_actions: bool = True,
         update_ground_truth_implementations: bool = False,
-        allow_entity_removal: bool = False
+        allow_entity_removal: bool = False,
+        rule_application_timeout: float = DEFAULT_RULE_APPLICATION_TIMEOUT
     ):
         super().__init__()
         
@@ -176,6 +179,10 @@ class MathEnv(gym.Env):
         self.enumerate_actions = enumerate_actions
         self.update_ground_truth_implementations = update_ground_truth_implementations
         self.allow_entity_removal = allow_entity_removal
+        self.rule_application_timeout = rule_application_timeout
+        
+        # Log the configured timeout
+        logger.info(f"Rule application timeout set to {self.rule_application_timeout} seconds")
         
         # Initialize forbidden patterns first
         self.forbidden_patterns = self._get_forbidden_patterns()
@@ -187,7 +194,6 @@ class MathEnv(gym.Env):
         self.timeout_count = 0
         self.last_timeout_step = None
         self.timed_out_rules = {}
-        self.safety_timeout_count = 0
         
         # Initialize valid actions if enumeration is enabled
         self.valid_actions = self._compute_valid_actions() if enumerate_actions else []
@@ -218,7 +224,6 @@ class MathEnv(gym.Env):
         self.timeout_count = 0
         self.last_timeout_step = None
         self.timed_out_rules = {}
-        self.safety_timeout_count = 0
         
         # Recompute valid actions for initial state if enumeration is enabled
         if self.enumerate_actions:
@@ -269,8 +274,7 @@ class MathEnv(gym.Env):
         
         # Check if this action has already been applied (including timeouts)
         if action_obj in self.applied_actions:
-            logger.info(f"Action already applied: {action_obj}") # TODO(George; 3/28): Remove this
-            logger.info(f"Applied actions: {self.applied_actions}") # TODO(George; 3/28): Remove this
+            logger.info(f"Action already applied: {action_obj}")
             raise ValueError(f"Attempted to apply action that has already been applied or timed out: {rule.name}")
         
         # Get the actual entity objects for the input nodes
@@ -299,43 +303,17 @@ class MathEnv(gym.Env):
         start_time = time.time()
         executor = None
         
-        # Set up a safety signal timeout that's slightly longer than the executor timeout
-        # This is a backup in case the executor's timeout mechanism fails
-        backup_timeout = RULE_APPLICATION_TIMEOUT * 1.5  # 50% longer than the primary timeout
-        
-        # Save the original signal handler
-        original_handler = signal.getsignal(signal.SIGALRM)
-        signal_triggered = False
-
-        # Define a handler for the timeout signal
-        def safety_timeout_handler(signum, frame):
-            nonlocal signal_triggered
-            signal_triggered = True
-            # Cancel the future and shutdown the executor
-            if future:
-                future.cancel()
-            if executor:
-                executor.shutdown(wait=False)
-            raise TimeoutError(f"Safety timeout for rule {rule.name} after {backup_timeout} seconds")
-
         try:
-            # Register the safety timeout handler and set the alarm
-            signal.signal(signal.SIGALRM, safety_timeout_handler)
-            signal.alarm(int(backup_timeout) + 1)  # Add 1 second for safety
-            
             # Create a fresh executor for this specific rule application
             executor = ThreadPoolExecutor(max_workers=1)
                 
             # Submit the rule application task
-            logger.info(f"Applying rule {rule.name} with timeout of {RULE_APPLICATION_TIMEOUT} seconds")
+            logger.info(f"Applying rule {rule.name} with timeout of {self.rule_application_timeout} seconds")
             future = executor.submit(rule.apply, *input_entities, **action_obj.params)
                 
             # Wait for the result with timeout
             try:
-                new_entity = future.result(timeout=RULE_APPLICATION_TIMEOUT)
-                
-                # Cancel the safety alarm since we got a result in time
-                signal.alarm(0)
+                new_entity = future.result(timeout=self.rule_application_timeout)
                     
                 # Log execution time
                 execution_time = time.time() - start_time
@@ -433,11 +411,10 @@ class MathEnv(gym.Env):
             except FuturesTimeoutError:
                 # Handle timeout within the try block to ensure executor cleanup
                 execution_time = time.time() - start_time
-                logger.error(f"Rule {rule.name} timed out after {execution_time:.3f} seconds (limit: {RULE_APPLICATION_TIMEOUT}s)")
+                logger.error(f"Rule {rule.name} timed out after {execution_time:.3f} seconds (limit: {self.rule_application_timeout}s)")
                 
                 # Update timeout statistics
                 self.timeout_count += 1
-                self.safety_timeout_count += 1
                 self.last_timeout_step = self.current_step
                 if rule.name in self.timed_out_rules:
                     self.timed_out_rules[rule.name] += 1
@@ -457,46 +434,15 @@ class MathEnv(gym.Env):
                 self.applied_actions.add(action_obj)
                 
                 # Return error info
-                info['error'] = f"Rule {rule.name} timed out after {execution_time:.3f} seconds (limit: {RULE_APPLICATION_TIMEOUT}s)"
+                info['error'] = f"Rule {rule.name} timed out after {execution_time:.3f} seconds (limit: {self.rule_application_timeout}s)"
                 info['timeout'] = True  # Add a specific flag for timeouts
                 info['timeout_stats'] = {
                     'total_timeouts': self.timeout_count,
                     'timed_out_rules': self.timed_out_rules.copy()
                 }
                 
-                # Cancel safety alarm and restore original signal handler
-                signal.alarm(0)
-                
                 return self.graph, 0.0, done, False, info
                 
-        except TimeoutError as te:
-            # This is triggered by our safety signal handler
-            execution_time = time.time() - start_time
-            logger.error(f"SAFETY TIMEOUT: {te}")
-            logger.error(f"Rule {rule.name} reached safety timeout after {execution_time:.3f} seconds")
-            
-            # Update timeout statistics
-            self.timeout_count += 1
-            self.safety_timeout_count += 1
-            self.last_timeout_step = self.current_step
-            if rule.name in self.timed_out_rules:
-                self.timed_out_rules[rule.name] += 1
-            else:
-                self.timed_out_rules[rule.name] = 1
-            
-            # Add action to applied_actions to prevent it from being tried again
-            self.applied_actions.add(action_obj)
-            
-            # Return error info
-            info['error'] = f"Rule {rule.name} safety timeout after {execution_time:.3f} seconds (limit: {backup_timeout}s)"
-            info['timeout'] = True  # Add a specific flag for timeouts
-            info['safety_timeout'] = True  # Flag for the safety timeout specifically
-            info['timeout_stats'] = {
-                'total_timeouts': self.timeout_count,
-                'timed_out_rules': self.timed_out_rules.copy()
-            }
-            return self.graph, 0.0, done, False, info
-            
         except Exception as e:
             # If rule application fails, return the current state with zero reward
             error_traceback = traceback.format_exc()
@@ -516,11 +462,6 @@ class MathEnv(gym.Env):
             info['error'] = str(error_traceback)
             
             return self.graph, 0.0, done, False, info
-            
-        finally:
-            # Always cancel the alarm and restore the original signal handler
-            signal.alarm(0)
-            signal.signal(signal.SIGALRM, original_handler)
     
     def _is_forbidden_pattern(self, rule: ProductionRule, input_nodes: List[str]) -> bool:
         """
@@ -895,10 +836,6 @@ class MathEnv(gym.Env):
             logger.info(f"  Total timeouts: {self.timeout_count}")
             logger.info(f"  Last timeout step: {self.last_timeout_step}")
             logger.info(f"  Timed out rules: {self.timed_out_rules}")
-            
-            # If we have safety_timeout_count attribute, report that too
-            if hasattr(self, 'safety_timeout_count') and self.safety_timeout_count > 0:
-                logger.info(f"  Safety timeout count: {self.safety_timeout_count}")
         
         # Ensure all signals are reset
         try:
@@ -1113,7 +1050,6 @@ class MathEnv(gym.Env):
             removed_nodes = []
             removed_steps = []
             if node_type == NodeType.CONCEPT:
-                logger.info(f"Removing concept {entity_id}") # TODO(George; 3/28): Remove this
                 removed_nodes, removed_steps = self.graph.remove_concept(entity_id)
             elif node_type == NodeType.CONJECTURE:
                 removed_nodes, removed_steps = self.graph.remove_conjecture(entity_id)
@@ -1132,7 +1068,6 @@ class MathEnv(gym.Env):
                         input_nodes=step.input_node_ids,
                         params=step.parameters
                     )
-                    logger.info(f"Action checking for removal: {action}") # TODO(George; 3/28): Remove this
                     # Find and remove the matching action from applied_actions
                     matching_action = next(
                         (applied_action for applied_action in self.applied_actions
@@ -1145,11 +1080,9 @@ class MathEnv(gym.Env):
                     if matching_action:
                         self.applied_actions.remove(matching_action)
                         logger.info(f"Removed construction action from applied_actions for entity")
-            logger.info(f"Applied actions: {self.applied_actions}") # TODO(George; 3/28): Remove this
             # Update valid actions if enabled and if we're tracking them
             if update_valid_actions and self.enumerate_actions:
                 # Remove any valid actions that involve any of the removed entities
-                logger.info(f"Removed entity ids: {removed_nodes}") # TODO(George; 3/28): Remove this
                 self.valid_actions = [
                     action for action in self.valid_actions 
                     if not any(entity_id in action.input_nodes for entity_id in removed_nodes)
