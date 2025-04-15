@@ -9,7 +9,7 @@ This module coordinates the process of mathematical discovery by:
 import os
 import logging
 import importlib
-from typing import Dict, Any, Optional, List, Tuple, Union
+from typing import Dict, Any, Optional, List, Tuple, Union, Set
 from dataclasses import dataclass
 import hydra
 from omegaconf import DictConfig, OmegaConf
@@ -24,11 +24,13 @@ import atexit
 import multiprocessing
 import traceback
 from datetime import datetime
+import yaml # Needed for parsing the definition file
 
-from frame.environments.math_env import MathEnv
-from frame.policies.base import Policy
+from frame.environments.math_env import MathEnv, DEFAULT_RULE_APPLICATION_TIMEOUT
+from frame.knowledge_base.entities import DEFAULT_EXAMPLE_VERIFICATION_TIMEOUT
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType
 from frame.knowledge_base.entities import Entity
+from frame.policies.base import Policy
 from frame.productions.base import ProductionRule
 from frame.utils.experiment_utils import (
     print_discovered_entities, 
@@ -235,43 +237,47 @@ def save_checkpoint(env: MathEnv, step: int, checkpoints_dir: str, logger: loggi
     except Exception as e:
         logger.error(f"Failed to save checkpoint: {e}")
 
-def instantiate_policy(policy_config: Dict[str, Any]) -> Policy:
-    """Instantiate a policy from its configuration.
-    
-    Args:
-        policy_config: Policy configuration dictionary
-        
-    Returns:
-        An instantiated policy
-    """
+def instantiate_policy(policy_config: Union[DictConfig, Dict[str, Any]]) -> Policy:
+    """Instantiate a policy from its configuration."""
     try:
-        # Handle the case where policy_config might be directly from OmegaConf and has _target_
-        if hasattr(policy_config, '_target_') or (isinstance(policy_config, dict) and '_target_' in policy_config):
-            target = policy_config.get('_target_', policy_config['_target_'] if isinstance(policy_config, dict) else None)
-            policy_class = import_object_from_path(target)
-            # Extract kwargs excluding _target_
-            if hasattr(policy_config, 'items'):
-                kwargs = {k: v for k, v in policy_config.items() if k != '_target_'}
-            else:
-                kwargs = {k: v for k, v in OmegaConf.to_container(policy_config, resolve=True).items() if k != '_target_'}
-            return policy_class(**kwargs)
-        # Handle the case where policy_config is a dict with 'type' and 'params'
-        elif isinstance(policy_config, dict) and 'type' in policy_config:
-            policy_type = policy_config['type']
-            # Make sure policy_type is a full path that can be imported
-            if '.' not in policy_type:
-                # This is probably just a name, not a full import path - can't directly import
-                logging.error(f"Policy type must be a full import path, got: {policy_type}")
-                raise ValueError(f"Policy type must be a full import path, got: {policy_type}")
+        # If it's a DictConfig with _target_, instantiate directly or pass DictConfig
+        if isinstance(policy_config, DictConfig) and OmegaConf.select(policy_config, '_target_', default=None):
+            # Option 1: Use Hydra instantiate if available (preferred)
+            # try:
+            #     logging.debug(f"Attempting Hydra instantiation for: {policy_config._target_}")
+            #     return hydra.utils.instantiate(policy_config)
+            # except Exception as hydra_e:
+            #     logging.warning(f"Hydra instantiation failed ({hydra_e}), falling back to manual import.")
             
-            policy_params = policy_config.get('params', {})
-            policy_class = import_object_from_path(policy_type)
-            return policy_class(**policy_params)
-        # Handle case where the entire policy_config might be the Policy class itself
-        elif isinstance(policy_config, type) and issubclass(policy_config, Policy):
-            return policy_config()
+            # Option 2: Manual import and pass the DictConfig (if policy supports it)
+            target = policy_config._target_
+            policy_class = import_object_from_path(target)
+            logging.debug(f"Instantiating {target} by passing DictConfig directly")
+            # Assuming the policy class constructor can handle the DictConfig object
+            # Unpack the DictConfig into keyword arguments for the constructor
+            # Convert to a standard dict first to ensure proper unpacking
+            config_dict = OmegaConf.to_container(policy_config, resolve=True)
+            return policy_class(**config_dict) 
+
+        # Fallback/Alternative: Handle dict case with _target_
+        elif isinstance(policy_config, dict) and '_target_' in policy_config:
+            target = policy_config['_target_']
+            policy_class = import_object_from_path(target)
+            kwargs = {k: v for k, v in policy_config.items() if k != '_target_'}
+            logging.debug(f"Instantiating policy from dict: {target} with kwargs: {kwargs}")
+            return policy_class(**kwargs)
+        elif isinstance(policy_config, dict) and 'type' in policy_config:
+             # Existing logic for type/params dict
+             policy_type = policy_config['type']
+             if '.' not in policy_type:
+                 raise ValueError(f"Policy type must be a full import path, got: {policy_type}")
+             policy_params = policy_config.get('params', {})
+             policy_class = import_object_from_path(policy_type)
+             logging.debug(f"Instantiating policy from type/params dict: {policy_type} with params: {policy_params}")
+             return policy_class(**policy_params)
+
         else:
-            logging.error(f"Invalid policy configuration: {policy_config}")
+            logging.error(f"Invalid policy configuration type: {type(policy_config)} - {policy_config}")
             raise ValueError(f"Invalid policy configuration: {policy_config}")
     except Exception as e:
         logging.error(f"Error instantiating policy from config {policy_config}: {e}")
@@ -287,36 +293,135 @@ def instantiate_rules(rule_configs: Dict[str, Any]) -> List[ProductionRule]:
     Returns:
         List of instantiated production rules
     """
+    # Get a logger instance for this module
+    logger = logging.getLogger(__name__)
+    
+    logger.info(f"Instantiating rules with config: {rule_configs}")
     rules = []
     
+    # --- Strategy 1: Load from definition_file if specified --- 
+    definition_file_path = rule_configs.get('definition_file')
+    if definition_file_path:
+        logger.info(f"Attempting to load rules from definition file: {definition_file_path}")
+        try:
+            # Resolve the path using Hydra's context if necessary (might already be absolute)
+            # For simplicity, assume it's resolved correctly by Hydra/OmegaConf
+            if not os.path.exists(definition_file_path):
+                 raise FileNotFoundError(f"Rule definition file not found: {definition_file_path}")
+
+            with open(definition_file_path, 'r') as f:
+                # Use safe_load to parse the YAML structure
+                defined_rules = yaml.safe_load(f) 
+
+            if not defined_rules: 
+                 logger.warning(f"Rule definition file {definition_file_path} is empty or invalid YAML.")
+                 defined_rules = {} # Avoid errors below
+
+            # Process concepts from definition file
+            defined_concepts = defined_rules.get('concepts', [])
+            logger.info(f"Found {len(defined_concepts)} potential concept rules in definition file.")
+            for rule_name in defined_concepts:
+                 # Basic check if it looks commented out (might need more robust parsing for edge cases)
+                 if isinstance(rule_name, str) and not rule_name.strip().startswith('#'):
+                     try:
+                         target = get_full_rule_path(rule_name.strip()) # Ensure no extra whitespace
+                         rules.append(create_rule_from_target(target))
+                        #  logger.info(f"Loaded concept rule '{rule_name.strip()}' from definition file.")
+                     except Exception as e:
+                         logger.error(f"Failed to instantiate concept rule '{rule_name}' from definition file: {e}")
+                 else:
+                      logger.debug(f"Skipping commented or invalid concept rule entry: {rule_name}")
+
+            # Process conjectures from definition file
+            defined_conjectures = defined_rules.get('conjectures', [])
+            logger.info(f"Found {len(defined_conjectures)} potential conjecture rules in definition file.")
+            for rule_name in defined_conjectures:
+                 if isinstance(rule_name, str) and not rule_name.strip().startswith('#'):
+                      try:
+                         target = get_full_rule_path(rule_name.strip()) # Ensure no extra whitespace
+                         rules.append(create_rule_from_target(target))
+                         logger.info(f"Loaded conjecture rule '{rule_name.strip()}' from definition file.")
+                      except Exception as e:
+                         logger.error(f"Failed to instantiate conjecture rule '{rule_name}' from definition file: {e}")
+                 else:
+                      logger.debug(f"Skipping commented or invalid conjecture rule entry: {rule_name}")
+                      
+            # If we successfully loaded from definition file, we are done.
+            logger.info(f"Finished instantiating rules from definition file. Total rules loaded: {len(rules)}")
+            return rules
+
+        except FileNotFoundError as fnf:
+            logger.error(f"{fnf}. Falling back to other methods if configured.")
+        except yaml.YAMLError as ye:
+            logger.error(f"Error parsing rule definition file {definition_file_path}: {ye}. Falling back.")
+        except Exception as e:
+             logger.error(f"Unexpected error loading rule definition file {definition_file_path}: {e}. Falling back.", exc_info=True)
+
+    # --- Strategy 2: Use default_rules: True if definition_file wasn't used/failed ---
+    # Check for default rules flag
+    use_defaults = rule_configs.get('default_rules', False)
+    logger.info(f"Checking for default rules: default_rules={use_defaults}")
+    
+    if use_defaults:
+        logger.info("Instantiating default production rules (using RULE_PATHS).")
+        # Use the RULE_PATHS defined globally in theory_builder.py
+        for rule_name, rule_path in RULE_PATHS.items():
+            try:
+                rules.append(create_rule_from_target(rule_path))
+                logger.info(f"Successfully added default rule: {rule_name} from {rule_path}")
+            except Exception as e:
+                logger.error(f"Failed to instantiate default rule {rule_name} from {rule_path}: {e}")
+        # If default rules were loaded, return them
+        if rules: # If default rules were added, return them
+             return rules
+        else: # If default_rules was true but RULE_PATHS was empty or failed
+             logger.warning("default_rules=True but no default rules were instantiated.")
+             # Fall through to process explicit lists if any
+             
+    # --- Strategy 3: Load from explicit lists if definition_file and default_rules weren't used/failed ---
     # Process concept rules
-    concept_rules = rule_configs.get('concepts', [])
-    for rule_spec in concept_rules:
-        if isinstance(rule_spec, str):
-            target = get_full_rule_path(rule_spec)
-            rules.append(create_rule_from_target(target))
-        elif isinstance(rule_spec, dict) and '_target_' in rule_spec:
-            target = rule_spec.pop('_target_')
-            rules.append(create_rule_from_target(target, **rule_spec))
-        elif isinstance(rule_spec, dict) and 'target' in rule_spec:
-            target = get_full_rule_path(rule_spec['target'])
-            kwargs = rule_spec.get('params', {})
-            rules.append(create_rule_from_target(target, **kwargs))
+    explicit_concept_rules = rule_configs.get('concepts', [])
+    if explicit_concept_rules:
+        logger.info(f"Processing {len(explicit_concept_rules)} explicit concept rules.")
+    for rule_spec in explicit_concept_rules:
+        logger.debug(f"Attempting to instantiate concept rule: {rule_spec}")
+        try:
+            if isinstance(rule_spec, str):
+                target = get_full_rule_path(rule_spec)
+                rules.append(create_rule_from_target(target))
+            elif isinstance(rule_spec, dict) and '_target_' in rule_spec:
+                target = rule_spec.pop('_target_')
+                rules.append(create_rule_from_target(target, **rule_spec))
+            elif isinstance(rule_spec, dict) and 'target' in rule_spec:
+                target = get_full_rule_path(rule_spec['target'])
+                kwargs = rule_spec.get('params', {})
+                rules.append(create_rule_from_target(target, **kwargs))
+            logger.debug(f"Successfully instantiated concept rule: {rule_spec}")
+        except Exception as e:
+            logger.error(f"Failed to instantiate explicit concept rule {rule_spec}: {e}")
     
     # Process conjecture rules
-    conjecture_rules = rule_configs.get('conjectures', [])
-    for rule_spec in conjecture_rules:
-        if isinstance(rule_spec, str):
-            target = get_full_rule_path(rule_spec)
-            rules.append(create_rule_from_target(target))
-        elif isinstance(rule_spec, dict) and '_target_' in rule_spec:
-            target = rule_spec.pop('_target_')
-            rules.append(create_rule_from_target(target, **rule_spec))
-        elif isinstance(rule_spec, dict) and 'target' in rule_spec:
-            target = get_full_rule_path(rule_spec['target'])
-            kwargs = rule_spec.get('params', {})
-            rules.append(create_rule_from_target(target, **kwargs))
+    explicit_conjecture_rules = rule_configs.get('conjectures', [])
+    if explicit_conjecture_rules:
+        logger.info(f"Processing {len(explicit_conjecture_rules)} explicit conjecture rules.")
+    for rule_spec in explicit_conjecture_rules:
+        logger.debug(f"Attempting to instantiate conjecture rule: {rule_spec}")
+        try:
+            if isinstance(rule_spec, str):
+                target = get_full_rule_path(rule_spec)
+                rules.append(create_rule_from_target(target))
+            elif isinstance(rule_spec, dict) and '_target_' in rule_spec:
+                target = rule_spec.pop('_target_')
+                rules.append(create_rule_from_target(target, **rule_spec))
+            elif isinstance(rule_spec, dict) and 'target' in rule_spec:
+                target = get_full_rule_path(rule_spec['target'])
+                kwargs = rule_spec.get('params', {})
+                rules.append(create_rule_from_target(target, **kwargs))
+            logger.debug(f"Successfully instantiated conjecture rule: {rule_spec}")
+        except Exception as e:
+            logger.error(f"Failed to instantiate explicit conjecture rule {rule_spec}: {e}")
     
+    logger.info(f"Finished instantiating rules. Total rules loaded: {len(rules)}")
     return rules
 
 def create_initial_graph(graph_config: Dict[str, Any]) -> KnowledgeGraph:
@@ -417,9 +522,11 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
      policy_config, base_output_dir, main_seed, max_steps, checkpoint_frequency,
      save_visualizations, visualization_step_threshold) = worker_args
     
-    # Convert configs back to DictConfig if they were serialized
-    if isinstance(cfg_dict, str):
-        cfg_dict = OmegaConf.create(cfg_dict)
+    # Configs should be passed in their correct types (dicts or DictConfig)
+    # The check below is likely unnecessary if the main process handles types correctly.
+    # Remove this check:
+    # if isinstance(cfg_dict, str):
+    #     cfg_dict = OmegaConf.create(cfg_dict)
     
     try:
         # Setup directories and logging for this episode
@@ -450,12 +557,31 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
             module_logger.propagate = False
         
         try:
-            episode_logger.info(f"Episode {episode_num} worker started with seed {main_seed + episode_num}")
+            # Convert main_seed to int if it's a string to avoid type error
+            episode_logger.info(f"Episode {episode_num} worker started with seed {int(main_seed) + episode_num}")
             
             # Setup RNG for this worker
-            worker_seed = main_seed + episode_num
+            # Convert main_seed to int if it's a string to avoid type error
+            worker_seed = int(main_seed) + episode_num
             np.random.seed(worker_seed)
             worker_rng = np.random.RandomState(worker_seed)
+            
+            # Get timeout settings from config
+            rule_application_timeout = DEFAULT_RULE_APPLICATION_TIMEOUT
+            example_verification_timeout = DEFAULT_EXAMPLE_VERIFICATION_TIMEOUT
+            
+            if 'timeouts' in cfg_dict:
+                if 'rule_application' in cfg_dict['timeouts']:
+                    rule_application_timeout = cfg_dict['timeouts']['rule_application']
+                    episode_logger.info(f"Using configured rule application timeout: {rule_application_timeout} seconds")
+                
+                if 'example_verification' in cfg_dict['timeouts']:
+                    example_verification_timeout = cfg_dict['timeouts']['example_verification']
+                    episode_logger.info(f"Using configured example verification timeout: {example_verification_timeout} seconds")
+                    
+                    # Set the global example verification timeout in entities module
+                    from frame.knowledge_base.entities import set_example_verification_timeout
+                    set_example_verification_timeout(example_verification_timeout)
             
             # Create components
             # 1. Create initial graph
@@ -473,12 +599,13 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
             # Set random number generator for policy
             policy.set_rng(worker_rng)
             
-            # 4. Initialize environment
+            # 4. Initialize environment with the configured timeout
             env = MathEnv(
                 initial_graph=initial_graph,
                 production_rules=production_rules,
                 max_steps=max_steps,
-                enumerate_actions=policy.requires_enumeration
+                enumerate_actions=policy.requires_enumeration,
+                rule_application_timeout=rule_application_timeout
             )
             
             # 5. Set rules for the policy if it requires them
@@ -695,6 +822,7 @@ class TheoryBuilderConfig:
     num_workers: int = 8
     episode_timeout_seconds: int = 10
     visualization_step_threshold: Optional[int] = None
+    mark_best_episode: bool = True # Add new config flag
     # New flags for N x M evaluation
     evaluate_multiple_interestingness: bool = False # Enable N x M mode
     num_interestingness_to_generate: int = 1 # N: Functions to generate in N x M mode
@@ -756,7 +884,8 @@ class TheoryBuilder:
         
         # 3. Store policy configuration (reflecting any changes from _maybe_generate...)
         # Use the potentially modified cfg object to get the latest policy config
-        self.policy_config = OmegaConf.to_container(cfg.policy, resolve=True)
+        # Store as DictConfig
+        self.policy_config = copy.deepcopy(cfg.policy) # Keep as DictConfig
         
         # Log the interestingness function being used if available (only in standard mode)
         if self.interestingness_function_path:
@@ -888,9 +1017,13 @@ class TheoryBuilder:
             logging.info(f"Average reward: {standard_results['avg_reward']:.4f}")
             logging.info(f"Completed: {standard_results['completed_episodes']}, Failed: {standard_results['failed_episodes']}, Timeout: {standard_results['timeout_episodes']}")
             
-            # Also mark the best episode globally in standard mode
-            if standard_results.get("best_episode_details"):
-                 self._mark_best_episode_global(standard_results["best_episode_details"])
+            # Also mark the best episode globally in standard mode, ONLY IF more than one episode was run AND marking is enabled
+            if self.config.mark_best_episode and self.config.num_episodes > 1 and standard_results.get("best_episode_details"):
+                self._mark_best_episode_global(standard_results["best_episode_details"])
+            elif not self.config.mark_best_episode:
+                logging.info("Skipping global best episode marking as mark_best_episode is False.")
+            elif self.config.num_episodes <= 1:
+                logging.info("Skipping best episode marking as only one episode was run.")
 
             # Return the average reward from the standard run
             return standard_results['avg_reward']
@@ -927,7 +1060,8 @@ class TheoryBuilder:
             # In standard mode (function_index=0), this is just episode index m and seed+m
             global_episode_num = function_index * self.config.num_episodes + m
             # Use main seed + global episode number for unique, deterministic worker seeds
-            worker_seed = self.config.seed + global_episode_num 
+            # Convert seed to int if it's a string to avoid type error
+            worker_seed = int(self.config.seed) + global_episode_num 
             
             args = (
                 global_episode_num,  # Use globally unique episode number for logs/dirs
@@ -969,25 +1103,126 @@ class TheoryBuilder:
                     except multiprocessing.TimeoutError:
                         logging.error(f"(Eval Func {function_index+1}) Episode {local_episode_index + 1} (Global: {global_ep_num}) timed out after {self.config.episode_timeout_seconds} seconds")
                         # Append a timeout error dict
-                        results.append({
+                        timeout_result = {
                             "episode_num": global_ep_num,
                             "reward": 0.0,
                             "status": "timeout",
                             "error": f"Timed out after {self.config.episode_timeout_seconds} seconds"
-                        })
+                        }
+                        results.append(timeout_result)
+                        
+                        # Create and write to the episode's log file directly 
+                        # (since the worker process didn't get to create it properly)
+                        try:
+                            # Set up episode directories if they don't exist yet
+                            episode_dirs = setup_episode_directories(base_output_dir, global_ep_num)
+                            
+                            # Create a log file message
+                            log_file = os.path.join(episode_dirs['logs_dir'], f"episode_{global_ep_num}.log")
+                            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S,%f")[:-3]
+                            timeout_message = (
+                                f"{timestamp} - ERROR - Episode {global_ep_num} timed out after {self.config.episode_timeout_seconds} seconds\n"
+                                f"{timestamp} - ERROR - Worker process was terminated without completing the episode\n"
+                                f"{timestamp} - ERROR - No results were collected for this episode due to timeout\n"
+                                f"{timestamp} - INFO - Timeout threshold: {self.config.episode_timeout_seconds} seconds\n"
+                            )
+                            
+                            # Check if the log file already exists and has content
+                            file_exists = os.path.exists(log_file) and os.path.getsize(log_file) > 0
+                            
+                            # Write to the log file in append mode to preserve any existing logs
+                            with open(log_file, 'a') as f:
+                                # Add a separator if the file already exists
+                                if file_exists:
+                                    f.write("\n\n" + "="*80 + "\n")
+                                    f.write(f"{timestamp} - WARN - Log file already contained content - appending timeout information\n")
+                                f.write(timeout_message)
+                            
+                            # Include the logs_dir in the result
+                            timeout_result["logs_dir"] = episode_dirs["logs_dir"]
+                            timeout_result["episode_dir"] = episode_dirs["episode_dir"]
+                            
+                            logging.info(f"Created timeout log file at {log_file}")
+                        except Exception as log_error:
+                            logging.error(f"Failed to create timeout log file: {log_error}")
+                            
                     except Exception as e:
                         logging.error(f"(Eval Func {function_index+1}) Error getting result for episode {local_episode_index + 1} (Global: {global_ep_num}): {e}")
                         # Append a failure dict
-                        results.append({
+                        failure_result = {
                             "episode_num": global_ep_num,
                             "reward": 0.0,
                             "status": "failed",
                             "error": str(e),
                             "traceback": traceback.format_exc()
-                        })
+                        }
+                        results.append(failure_result)
+                        
+                        # Create and write to the episode's log file directly
+                        try:
+                            # Set up episode directories if they don't exist yet
+                            episode_dirs = setup_episode_directories(base_output_dir, global_ep_num)
+                            
+                            # Create a log file message
+                            log_file = os.path.join(episode_dirs['logs_dir'], f"episode_{global_ep_num}.log")
+                            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S,%f")[:-3]
+                            error_trace = traceback.format_exc()
+                            error_message = (
+                                f"{timestamp} - ERROR - Episode {global_ep_num} failed with error: {str(e)}\n"
+                                f"{timestamp} - ERROR - Worker process encountered an exception\n"
+                                f"{timestamp} - ERROR - Traceback:\n{error_trace}\n"
+                                f"{timestamp} - ERROR - No results were collected for this episode due to failure\n"
+                            )
+                            
+                            # Check if the log file already exists and has content
+                            file_exists = os.path.exists(log_file) and os.path.getsize(log_file) > 0
+                            
+                            # Write to the log file in append mode to preserve any existing logs
+                            with open(log_file, 'a') as f:
+                                # Add a separator if the file already exists
+                                if file_exists:
+                                    f.write("\n\n" + "="*80 + "\n")
+                                    f.write(f"{timestamp} - WARN - Log file already contained content - appending error information\n")
+                                f.write(error_message)
+                            
+                            # Include the logs_dir in the result
+                            failure_result["logs_dir"] = episode_dirs["logs_dir"]
+                            failure_result["episode_dir"] = episode_dirs["episode_dir"]
+                            
+                            logging.info(f"Created error log file at {log_file}")
+                        except Exception as log_error:
+                            logging.error(f"Failed to create error log file: {log_error}")
         except Exception as pool_error:
              logging.error(f"(Eval Func {function_index+1}) Error occurred during multiprocessing pool execution: {pool_error}")
              logging.error(traceback.format_exc())
+             
+             # Create a special global error log file for the pool error
+             try:
+                 pool_error_log_file = os.path.join(base_output_dir, f"pool_error_{get_timestamp()}.log")
+                 timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S,%f")[:-3]
+                 error_trace = traceback.format_exc()
+                 error_message = (
+                     f"{timestamp} - CRITICAL - Pool execution failed for function {function_index + 1} evaluation\n"
+                     f"{timestamp} - CRITICAL - Error: {str(pool_error)}\n"
+                     f"{timestamp} - CRITICAL - This is a severe failure that affected multiple episodes\n"
+                     f"{timestamp} - CRITICAL - Traceback:\n{error_trace}\n"
+                 )
+                 
+                 # Check if the log file already exists and has content
+                 file_exists = os.path.exists(pool_error_log_file) and os.path.getsize(pool_error_log_file) > 0
+                 
+                 # Write to the log file in append mode to preserve any existing logs
+                 with open(pool_error_log_file, 'a') as f:
+                     # Add a separator if the file already exists
+                     if file_exists:
+                         f.write("\n\n" + "="*80 + "\n")
+                         f.write(f"{timestamp} - WARN - Log file already contained content - appending pool error information\n")
+                     f.write(error_message)
+                 
+                 logging.error(f"Created pool error log file at {pool_error_log_file}")
+             except Exception as log_error:
+                 logging.error(f"Failed to create pool error log file: {log_error}")
+             
              # Return a failure status for the whole evaluation if the pool fails
              return {
                  "function_index": function_index, "status": "evaluation_pool_failed", "error": str(pool_error),
@@ -1032,10 +1267,15 @@ class TheoryBuilder:
                     logging.error(f"Traceback for failed episode {global_ep_num}:\n{result['traceback']}")
         
         # Mark best episode directory *locally* within this function's base_output_dir
-        if best_episode_result_local:
+        # ONLY IF more than one episode was run for this function evaluation AND marking is enabled
+        if self.config.mark_best_episode and num_episodes_to_run > 1 and best_episode_result_local:
             # Pass the result dictionary which contains the path
             self._mark_best_episode_local(best_episode_result_local) 
             # The path within best_episode_result_local should now be updated if successful
+        elif not self.config.mark_best_episode:
+            logging.info(f"(Eval Func {function_index+1}) Skipping local best episode marking as mark_best_episode is False.")
+        elif num_episodes_to_run <= 1:
+            logging.info(f"(Eval Func {function_index+1}) Skipping local best episode marking as only one episode was run for this evaluation.")
         
         # Calculate average reward for this function run
         avg_reward = total_reward_for_func / completed_episodes if completed_episodes > 0 else 0.0
@@ -1186,6 +1426,9 @@ class TheoryBuilder:
 
     def _process_config(self, cfg: DictConfig) -> TheoryBuilderConfig:
         """Process Hydra config into internal config."""
+        # -- Log type of incoming cfg --
+        logging.debug(f"_process_config received cfg of type: {type(cfg)}")
+
         # Set defaults for optional parameters
         num_episodes = 1 # Default M
         checkpoint_frequency = 10
@@ -1199,6 +1442,8 @@ class TheoryBuilder:
         # Defaults for N x M mode
         evaluate_multiple_interestingness = False
         num_interestingness_to_generate = 1 # Default N
+        # Default for marking best episode
+        mark_best_episode = True
         
         # Extract values from configuration if available
         # Use OmegaConf.select to safely access nested attributes with defaults
@@ -1206,6 +1451,12 @@ class TheoryBuilder:
         logging_cfg = OmegaConf.select(cfg, 'logging', default={})
         output_cfg = OmegaConf.select(cfg, 'output', default={})
         policy_cfg = OmegaConf.select(cfg, 'policy', default={})
+        
+        # -- Log types of extracted configs --
+        logging.debug(f"Type of experiment_cfg: {type(experiment_cfg)}")
+        logging.debug(f"Type of logging_cfg: {type(logging_cfg)}")
+        logging.debug(f"Type of output_cfg: {type(output_cfg)}")
+        logging.debug(f"Type of policy_cfg: {type(policy_cfg)}")
 
         # Standard params
         num_episodes = OmegaConf.select(experiment_cfg, 'num_episodes', default=num_episodes)
@@ -1224,6 +1475,7 @@ class TheoryBuilder:
         print_graph = OmegaConf.select(output_cfg, 'print_graph', default=print_graph)
         save_visualizations = OmegaConf.select(output_cfg, 'save_visualizations', default=save_visualizations)
         visualization_step_threshold = OmegaConf.select(output_cfg, 'visualization_step_threshold', default=visualization_step_threshold)
+        mark_best_episode = OmegaConf.select(output_cfg, 'mark_best_episode', default=mark_best_episode) # Read the new flag
             
         # Determine policy type/target safely
         policy_type = OmegaConf.select(policy_cfg, 'type', default=None)
@@ -1248,7 +1500,8 @@ class TheoryBuilder:
             visualization_step_threshold=visualization_step_threshold,
             # N x M flags
             evaluate_multiple_interestingness=evaluate_multiple_interestingness,
-            num_interestingness_to_generate=num_interestingness_to_generate
+            num_interestingness_to_generate=num_interestingness_to_generate,
+            mark_best_episode=mark_best_episode # Pass the flag to the config object
         )
 
         # Log the mode being used
