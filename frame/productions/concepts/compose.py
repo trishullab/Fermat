@@ -781,8 +781,7 @@ class ComposeRule(ProductionRule):
             return Z3Program(
                 "result1 := Exec($result1);\n"
                 "result2 := Exec($result2);\n"
-                "result := And(result1, result2);\n"
-                "return result", 
+                "return And(result1, result2)", 
                 result1 = result1,
                 result2 = result2
             )

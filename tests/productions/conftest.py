@@ -47,6 +47,11 @@ def square():
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=1,
         ),
+        z3_translation=lambda x: Z3Program(
+            f"x := Exec($x);\n"
+            f"return x*x",
+            x=x,
+        ),
     )
     # Add examples for 0 through 19
     # Note(Sabrina; 3/30): test_constant.py requires largest example (19, 361)
@@ -72,6 +77,12 @@ def is_square():
             concept_type=ConceptType.PREDICATE,
             component_types=(ExampleType.NUMERIC,),
             input_arity=1,
+        ),
+        z3_translation=lambda n: Z3Program(
+            f"fn := Exec($n);\n"
+            f"x := NatVar();\n"
+            f"return Exists(x, fn  == x * x)",
+            n=n,
         ),
     )
     # Add examples for perfect squares 0 through 16
@@ -451,6 +462,11 @@ def add2():
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=1,
         ),
+        z3_translation=lambda x: Z3Program(
+            f"a := Exec($x);\n"
+            f"return a + 2",
+            x=x,
+        ),
     )
     # Add examples for 0 through 9
     for i in range(10):
@@ -470,6 +486,11 @@ def add3():
             concept_type=ConceptType.FUNCTION,
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=1,
+        ),
+        z3_translation=lambda x: Z3Program(
+            f"a := Exec($x);\n"
+            f"return a + 3",
+            x=x,
         ),
     )
     # Add examples for 0 through 9
