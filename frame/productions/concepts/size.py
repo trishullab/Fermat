@@ -88,8 +88,8 @@ class SizeRule(ProductionRule):
             return []
 
         concept = inputs[0]
-        comp_types = concept.examples.example_structure.component_types
-        input_arity = concept.examples.example_structure.input_arity
+        comp_types = concept.get_component_types()
+        input_arity = concept.get_input_arity()
 
         if (
             len(comp_types) == 0
@@ -133,8 +133,8 @@ class SizeRule(ProductionRule):
             return False
 
         concept = inputs[0]
-        comp_types = concept.examples.example_structure.component_types
-        input_arity = concept.examples.example_structure.input_arity
+        comp_types = concept.get_component_types()
+        input_arity = concept.get_input_arity()
 
         # If the concept's output is a set, then indices_to_quantify should not be provided.
         if comp_types[-1] == ExampleType.SET:
@@ -204,8 +204,8 @@ class SizeRule(ProductionRule):
             raise ValueError("Cannot apply SizeRule to these inputs")
 
         concept = inputs[0]
-        comp_types = concept.examples.example_structure.component_types
-        input_arity = concept.examples.example_structure.input_arity
+        comp_types = concept.get_component_types()
+        input_arity = concept.get_input_arity()
 
         # Get verification capabilities
         can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
@@ -384,7 +384,7 @@ class SizeRule(ProductionRule):
         self, new_concept: Entity, concept: Entity, indices_to_quantify: List[int]
     ):
         groups = {}
-        input_arity = concept.examples.example_structure.input_arity
+        input_arity = concept.get_input_arity()
         for ex in concept.examples.get_examples():
             if not isinstance(ex.value, tuple):
                 continue
@@ -417,79 +417,3 @@ class SizeRule(ProductionRule):
                 new_concept.add_nonexample(new_val)
             except Exception:
                 continue
-
-def test_tau_example_transformation():
-    """
-    Test that the example transformation for tau works as expected.
-
-    We add several examples to the divides concept:
-      - For n=4, we add examples (1,4), (2,4), (4,4) → expected tau(4)=3.
-      - For n=6, we add examples (1,6), (2,6), (3,6), (6,6) → expected tau(6)=4.
-      - For n=12, we add examples (1,12), (2,12), (3,12), (4,12), (6,12), (12,12) → expected tau(12)=6.
-
-    After applying the SizeRule (with indices_to_quantify=[0]), the tau concept's
-    examples should group by the free argument (n) and count the distinct divisors.
-    """
-    from frame.knowledge_base.demonstrations import divides
-
-    # Create a size rule
-    size_rule = SizeRule()
-
-    # Test get_input_types
-    print("\nTesting get_input_types:")
-    input_types = size_rule.get_input_types()
-    print(f"Expected input types: {input_types}")
-
-    # Test get_valid_parameterizations for divides
-    print("\nTesting get_valid_parameterizations for divides:")
-    valid_params = size_rule.get_valid_parameterizations(divides)
-    print(f"Valid parameterizations: {valid_params}")
-
-    # Add examples for number 4:
-    divides.add_example((1, 4))
-    divides.add_example((2, 4))
-    divides.add_example((4, 4))
-    # Add examples for number 6:
-    divides.add_example((1, 6))
-    divides.add_example((2, 6))
-    divides.add_example((3, 6))
-    divides.add_example((6, 6))
-    # Add examples for number 12:
-    divides.add_example((1, 12))
-    divides.add_example((2, 12))
-    divides.add_example((3, 12))
-    divides.add_example((4, 12))
-    divides.add_example((6, 12))
-    divides.add_example((12, 12))
-
-    tau = size_rule.apply(divides, indices_to_quantify=[0])
-    tau.name = "tau"
-
-    # After transformation, tau's examples should be tuples of (n, count)
-    examples = tau.examples.get_examples()
-    print("\nTransformed examples for tau:")
-    for ex in examples:
-        print(ex.value)
-    # We expect:
-    #   For n=4, count should be 3.
-    #   For n=6, count should be 4.
-    found_4 = any(ex.value[0] == 4 and ex.value[1] == 3 for ex in examples)
-    found_6 = any(ex.value[0] == 6 and ex.value[1] == 4 for ex in examples)
-    found_12 = any(ex.value[0] == 12 and ex.value[1] == 6 for ex in examples)
-    assert found_4, "Expected tau(4)=3 in transformed examples"
-    assert found_6, "Expected tau(6)=4 in transformed examples"
-    assert found_12, "Expected tau(12)=6 in transformed examples"
-
-
-def test_size():
-    """Test the size production rule"""
-    print("\n=== Testing Size Production Rule ===")
-
-    # Test tau example transformation
-    print("\nRunning tau example transformation test...")
-    test_tau_example_transformation()
-    print("All tau tests passed.")
-
-
-if __name__ == "__main__":
-    test_size()

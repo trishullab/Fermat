@@ -45,12 +45,14 @@ from contextlib import contextmanager
 from frame.provers.base_prover import ProofResult
 from frame.provers.proof import Proof
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
-
+import typing
 from frame.utils.logging import logger
+
 
 # Default timeout for example verification (in seconds)
 # This can be overridden by the configuration
 DEFAULT_EXAMPLE_VERIFICATION_TIMEOUT = 0.01
+
 
 # Global setting for example verification timeout
 # This will be set from configuration if available
@@ -75,44 +77,19 @@ __all__ = ['Concept', 'Conjecture', 'Theorem', 'Entity', 'ConceptType',
 # =============================================================================
 
 
-class Context:
-    """Tracks bound variables and other context during expression manipulation"""
-
-    def __init__(self):
-        self.bound_vars = set()
-        self.var_counter = {}  # Maps base names to count of usage
-
-    def is_bound(self, var: str) -> bool:
-        return var in self.bound_vars
-
-    def add_bound_var(self, var: str):
-        self.bound_vars.add(var)
-
-    def remove_bound_var(self, var: str):
-        self.bound_vars.remove(var)
-
-    def get_fresh_var(self, base: str) -> str:
-        """Returns a fresh variable name based on the base name"""
-        count = self.var_counter.get(base, 0)
-        self.var_counter[base] = count + 1
-        if count == 0:
-            return base
-        return f"{base}_{count}"
-
-
 class Expression(ABC):
     @abstractmethod
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         """Return a Lean 4 representation."""
         pass
 
     @abstractmethod
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         """Return a Prolog representation."""
         pass
 
     @abstractmethod
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         """Return a Z3 (Python API or SMT-LIB) representation."""
         pass
 
@@ -123,14 +100,14 @@ class Var(Expression):
     def __init__(self, name: str):
         self.name = name
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         return self.name
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         # In Prolog, atoms are lowercase
         return self.name.lower()
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         return self.name
 
 
@@ -147,47 +124,14 @@ class ConceptApplication(Expression):
             return None  # Skip ExampleType values
         return arg
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        if optimize and self.concept._lean4:
-            translated_args = [
-                (
-                    arg.to_lean4(optimize, ctx)
-                    if isinstance(arg, Expression)
-                    else str(self._filter_example_type(arg))
-                )
-                for arg in self.args
-            ]
-            filtered_args = [arg for arg in translated_args if arg is not None]
-            return self.concept._lean4(*filtered_args)
-        return self.concept.symbolic(*self.args).to_lean4(optimize, ctx)
+    def to_lean4(self) -> str:
+        raise NotImplementedError("to_lean4 is not yet implemented")
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        if optimize and self.concept._prolog:
-            translated_args = [
-                (
-                    arg.to_prolog(optimize, ctx)
-                    if isinstance(arg, Expression)
-                    else str(self._filter_example_type(arg))
-                )
-                for arg in self.args
-            ]
-            filtered_args = [arg for arg in translated_args if arg is not None]
-            return self.concept._prolog(*filtered_args)
-        return self.concept.symbolic(*self.args).to_prolog(optimize, ctx)
+    def to_prolog(self) -> str:
+        raise NotImplementedError("to_prolog is not yet implemented")
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        if optimize and self.concept._z3:
-            translated_args = [
-                (
-                    arg.to_z3(optimize, ctx)
-                    if isinstance(arg, Expression)
-                    else str(self._filter_example_type(arg))
-                )
-                for arg in self.args
-            ]
-            filtered_args = [arg for arg in translated_args if arg is not None]
-            return self.concept._z3(*filtered_args)
-        return self.concept.symbolic(*self.args).to_z3(optimize, ctx)
+    def to_z3(self) -> str:
+        raise NotImplementedError("to_z3 is not yet implemented")
 
 
 # =============================================================================
@@ -201,14 +145,14 @@ class PropVar(Var):
     def __init__(self, name: str):
         super().__init__(name)
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         return self.name
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         # In Prolog, atoms are lowercase
         return self.name.lower()
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         return self.name
 
 
@@ -216,14 +160,14 @@ class Not(Expression):
     def __init__(self, expr: Expression):
         self.expr = expr
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"(¬ {self.expr.to_lean4(optimize, ctx)})"
+    def to_lean4(self) -> str:
+        return f"(¬ {self.expr.to_lean4()})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"not({self.expr.to_prolog(optimize, ctx)})"
+    def to_prolog(self) -> str:
+        return f"not({self.expr.to_prolog()})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"Not({self.expr.to_z3(optimize, ctx)})"
+    def to_z3(self) -> str:
+        return f"n := Exec({self.expr.to_z3()});\n" f"return Not(n)"
 
 
 class And(Expression):
@@ -231,20 +175,22 @@ class And(Expression):
         self.left = left
         self.right = right
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        left = self.left.to_lean4(optimize, ctx)
-        right = self.right.to_lean4(optimize, ctx)
+    def to_lean4(self) -> str:
+        left = self.left.to_lean4()
+        right = self.right.to_lean4()
         return f"({left} ∧ {right})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        left = self.left.to_prolog(optimize, ctx)
-        right = self.right.to_prolog(optimize, ctx)
+    def to_prolog(self) -> str:
+        left = self.left.to_prolog()
+        right = self.right.to_prolog()
         return f"({left}, {right})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        left = self.left.to_z3(optimize, ctx)
-        right = self.right.to_z3(optimize, ctx)
-        return f"And({left}, {right})"
+    def to_z3(self) -> str:
+        return (
+            f"left := Exec({self.left.to_z3()});\n"
+            f"right := Exec({self.right.to_z3()});\n"
+            f"return And(left, right)"
+        )
 
 
 class Or(Expression):
@@ -252,15 +198,17 @@ class Or(Expression):
         self.left = left
         self.right = right
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"({self.left.to_lean4(optimize, ctx)} ∨ {self.right.to_lean4(optimize, ctx)})"
+    def to_lean4(self) -> str:
+        return f"({self.left.to_lean4()} ∨ {self.right.to_lean4()})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"({self.left.to_prolog(optimize, ctx)}; {self.right.to_prolog(optimize, ctx)})"
+    def to_prolog(self) -> str:
+        return f"({self.left.to_prolog()}; {self.right.to_prolog()})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         return (
-            f"Or({self.left.to_z3(optimize, ctx)}, {self.right.to_z3(optimize, ctx)})"
+            f"left := Exec({self.left.to_z3()});\n"
+            f"right := Exec({self.right.to_z3()});\n"
+            f"return Or(left, right)"
         )
 
 
@@ -269,15 +217,19 @@ class Implies(Expression):
         self.antecedent = antecedent
         self.consequent = consequent
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"({self.antecedent.to_lean4(optimize, ctx)} → {self.consequent.to_lean4(optimize, ctx)})"
+    def to_lean4(self) -> str:
+        return f"({self.antecedent.to_lean4()} → {self.consequent.to_lean4()})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         # Note: Prolog does not have a direct "implies" operator.
-        return f"implies({self.antecedent.to_prolog(optimize, ctx)}, {self.consequent.to_prolog(optimize, ctx)})"
+        return f"implies({self.antecedent.to_prolog()}, {self.consequent.to_prolog()})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"Implies({self.antecedent.to_z3(optimize, ctx)}, {self.consequent.to_z3(optimize, ctx)})"
+    def to_z3(self) -> str:
+        return (
+            f"antecedent := Exec({self.antecedent.to_z3()});\n"
+            f"consequent := Exec({self.consequent.to_z3()});\n"
+            f"return Implies(antecedent, consequent)"
+        )
 
 
 # =============================================================================
@@ -296,20 +248,27 @@ class Forall(Expression):
         self.iterable = iterable
         self.body = body
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        iterable = self.iterable.to_lean4(optimize, ctx)
-        body = self.body.to_lean4(optimize, ctx)
+    def to_lean4(self) -> str:
+        iterable = self.iterable.to_lean4()
+        body = self.body.to_lean4()
         return f"(∀ {self.var} : {iterable}, {body})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        iterable = self.iterable.to_prolog(optimize, ctx)
-        body = self.body.to_prolog(optimize, ctx)
+    def to_prolog(self) -> str:
+        iterable = self.iterable.to_prolog()
+        body = self.body.to_prolog()
         return f"forall({self.var}, {iterable}, {body})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        iterable = self.iterable.to_z3(optimize, ctx)
-        body = self.body.to_z3(optimize, ctx)
-        return f"(forall (({self.var} {iterable})) {body})"
+    def to_z3(self) -> str:
+        if isinstance(self.iterable, NatDomain):
+            return (
+                f"{self.var} := NatVar();\n"
+                f"body := Exec({self.body.to_z3()});\n"
+                f"return ForAll({self.var}, body)"
+            )
+        else:
+            raise NotImplementedError(
+                f"to_z3 is not yet implemented for this iterable: {self.iterable}"
+            )
 
 
 class Exists(Expression):
@@ -318,20 +277,27 @@ class Exists(Expression):
         self.domain = domain
         self.body = body
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        domain = self.domain.to_lean4(optimize, ctx)
-        body = self.body.to_lean4(optimize, ctx)
+    def to_lean4(self) -> str:
+        domain = self.domain.to_lean4()
+        body = self.body.to_lean4()
         return f"(∃ {self.var} : {domain}, {body})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        domain = self.domain.to_prolog(optimize, ctx)
-        body = self.body.to_prolog(optimize, ctx)
+    def to_prolog(self) -> str:
+        domain = self.domain.to_prolog()
+        body = self.body.to_prolog()
         return f"exists({self.var}, {domain}, {body})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        domain = self.domain.to_z3(optimize, ctx)
-        body = self.body.to_z3(optimize, ctx)
-        return f"(exists (({self.var} {domain})) {body})"
+    def to_z3(self) -> str:
+        if isinstance(self.domain, NatDomain):
+            return (
+                f"{self.var} := NatVar();\n"
+                f"body := Exec({self.body.to_z3()});\n"
+                f"return Exists({self.var}, body)"
+            )
+        else:
+            raise NotImplementedError(
+                f"to_z3 is not yet implemented for this domain: {self.domain}"
+            )
 
 
 # =============================================================================
@@ -361,33 +327,35 @@ class Set(Expression):
         self.elements = elements
         self.predicate = predicate
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         if self.elements is not None:
-            elems = ", ".join(e.to_lean4(optimize, ctx) for e in self.elements)
+            elems = ", ".join(e.to_lean4() for e in self.elements)
             return f"{{" + elems + "}}"
         else:
             # Use Lean's set comprehension syntax
             var = self.predicate.var_name
-            body = self.predicate.body.to_lean4(optimize, ctx)
-            return f"{{x : {self.domain.to_lean4(optimize, ctx)} | {body}}}"
+            body = self.predicate.body.to_lean4()
+            return f"{{x : {self.domain.to_lean4()} | {body}}}"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         if self.elements is not None:
-            elems = ", ".join(e.to_prolog(optimize, ctx) for e in self.elements)
+            elems = ", ".join(e.to_prolog() for e in self.elements)
             return f"[{elems}]"
         else:
             var = self.predicate.var_name
-            body = self.predicate.body.to_prolog(optimize, ctx)
+            body = self.predicate.body.to_prolog()
             return f"findall(X, ({body}), Set)"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         if self.elements is not None:
-            elems = ", ".join(e.to_z3(optimize, ctx) for e in self.elements)
-            return f"(const_array Int Bool {elems})"
+            # For explicit sets, create a Z3 array and set membership for each element
+            elems = ", ".join(e.to_z3() for e in self.elements)
+            return f"(let ((s (Array Int Bool))) (and {' '.join(f'(= (select s {e.to_z3()}) true)' for e in self.elements)}))"
         else:
+            # For predicate-defined sets, use Z3's set comprehension
             var = self.predicate.var_name
-            body = self.predicate.body.to_z3(optimize, ctx)
-            return f"(lambda (({var} {self.domain.to_z3(optimize, ctx)})) {body})"
+            body = self.predicate.body.to_z3()
+            return f"(lambda ((x Int)) {body})"
 
     def evaluate(self) -> Optional[set]:
         """
@@ -414,13 +382,13 @@ class Set(Expression):
 class SetDomain(Expression):
     """Represents the domain/type of sets"""
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         return "Set"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         return "set"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         return "(Array Int Bool)"  # Z3 represents sets as arrays of booleans
 
 
@@ -433,14 +401,14 @@ class TupleDomain(Expression):
     def __init__(self, domains: Tuple["Entity", ...]):
         self.domains = domains
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return " × ".join(d.to_lean4(optimize, ctx) for d in self.domains)
+    def to_lean4(self, ctx: Optional[Any] = None) -> str:
+        return " × ".join(d.to_lean4() for d in self.domains)
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return f"tuple_domain({', '.join(d.to_prolog(optimize, ctx) for d in self.domains)})"
+    def to_prolog(self, ctx: Optional[Any] = None) -> str:
+        return f"tuple_domain({', '.join(d.to_prolog() for d in self.domains)})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return f"(tuple {' '.join(d.to_z3(optimize, ctx) for d in self.domains)})"
+    def to_z3(self, ctx: Optional[Any] = None) -> str:
+        return f"(tuple {' '.join(d.to_z3() for d in self.domains)})"
 
 
 class In(Expression):
@@ -450,14 +418,14 @@ class In(Expression):
         self.element = element
         self.set_expr = set_expr
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"({self.element.to_lean4(optimize, ctx)} ∈ {self.set_expr.to_lean4(optimize, ctx)})"
+    def to_lean4(self) -> str:
+        return f"({self.element.to_lean4()} ∈ {self.set_expr.to_lean4()})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"member({self.element.to_prolog(optimize, ctx)}, {self.set_expr.to_prolog(optimize, ctx)})"
+    def to_prolog(self) -> str:
+        return f"member({self.element.to_prolog()}, {self.set_expr.to_prolog()})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"(select {self.set_expr.to_z3(optimize, ctx)} {self.element.to_z3(optimize, ctx)})"
+    def to_z3(self) -> str:
+        return f"(select {self.set_expr.to_z3()} {self.element.to_z3()})"
 
 
 class SetCardinality(Expression):
@@ -470,16 +438,16 @@ class SetCardinality(Expression):
             )
         self.set = set_expr
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        set_str = self.set.to_lean4(optimize, ctx)
+    def to_lean4(self) -> str:
+        set_str = self.set.to_lean4()
         return f"(Finset.card {set_str})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        set_str = self.set.to_prolog(optimize, ctx)
+    def to_prolog(self) -> str:
+        set_str = self.set.to_prolog()
         return f"length({set_str}, Len)"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        set_str = self.set.to_z3(optimize, ctx)
+    def to_z3(self) -> str:
+        set_str = self.set.to_z3()
         return f"(card {set_str})"
 
     def evaluate(self) -> Optional[int]:
@@ -515,16 +483,16 @@ class SetSum(Expression):
             raise TypeError("SetSum can only be applied to set-valued expressions")
         self.set_expr = set_expr
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        set_str = self.set_expr.to_lean4(optimize, ctx)
+    def to_lean4(self) -> str:
+        set_str = self.set_expr.to_lean4()
         return f"(Finset.sum {set_str} id)"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        set_str = self.set_expr.to_prolog(optimize, ctx)
+    def to_prolog(self) -> str:
+        set_str = self.set_expr.to_prolog()
         return f"sum_list({set_str}, Sum)"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        set_str = self.set_expr.to_z3(optimize, ctx)
+    def to_z3(self) -> str:
+        set_str = self.set_expr.to_z3()
         return f"(sum_set {set_str})"
 
     def evaluate(self) -> Optional[int]:
@@ -558,13 +526,13 @@ class SetSum(Expression):
 
 
 class Zero(Expression):
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         return "0"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         return "zero"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         return "0"
 
 
@@ -572,14 +540,17 @@ class Succ(Expression):
     def __init__(self, n: Expression):
         self.n = n
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"(succ {self.n.to_lean4(optimize, ctx)})"
+    def to_lean4(self) -> str:
+        return f"(succ {self.n.to_lean4()})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"succ({self.n.to_prolog(optimize, ctx)})"
+    def to_prolog(self) -> str:
+        return f"succ({self.n.to_prolog()})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"(succ {self.n.to_z3(optimize, ctx)})"
+    def to_z3(self) -> str:
+        return (
+            f"n := Exec({self.n.to_z3()});\n" 
+            f"return n + 1"
+        )
 
 
 class Nat(Expression):
@@ -590,14 +561,14 @@ class Nat(Expression):
             raise ValueError("Natural numbers must be non-negative integers")
         self.value = value
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         return str(self.value)  # Direct number representation
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         return str(self.value)
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return str(self.value)
+    def to_z3(self) -> str:
+        return f"n := {self.value};\n" f"return n"
 
     def evaluate(self) -> int:
         return self.value
@@ -606,38 +577,39 @@ class Nat(Expression):
 class NatDomain(Expression):
     """Represents the domain/type of natural numbers"""
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         return "ℕ"  # Unicode for natural numbers
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         return "nat"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "Int"  # Z3 doesn't have built-in naturals, we use integers
-    
+    def to_z3(self) -> str:
+        return "NatSet"  # Z3 doesn't have built-in naturals, we use integers
+
 
 class GroupDomain(Expression):
     """Represents the domain/type of groups"""
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return "Group" 
+    def to_lean4(self) -> str:
+        return "Group"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         return "Unimplemented"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         return "Unimplemented"
+
 
 class GroupElementDomain(Expression):
     """Represents the domain/type of group elements"""
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         return "G"  # In Lean, groups are typically defined over a type 'G'
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         return "group_element"  # A clear Prolog atom for group elements
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         # In Z3, group elements can be modeled as an uninterpreted sort 'G'
         return "G"
 
@@ -652,14 +624,14 @@ class TupleDomain(SetDomain):
         # Convert to tuple to communicate immutability
         self.domains = tuple(domains)
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return " × ".join(d.to_lean4(optimize, ctx) for d in self.domains)
+    def to_lean4(self, ctx: Optional[Any] = None) -> str:
+        return " × ".join(d.to_lean4() for d in self.domains)
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return f"tuple_domain({', '.join(d.to_prolog(optimize, ctx) for d in self.domains)})"
+    def to_prolog(self, ctx: Optional[Any] = None) -> str:
+        return f"tuple_domain({', '.join(d.to_prolog() for d in self.domains)})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Any] = None) -> str:
-        return f"(tuple {' '.join(d.to_z3(optimize, ctx) for d in self.domains)})"
+    def to_z3(self, ctx: Optional[Any] = None) -> str:
+        return f"(tuple {' '.join(d.to_z3() for d in self.domains)})"
 
 
 class TupleExpr(Expression):
@@ -667,24 +639,24 @@ class TupleExpr(Expression):
     Represents a tuple of expressions.
     For example: (x₁, x₂, ..., xₙ)
     """
-    
+
     def __init__(self, elements: "Union[List[Expression], Tuple[Expression, ...]]"):
         # Convert to tuple to communicate immutability
         self.elements = tuple(elements)
-        
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+
+    def to_lean4(self) -> str:
         # In Lean4, tuples are represented using parentheses and commas
-        elements_str = ", ".join(e.to_lean4(optimize, ctx) for e in self.elements)
+        elements_str = ", ".join(e.to_lean4() for e in self.elements)
         return f"({elements_str})"
-        
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+
+    def to_prolog(self) -> str:
         # In Prolog, tuples are represented using parentheses and commas
-        elements_str = ", ".join(e.to_prolog(optimize, ctx) for e in self.elements)
+        elements_str = ", ".join(e.to_prolog() for e in self.elements)
         return f"({elements_str})"
-        
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+
+    def to_z3(self) -> str:
         # In Z3, tuples are constructed using mk-tuple
-        elements_str = " ".join(e.to_z3(optimize, ctx) for e in self.elements)
+        elements_str = " ".join(e.to_z3() for e in self.elements)
         return f"(mk-tuple {elements_str})"
 
 
@@ -700,16 +672,16 @@ class Lambda(Expression):
         self.var_name = var_name
         self.body = body
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        body = self.body.to_lean4(optimize, ctx)
+    def to_lean4(self) -> str:
+        body = self.body.to_lean4()
         return f"(λ {self.var_name} => {body})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        body = self.body.to_prolog(optimize, ctx)
+    def to_prolog(self) -> str:
+        body = self.body.to_prolog()
         return f"lambda({self.var_name}, {body})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        body = self.body.to_z3(optimize, ctx)
+    def to_z3(self) -> str:
+        body = self.body.to_z3()
         return f"(lambda (({self.var_name} Int)) {body})"
 
 
@@ -720,14 +692,14 @@ class Apply(Expression):
         self.fn = fn
         self.arg = arg
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"({self.fn.to_lean4(optimize, ctx)} {self.arg.to_lean4(optimize, ctx)})"
+    def to_lean4(self) -> str:
+        return f"({self.fn.to_lean4()} {self.arg.to_lean4()})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"apply({self.fn.to_prolog(optimize, ctx)}, {self.arg.to_prolog(optimize, ctx)})"
+    def to_prolog(self) -> str:
+        return f"apply({self.fn.to_prolog()}, {self.arg.to_prolog()})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"(apply {self.fn.to_z3(optimize, ctx)} {self.arg.to_z3(optimize, ctx)})"
+    def to_z3(self) -> str:
+        return f"(apply {self.fn.to_z3()} {self.arg.to_z3()})"
 
 
 class Equals(Expression):
@@ -737,20 +709,22 @@ class Equals(Expression):
         self.left = left
         self.right = right
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        left = self.left.to_lean4(optimize, ctx)
-        right = self.right.to_lean4(optimize, ctx)
+    def to_lean4(self) -> str:
+        left = self.left.to_lean4()
+        right = self.right.to_lean4()
         return f"({left} = {right})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        left = self.left.to_prolog(optimize, ctx)
-        right = self.right.to_prolog(optimize, ctx)
+    def to_prolog(self) -> str:
+        left = self.left.to_prolog()
+        right = self.right.to_prolog()
         return f"equals({left}, {right})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        left = self.left.to_z3(optimize, ctx)
-        right = self.right.to_z3(optimize, ctx)
-        return f"(= {left} {right})"
+    def to_z3(self) -> str:
+        return (
+            f"left := Exec({self.left.to_z3()});\n"
+            f"right := Exec({self.right.to_z3()});\n"
+            f"return left == right"
+        )
 
     def evaluate(self) -> Optional[bool]:
         """
@@ -795,15 +769,15 @@ class Fold(Expression):
         self.base = base  # Starting value
         self.step_fn = step_fn  # Function to apply at each step
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"(fold {self.count.to_lean4(optimize, ctx)} {self.base.to_lean4(optimize, ctx)} {self.step_fn.to_lean4(optimize, ctx)})"
+    def to_lean4(self) -> str:
+        return f"(fold {self.count.to_lean4()} {self.base.to_lean4()} {self.step_fn.to_lean4()})"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"fold({self.count.to_prolog(optimize, ctx)}, {self.base.to_prolog(optimize, ctx)}, {self.step_fn.to_prolog(optimize, ctx)})"
+    def to_prolog(self) -> str:
+        return f"fold({self.count.to_prolog()}, {self.base.to_prolog()}, {self.step_fn.to_prolog()})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         # Z3 doesn't have direct fold, we'd need to use recursion/quantifiers
-        return f"(fold {self.count.to_z3(optimize, ctx)} {self.base.to_z3(optimize, ctx)} {self.step_fn.to_z3(optimize, ctx)})"
+        return f"(fold {self.count.to_z3()} {self.base.to_z3()} {self.step_fn.to_z3()})"
 
 
 # =============================================================================
@@ -827,22 +801,22 @@ class GroupElement(Expression):
         """Returns the underlying value of the group element."""
         return self.value
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         """Convert the group element to Lean 4 syntax."""
         if hasattr(self.value, "to_lean4"):
-            return self.value.to_lean4(optimize, ctx)
+            return self.value.to_lean4()
         return str(self.value)
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         """Convert the group element to Prolog syntax."""
         if hasattr(self.value, "to_prolog"):
-            return self.value.to_prolog(optimize, ctx)
+            return self.value.to_prolog()
         return str(self.value)
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         """Convert the group element to Z3 syntax."""
         if hasattr(self.value, "to_z3"):
-            return self.value.to_z3(optimize, ctx)
+            return self.value.to_z3()
         return str(self.value)
 
     def __eq__(self, other: Any) -> bool:
@@ -859,13 +833,13 @@ class GroupElement(Expression):
 class GroupElementDomain(Expression):
     """Represents the domain/type of group elements"""
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         return "G"  # In Lean4, group elements are of type G
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         return "G"  # In Prolog, group elements are of type G
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         return "G"  # In Z3, group elements can be modeled as an uninterpreted sort 'G'
 
 
@@ -882,29 +856,29 @@ class SetExpr(Expression):
         self.elements = elements
         self.predicate = predicate
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         if self.elements is not None:
-            return f"{{{', '.join(e.to_lean4(optimize, ctx) for e in self.elements)}}}"
+            return f"{{{', '.join(e.to_lean4() for e in self.elements)}}}"
         elif self.predicate is not None:
-            return f"{{x : {self.domain.to_lean4(optimize, ctx)} | {self.predicate.to_lean4(optimize, ctx)}}}"
+            return f"{{x : {self.domain.to_lean4()} | {self.predicate.to_lean4()}}}"
         else:
-            return f"{{x : {self.domain.to_lean4(optimize, ctx)}}}"
+            return f"{{x : {self.domain.to_lean4()}}}"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         if self.elements is not None:
-            return f"[{', '.join(e.to_prolog(optimize, ctx) for e in self.elements)}]"
+            return f"[{', '.join(e.to_prolog() for e in self.elements)}]"
         elif self.predicate is not None:
-            return f"{{X : {self.domain.to_prolog(optimize, ctx)} | {self.predicate.to_prolog(optimize, ctx)}}}"
+            return f"{{X : {self.domain.to_prolog()} | {self.predicate.to_prolog()}}}"
         else:
-            return f"{{X : {self.domain.to_prolog(optimize, ctx)}}}"
+            return f"{{X : {self.domain.to_prolog()}}}"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         if self.elements is not None:
-            return f"(set {', '.join(e.to_z3(optimize, ctx) for e in self.elements)})"
+            return f"(set {', '.join(e.to_z3() for e in self.elements)})"
         elif self.predicate is not None:
-            return f"(set {self.domain.to_z3(optimize, ctx)} {self.predicate.to_z3(optimize, ctx)})"
+            return f"(set {self.domain.to_z3()} {self.predicate.to_z3()})"
         else:
-            return f"(set {self.domain.to_z3(optimize, ctx)})"
+            return f"(set {self.domain.to_z3()})"
 
     def evaluate(self) -> Optional[set]:
         """Evaluate the set expression to a Python set."""
@@ -940,10 +914,12 @@ class Group(Expression):
 
         Parameters:
         - carrier: A Set instance representing the group's carrier.
-        - op: A binary operation (can be a function or symbolic Expression) representing the group operation.
+        - op: A binary operation (can be a function or symbolic Expression)
+              representing the group operation.
         - identity: The identity element.
         - inverse: A function (or symbolic Expression) that returns the inverse of a given element.
-        - check_axioms: If True and the carrier is concrete (has elements), perform a computational check of the group axioms.
+        - check_axioms: If True and the carrier is concrete (has elements),
+                        perform a computational check of the group axioms.
         """
         self.carrier = carrier
         self.op = op
@@ -1002,28 +978,28 @@ class Group(Expression):
 
         return True
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         return (
-            f"Group({self.carrier.to_lean4(optimize, ctx)}, "
-            f"{self.op.to_lean4(optimize, ctx) if hasattr(self.op, 'to_lean4') else self.op}, "
-            f"{self.identity.to_lean4(optimize, ctx) if hasattr(self.identity, 'to_lean4') else self.identity}, "
-            f"{self.inverse.to_lean4(optimize, ctx) if hasattr(self.inverse, 'to_lean4') else self.inverse})"
+            f"Group({self.carrier.to_lean4()}, "
+            f"{self.op.to_lean4() if hasattr(self.op, 'to_lean4') else self.op}, "
+            f"{self.identity.to_lean4() if hasattr(self.identity, 'to_lean4') else self.identity}, "
+            f"{self.inverse.to_lean4() if hasattr(self.inverse, 'to_lean4') else self.inverse})"
         )
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         return (
-            f"group({self.carrier.to_prolog(optimize, ctx)}, "
-            f"{self.op.to_prolog(optimize, ctx) if hasattr(self.op, 'to_prolog') else self.op}, "
-            f"{self.identity.to_prolog(optimize, ctx) if hasattr(self.identity, 'to_prolog') else self.identity}, "
-            f"{self.inverse.to_prolog(optimize, ctx) if hasattr(self.inverse, 'to_prolog') else self.inverse})"
+            f"group({self.carrier.to_prolog()}, "
+            f"{self.op.to_prolog() if hasattr(self.op, 'to_prolog') else self.op}, "
+            f"{self.identity.to_prolog() if hasattr(self.identity, 'to_prolog') else self.identity}, "
+            f"{self.inverse.to_prolog() if hasattr(self.inverse, 'to_prolog') else self.inverse})"
         )
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         return (
-            f"(group {self.carrier.to_z3(optimize, ctx)} "
-            f"{self.op.to_z3(optimize, ctx) if hasattr(self.op, 'to_z3') else self.op} "
-            f"{self.identity.to_z3(optimize, ctx) if hasattr(self.identity, 'to_z3') else self.identity} "
-            f"{self.inverse.to_z3(optimize, ctx) if hasattr(self.inverse, 'to_z3') else self.inverse})"
+            f"(group {self.carrier.to_z3()} "
+            f"{self.op.to_z3() if hasattr(self.op, 'to_z3') else self.op} "
+            f"{self.identity.to_z3() if hasattr(self.identity, 'to_z3') else self.identity} "
+            f"{self.inverse.to_z3() if hasattr(self.inverse, 'to_z3') else self.inverse})"
         )
 
     def evaluate(self) -> Any:
@@ -1157,7 +1133,7 @@ class SymmetricGroup(Group):
         """
 
         # Generate all permutations of [0,1,...,n-1]
-        def generate_permutations(n: int) -> Set[Tuple[int, ...]]:
+        def generate_permutations(n: int) -> typing.Set[GroupElement]:
             if n == 0:
                 return {()}
             perms = set()
@@ -1211,13 +1187,13 @@ class S3(SymmetricGroup):
 class GroupDomain(Expression):
     """Represents the domain/type of groups"""
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_lean4(self) -> str:
         return "Group"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_prolog(self) -> str:
         return "Unimplemented"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
+    def to_z3(self) -> str:
         return "Unimplemented"
 
 
@@ -1228,14 +1204,14 @@ class FunctionDomain(Expression):
         self.domain = domain
         self.codomain = codomain
 
-    def to_lean4(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"{self.domain.to_lean4(optimize, ctx)} → {self.codomain.to_lean4(optimize, ctx)}"
+    def to_lean4(self) -> str:
+        return f"{self.domain.to_lean4()} → {self.codomain.to_lean4()}"
 
-    def to_prolog(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"function({self.domain.to_prolog(optimize, ctx)}, {self.codomain.to_prolog(optimize, ctx)})"
+    def to_prolog(self) -> str:
+        return f"function({self.domain.to_prolog()}, {self.codomain.to_prolog()})"
 
-    def to_z3(self, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        return f"(Array {self.domain.to_z3(optimize, ctx)} {self.codomain.to_z3(optimize, ctx)})"
+    def to_z3(self) -> str:
+        return f"(Array {self.domain.to_z3()} {self.codomain.to_z3()})"
 
 
 # =============================================================================
@@ -1259,6 +1235,7 @@ class ExampleType(Enum):
     GROUP = "group"
     FUNCTION = "function"
     GROUPELEMENT = "group_element"
+    CONSTANT = "constant"
     ANY = "ANY"
 
     @staticmethod
@@ -1488,12 +1465,17 @@ class ExampleCollection:
         self._nonexamples = set()  # Set of valid nonexamples
         self._warned_duplicates = set()  # Track duplicates we've warned about
 
-    def add(self, example: Example, verify_fn: Optional[Callable] = None, override: bool = False):
+    def add(
+        self,
+        example: Example,
+        verify_fn: Optional[Callable] = None,
+        override: bool = False,
+    ):
         """
         Add an example or nonexample to the collection.
         Optionally verify it using the provided verification function.
         Duplicates are not added, and warnings are issued for repeated attempts.
-        
+
         Args:
             example: The example to add
             verify_fn: Function to verify the example (if None, no verification is performed)
@@ -1504,7 +1486,8 @@ class ExampleCollection:
             != self.example_structure.component_types
         ):
             raise TypeError(
-                f"Example structure {example.example_structure} does not match collection structure {self.example_structure}"
+                f"Example structure {example.example_structure} does not match "
+                f"collection structure {self.example_structure}"
             )
 
         # Check for duplicates before proceeding
@@ -1533,14 +1516,16 @@ class ExampleCollection:
                             expected_outputs = (expected_outputs,)
                         if example.is_example and actual_outputs != expected_outputs:
                             raise ValueError(
-                                f"Function example verification failed: f{inputs} computed {actual_outputs} but expected {expected_outputs}"
+                                f"Function example verification failed: f{inputs} computed "
+                                f"{actual_outputs} but expected {expected_outputs}"
                             )
                         elif (
                             not example.is_example
                             and actual_outputs == expected_outputs
                         ):
                             raise ValueError(
-                                f"Function nonexample verification failed: f{inputs} computed {actual_outputs} which equals expected {expected_outputs}"
+                                f"Function nonexample verification failed: f{inputs} computed "
+                                f"{actual_outputs} which equals expected {expected_outputs}"
                             )
 
                     # For constants, verify that the output matches the example value
@@ -1554,17 +1539,20 @@ class ExampleCollection:
                         ]  # Constants have single values
                         if actual_value != expected_value:
                             raise ValueError(
-                                f"Example verification failed: {example.value} (got {actual_value}, expected {expected_value})"
+                                f"Example verification failed: {example.value} "
+                                f"(got {actual_value}, expected {expected_value})"
                             )
 
                     # For predicates, verify boolean output
                     elif example.is_example and not verify_fn(*inputs):
                         raise ValueError(
-                            f"Predicate example verification failed: P{inputs} computed False but expected True"
+                            f"Predicate example verification failed: "
+                            f"P{inputs} computed False but expected True"
                         )
                     elif not example.is_example and verify_fn(*inputs):
                         raise ValueError(
-                            f"Predicate nonexample verification failed: P{inputs} computed True but expected False"
+                            f"Predicate nonexample verification failed: "
+                            f"P{inputs} computed True but expected False"
                         )
             except TimeoutError:
                 logger.warning(f"Verification timed out for example: {example}")
@@ -1574,7 +1562,7 @@ class ExampleCollection:
                     raise e
                 else:
                     raise ValueError(f"Verification failed: {str(e)}")
-                
+
         # Add to appropriate set
         target_set.add(example)
 
@@ -1635,39 +1623,40 @@ class Entity:
         self._prolog = prolog_translation
         self._z3 = z3_translation
         self.examples = ExampleCollection(example_structure)
-        
-        # Flags indicating whether computational implementation can reliably verify examples/nonexamples
+
+        # Flags indicating whether computational implementation can reliably
+        # verify examples/nonexamples
         self.can_add_examples = can_add_examples
         self.can_add_nonexamples = can_add_nonexamples
 
     def add_example(self, value: Tuple[Any, ...], override: bool = False):
         """
         Add an example of the concept
-        
+
         Args:
             value: The example value to add
             override: If True, bypass computational verification and add directly
         """
         example = Example(value, self.examples.example_structure, True)
         self.examples.add(
-            example, 
-            None if override or not self.can_add_examples else self._compute, 
-            override=override
+            example,
+            None if override or not self.can_add_examples else self._compute,
+            override=override,
         )
 
     def add_nonexample(self, value: Tuple[Any, ...], override: bool = False):
         """
         Add a nonexample of the concept
-        
+
         Args:
             value: The nonexample value to add
             override: If True, bypass computational verification and add directly
         """
         example = Example(value, self.examples.example_structure, False)
         self.examples.add(
-            example, 
+            example,
             None if override or not self.can_add_nonexamples else self._compute,
-            override=override
+            override=override,
         )
 
     def get_smallest_examples(self, n: int) -> "List[Example]":
@@ -1677,6 +1666,14 @@ class Entity:
     def get_smallest_nonexamples(self, n: int) -> "List[Example]":
         """Get the n smallest nonexamples"""
         return self.examples.get_smallest_nonexamples(n)
+
+    def get_input_arity(self) -> int:
+        """Get the arity of the input"""
+        return self.examples.example_structure.input_arity
+
+    def get_component_types(self) -> Tuple[ConceptType, ...]:
+        """Get the component types"""
+        return self.examples.example_structure.component_types
 
     def verify_example(self, value: "Union[Any, Tuple[Any, ...]]") -> bool:
         """
@@ -1712,127 +1709,26 @@ class Entity:
         """Returns True if this entity has a computational implementation, False otherwise."""
         return self._has_computational_implementation
 
-    def _replace_bound_vars(self, translation: str, ctx: Optional[Context]) -> str:
-        """
-        Identifies bound variables in a translation and replaces them with fresh names.
-        Uses proper regex to handle:
-        - Lean4: ∀ x : ℕ, ∃ y : Type
-        - Z3: forall ((x Int)), exists ((y Real))
-        - Prolog: forall(X, exists(Y
-        Also handles references to bound variables after their binding.
-        """
-        if not ctx:
-            return translation
-
-        # Track variable renamings
-        var_map = {}  # Maps original var names to fresh names
-        pos = 0  # Keep track of current position to avoid infinite loops
-
-        # For Lean4
-        # Match: ∀ x : Type or ∃ x : Type with optional spaces
-        lean_pattern = r"([∀∃])\s*(\w+)\s*:\s*[^,\s)]*"
-        while True:
-            match = re.search(lean_pattern, translation[pos:])
-            if not match:
-                break
-            quantifier, var = match.groups()
-            if var not in var_map:
-                var_map[var] = ctx.get_fresh_var(var)
-            start = pos + match.start(2)
-            end = pos + match.end(2)
-            translation = translation[:start] + var_map[var] + translation[end:]
-            pos = start + len(var_map[var])  # Move position past the replacement
-
-        # Reset position for Z3 pattern
-        pos = 0
-        # For Z3
-        # Match: forall ((x Type)) or exists ((x Type)) with optional spaces
-        z3_pattern = r"(forall|exists)\s*\(\((\w+)\s+[^)]*\)\)"
-        while True:
-            match = re.search(z3_pattern, translation[pos:])
-            if not match:
-                break
-            quantifier, var = match.groups()
-            if var not in var_map:
-                var_map[var] = ctx.get_fresh_var(var)
-            start = pos + match.start(2)
-            end = pos + match.end(2)
-            translation = translation[:start] + var_map[var] + translation[end:]
-            pos = start + len(var_map[var])  # Move position past the replacement
-
-        # Reset position for Prolog pattern
-        pos = 0
-        # For Prolog
-        # Match: forall(X, or exists(X, with optional spaces
-        prolog_pattern = r"(forall|exists)\s*\((\w+)\s*,"
-        while True:
-            match = re.search(prolog_pattern, translation[pos:])
-            if not match:
-                break
-            quantifier, var = match.groups()
-            if var not in var_map:
-                var_map[var] = ctx.get_fresh_var(var)
-            start = pos + match.start(2)
-            end = pos + match.end(2)
-            translation = translation[:start] + var_map[var] + translation[end:]
-            pos = start + len(var_map[var])  # Move position past the replacement
-
-        # Replace all remaining references to bound variables
-        for var, fresh_var in var_map.items():
-            # Look for the variable with word boundaries to avoid partial matches
-            pattern = r"\b" + re.escape(var) + r"\b"
-            translation = re.sub(pattern, fresh_var, translation)
-
-        return translation
-
     def to_lean4(
-        self, *args, optimize: bool = True, ctx: Optional[Context] = None
+        self,
+        *args,
     ) -> str:
-        """Returns Lean 4 translation. If optimize=True, uses optimized translation if available."""
-        # First translate all arguments
-        translated_args = [
-            arg.to_lean4(optimize, ctx) if isinstance(arg, Expression) else str(arg)
-            for arg in args
-        ]
-        # Get the translation, either from manual override or symbolic definition
-        if optimize and self._lean4:
-            translation = self._lean4(*translated_args)
-        else:
-            translation = self.symbolic(*args).to_lean4(optimize, ctx)
-        # Always apply variable replacement
-        return self._replace_bound_vars(translation, ctx)
+        """Returns Lean 4 translation."""
+        raise NotImplementedError("to_lean4 is not yet implemented")
 
     def to_prolog(
-        self, *args, optimize: bool = True, ctx: Optional[Context] = None
+        self,
+        *args,
     ) -> str:
-        """Returns Prolog translation. If optimize=True, uses optimized translation if available."""
-        # First translate all arguments
-        translated_args = [
-            arg.to_prolog(optimize, ctx) if isinstance(arg, Expression) else str(arg)
-            for arg in args
-        ]
-        # Get the translation, either from manual override or symbolic definition
-        if optimize and self._prolog:
-            translation = self._prolog(*translated_args)
-        else:
-            translation = self.symbolic(*args).to_prolog(optimize, ctx)
-        # Always apply variable replacement
-        return self._replace_bound_vars(translation, ctx)
+        """Returns Prolog translation."""
+        raise NotImplementedError("to_prolog is not yet implemented")
 
-    def to_z3(self, *args, optimize: bool = True, ctx: Optional[Context] = None) -> str:
-        """Returns Z3 translation. If optimize=True, uses optimized translation if available."""
-        # First translate all arguments
-        translated_args = [
-            arg.to_z3(optimize, ctx) if isinstance(arg, Expression) else str(arg)
-            for arg in args
-        ]
-        # Get the translation, either from manual override or symbolic definition
-        if optimize and self._z3:
-            translation = self._z3(*translated_args)
-        else:
-            translation = self.symbolic(*args).to_z3(optimize, ctx)
-        # Always apply variable replacement
-        return self._replace_bound_vars(translation, ctx)
+    def to_z3(
+        self,
+        *args,
+    ) -> str:
+        """Returns Z3 translation."""
+        return self._z3(*args)
 
     def __call__(self, *args) -> Expression:
         """Returns symbolic definition unless one of the arguments is an Entity."""
@@ -1846,11 +1742,14 @@ class Entity:
         # Otherwise just return the symbolic definition
         return self.symbolic(*args)
 
-    def set_computational_implementation(self, implementation: callable, 
-                                    can_add_examples: bool = True, 
-                                    can_add_nonexamples: bool = True):
+    def set_computational_implementation(
+        self,
+        implementation: callable,
+        can_add_examples: bool = True,
+        can_add_nonexamples: bool = True,
+    ):
         """Set or update the computational implementation after entity creation.
-        
+
         Args:
             implementation: A callable that implements the computation for this entity
             can_add_examples: Whether this entity can reliably verify examples
@@ -1934,7 +1833,8 @@ class Entity:
 
 class Concept(Entity):
     """
-    A mathematical concept represents a mathematical object, property, function, or relation.
+    A mathematical concept represents a mathematical object, property,
+    function, or relation.
     Examples include:
     - Properties: is_prime, is_even
     - Functions: addition, multiplication
@@ -1989,7 +1889,7 @@ class Conjecture(Entity):
         prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
         computational_implementation: callable = None,
-        can_add_examples: bool = True, 
+        can_add_examples: bool = True,
         can_add_nonexamples: bool = True,
     ):
         # For conjectures, computational_implementation might be a partial check
@@ -2017,7 +1917,9 @@ class Conjecture(Entity):
         """Conjectures don't have examples"""
         raise NotImplementedError("Conjectures don't have examples")
 
-    def add_nonexample(self, value: "Union[Any, Tuple[Any, ...]]", override: bool = False):
+    def add_nonexample(
+        self, value: "Union[Any, Tuple[Any, ...]]", override: bool = False
+    ):
         """Conjectures don't have non-examples"""
         raise NotImplementedError("Conjectures don't have non-examples")
 
@@ -2062,7 +1964,7 @@ def timeout(seconds: float):
     """
     Context manager for timing out operations after a specified number of seconds.
     Uses ThreadPoolExecutor to implement timeout that works in all threads.
-    
+
     Args:
         seconds: Number of seconds before timeout (can be float)
     """

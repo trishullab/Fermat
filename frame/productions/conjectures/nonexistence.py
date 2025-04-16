@@ -419,12 +419,6 @@ def test_nonexistence():
         print("\nSymbolic form of conjecture:")
         symbolic_expr = no_odd_perfect.symbolic()
         
-        print("\nLean4 translation:")
-        print(symbolic_expr.to_lean4())
-        print("\nProlog translation:")
-        print(symbolic_expr.to_prolog())
-        print("\nZ3 translation:")
-        print(symbolic_expr.to_z3())
     
     # Test 2: No prime square numbers (predicate case)
     print("\n--- Testing Prime Square Numbers (Predicate Case) ---")
@@ -450,12 +444,7 @@ def test_nonexistence():
         print("\nSymbolic form of conjecture:")
         symbolic_expr = no_prime_squares.symbolic()
         
-        print("\nLean4 translation:")
-        print(symbolic_expr.to_lean4())
-        print("\nProlog translation:")
-        print(symbolic_expr.to_prolog())
-        print("\nZ3 translation:")
-        print(symbolic_expr.to_z3())
+    
     
     # Test 3: Function case - no number maps to 0 when add_one is applied
     print("\n--- Testing Function Case (add_one never equals 0) ---")
@@ -487,13 +476,7 @@ def test_nonexistence():
         print("\nSymbolic form of conjecture:")
         symbolic_expr = no_add_one_equals_0.symbolic()
         
-        print("\nLean4 translation:")
-        print(symbolic_expr.to_lean4())
-        print("\nProlog translation:")
-        print(symbolic_expr.to_prolog())
-        print("\nZ3 translation:")
-        print(symbolic_expr.to_z3())
-        
+    
         return no_odd_perfect, no_prime_squares, no_add_one_equals_0
     
     return no_odd_perfect, no_prime_squares, None

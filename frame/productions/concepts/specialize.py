@@ -91,7 +91,7 @@ class SpecializeRule(ProductionRule):
 
         concept, value_concept = inputs
         concept_type = concept.examples.example_structure.concept_type
-        input_arity = concept.examples.example_structure.input_arity
+        input_arity = concept.get_input_arity()
 
         if input_arity == 0:
             return []
@@ -99,39 +99,29 @@ class SpecializeRule(ProductionRule):
         # Get value type based on concept type
         value_type = value_concept.examples.example_structure.concept_type
         if value_type == ConceptType.CONSTANT:
-            value_output_type = (
-                value_concept.examples.example_structure.component_types[0]
-            )
+            value_output_type = value_concept.get_component_types()[0]
         elif value_type == ConceptType.PREDICATE:
             return []
         else:
             # For functions, use their output type
-            value_output_type = (
-                value_concept.examples.example_structure.component_types[-1]
-            )
+            value_output_type = value_concept.get_component_types()[-1]
 
         valid_parameterizations = []
 
         # Check each possible index for specialization
         for index in range(input_arity):
             # Check type compatibility for input specialization
-            concept_type_at_index = concept.examples.example_structure.component_types[
-                index
-            ]
+            concept_type_at_index = concept.get_component_types()[index]
             if concept_type_at_index == value_output_type:
                 valid_parameterizations.append({"index_to_specialize": index})
 
         # Check for output specialization (only for functions)
         if concept_type == ConceptType.FUNCTION:
             # Check type compatibility for output specialization
-            function_output_type = concept.examples.example_structure.component_types[
-                -1
-            ]
+            function_output_type = concept.get_component_types()[-1]
 
             # Check if the function has more than one output variable
-            output_count = (
-                len(concept.examples.example_structure.component_types) - input_arity
-            )
+            output_count = len(concept.get_component_types()) - input_arity
 
             if function_output_type == value_output_type and output_count <= 1:
                 valid_parameterizations.append({"index_to_specialize": input_arity})
@@ -186,14 +176,19 @@ class SpecializeRule(ProductionRule):
                 )
             return False
 
-        if value_concept.examples.example_structure.input_arity != 0:
+        if value_concept.get_input_arity() != 0:
             if verbose:
                 print("❌ Failed: Value concept must have arity 0")
             return False
 
-        if not (value_concept.has_computational_implementation() or len(value_concept.examples.get_examples()) > 0):
+        if not (
+            value_concept.has_computational_implementation()
+            or len(value_concept.examples.get_examples()) > 0
+        ):
             if verbose:
-                print("❌ Failed: Value concept must have a computational implementation or examples")
+                print(
+                    "❌ Failed: Value concept must have a computational implementation or examples"
+                )
             return False
 
         input_arity = concept.examples.example_structure.input_arity
@@ -211,9 +206,7 @@ class SpecializeRule(ProductionRule):
                 return False
 
             # Check if the function has more than one output variable
-            output_count = (
-                len(concept.examples.example_structure.component_types) - input_arity
-            )
+            output_count = len(concept.get_component_types()) - input_arity
             if output_count > 1:
                 if verbose:
                     print(
@@ -222,12 +215,8 @@ class SpecializeRule(ProductionRule):
                 return False
 
             # Check type compatibility between function output and value
-            function_output_type = concept.examples.example_structure.component_types[
-                -1
-            ]
-            value_output_type = (
-                value_concept.examples.example_structure.component_types[0]
-            )
+            function_output_type = concept.get_component_types()[-1]
+            value_output_type = value_concept.get_component_types()[0]
 
             if function_output_type != value_output_type:
                 if verbose:
@@ -253,10 +242,8 @@ class SpecializeRule(ProductionRule):
             return False
 
         # Check type compatibility
-        concept_type_at_index = concept.examples.example_structure.component_types[
-            index_to_specialize
-        ]
-        value_output_type = value_concept.examples.example_structure.component_types[0]
+        concept_type_at_index = concept.get_component_types()[index_to_specialize]
+        value_output_type = value_concept.get_component_types()[0]
 
         if concept_type_at_index != value_output_type:
             if verbose:
@@ -267,40 +254,44 @@ class SpecializeRule(ProductionRule):
             print("✓ Valid concept to specialize")
         return True
 
-    def determine_verification_capabilities(self, *inputs: Entity, index_to_specialize: int) -> Tuple[bool, bool]:
+    def determine_verification_capabilities(
+        self, *inputs: Entity, index_to_specialize: int
+    ) -> Tuple[bool, bool]:
         """
         Determine verification capabilities for specialization.
-        
+
         For specialization, verification capabilities depend on the input concept and value concept:
         - For output specialization (checking if output equals a value):
           We need the original function to reliably compute outputs.
         - For input specialization:
           We need the original concept to be able to verify examples/nonexamples.
-          
+
         Returns:
             Tuple[bool, bool]: (can_add_examples, can_add_nonexamples)
         """
         if not inputs or len(inputs) < 2:
             return True, True
-            
+
         concept, value_concept = inputs
-        
+
         # Get capabilities of base concept
         concept_can_add_examples = concept.can_add_examples
         concept_can_add_nonexamples = concept.can_add_nonexamples
-        
+
         # Get capabilities of value concept
         value_can_add_examples = value_concept.can_add_examples
-        
+
         # Get input arity to determine if this is output specialization
         input_arity = concept.examples.example_structure.input_arity
-        is_output_specialization = (index_to_specialize == input_arity)
-        
+        is_output_specialization = index_to_specialize == input_arity
+
         # For output specialization, we need both the function and value concept to be reliable
         if is_output_specialization:
-            return (concept_can_add_examples and value_can_add_examples, 
-                   concept_can_add_nonexamples and value_can_add_examples)
-        
+            return (
+                concept_can_add_examples and value_can_add_examples,
+                concept_can_add_nonexamples and value_can_add_examples,
+            )
+
         # For input specialization, inherit capabilities from the base concept
         return concept_can_add_examples, concept_can_add_nonexamples
 
@@ -326,21 +317,27 @@ class SpecializeRule(ProductionRule):
         concept, value_concept = inputs
         value_name = value_concept.name
         fixed_value = self._get_fixed_value(value_concept)
-        
+
         # Get verification capabilities
-        can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(
-            *inputs, index_to_specialize=index_to_specialize
+        can_add_examples, can_add_nonexamples = (
+            self.determine_verification_capabilities(
+                *inputs, index_to_specialize=index_to_specialize
+            )
         )
 
         # Handle output specialization for functions
-        if index_to_specialize == concept.examples.example_structure.input_arity:
+        if index_to_specialize == concept.get_input_arity():
             new_concept = self._create_output_specialized_concept(
                 concept, fixed_value, value_name, can_add_examples, can_add_nonexamples
             )
         else:
             new_concept = self._create_input_specialized_concept(
-                concept, index_to_specialize, fixed_value, value_name, 
-                can_add_examples, can_add_nonexamples
+                concept,
+                index_to_specialize,
+                fixed_value,
+                value_name,
+                can_add_examples,
+                can_add_nonexamples,
             )
 
         # Transform examples
@@ -376,8 +373,12 @@ class SpecializeRule(ProductionRule):
             )
 
     def _create_output_specialized_concept(
-        self, concept: Entity, fixed_value: Any, value_name: str,
-        can_add_examples: bool, can_add_nonexamples: bool
+        self,
+        concept: Entity,
+        fixed_value: Any,
+        value_name: str,
+        can_add_examples: bool,
+        can_add_nonexamples: bool,
     ) -> Entity:
         """Create a new concept that checks if the output equals the fixed value."""
 
@@ -390,27 +391,34 @@ class SpecializeRule(ProductionRule):
             symbolic_definition=lambda *args: Equals(
                 ConceptApplication(concept, *args), Nat(fixed_value)
             ),
-            computational_implementation=lambda *args: _compute_output_specialized(concept, *args)
+            computational_implementation=lambda *args: (
+                _compute_output_specialized(concept, *args)
                 if concept.has_computational_implementation()
-                else None,
+                else None
+            ),
             example_structure=ExampleStructure(
                 concept_type=ConceptType.PREDICATE,
-                component_types=concept.examples.example_structure.component_types[:-1],
-                input_arity=concept.examples.example_structure.input_arity,
+                component_types=concept.get_component_types()[:-1],
+                input_arity=concept.get_input_arity(),
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
         )
 
     def _create_input_specialized_concept(
-        self, concept: Entity, index_to_specialize: int, fixed_value: Any, value_name: str,
-        can_add_examples: bool, can_add_nonexamples: bool
+        self,
+        concept: Entity,
+        index_to_specialize: int,
+        fixed_value: Any,
+        value_name: str,
+        can_add_examples: bool,
+        can_add_nonexamples: bool,
     ) -> Entity:
         """Create a new concept with one input specialized to a fixed value."""
         concept_type = concept.examples.example_structure.concept_type
 
         # Create new type tuple without the specialized argument
-        component_types = list(concept.examples.example_structure.component_types)
+        component_types = list(concept.get_component_types())
         component_types.pop(index_to_specialize)
         new_arity = (
             len(component_types) - 1
@@ -436,7 +444,7 @@ class SpecializeRule(ProductionRule):
                             args[i - 1] if i > index_to_specialize else Nat(fixed_value)
                         )
                     )
-                    for i in range(concept.examples.example_structure.input_arity)
+                    for i in range(concept.get_input_arity())
                 ],
             )
 
@@ -450,9 +458,11 @@ class SpecializeRule(ProductionRule):
             name=f"specialized_({concept.name}_at_{index_to_specialize}_to_{value_name})",
             description=f"Specialization of {concept.name} with argument {index_to_specialize} fixed to {fixed_value}",
             symbolic_definition=specialized_symbolic,
-            computational_implementation=
-                specialized_compute 
-                    if concept.has_computational_implementation() else None,
+            computational_implementation=(
+                specialized_compute
+                if concept.has_computational_implementation()
+                else None
+            ),
             example_structure=ExampleStructure(
                 concept_type=concept_type,
                 component_types=component_types,
@@ -529,171 +539,3 @@ class SpecializeRule(ProductionRule):
                             new_concept.add_nonexample((False,))
                     except ValueError:
                         continue
-
-
-def create_proper_divisors_count_concept():
-    """Helper to create a concept for checking number of proper divisors"""
-    from frame.knowledge_base.demonstrations import proper_divisors
-
-    concept = Concept(
-        name="proper_divisors_count",
-        description="Checks if k is the number of proper divisors of n",
-        symbolic_definition=lambda n, k: Equals(
-            k, SetCardinality(ConceptApplication(proper_divisors, n))
-        ),
-        computational_implementation=lambda n, k: len(proper_divisors.compute(n)) == k,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=2,
-        ),
-    )
-
-    # Add examples
-    concept.add_example((4, 2))  # 4 has two proper divisors: 1, 2
-    concept.add_example((6, 3))  # 6 has three proper divisors: 1, 2, 3
-    concept.add_example((8, 3))  # 8 has three proper divisors: 1, 2, 4
-    concept.add_example((7, 1))  # 7 has one proper divisor: 1
-
-    # Add nonexamples
-    concept.add_nonexample((4, 3))  # 4 doesn't have three proper divisors
-    concept.add_nonexample((6, 2))  # 6 doesn't have two proper divisors
-    concept.add_nonexample((8, 2))  # 8 doesn't have two proper divisors
-    concept.add_nonexample((7, 2))  # 7 doesn't have two proper divisors
-
-    return concept
-
-
-def test_specialize():
-    """Test the Specialize production rule"""
-    print("\n=== Testing Specialize Production Rule ===")
-
-    # Create proper_divisors_count concept
-    proper_divisors_count = create_proper_divisors_count_concept()
-    print("\nCreated proper_divisors_count concept with examples:")
-    print(
-        f"Examples: {[ex.value for ex in proper_divisors_count.examples.get_examples()]}"
-    )
-    print(
-        f"Nonexamples: {[ex.value for ex in proper_divisors_count.examples.get_nonexamples()]}"
-    )
-
-    # Create one concept for specialization
-    from frame.productions.concepts.map_iterate import one_concept
-
-    # Import multiply concept from demonstrations
-    from frame.knowledge_base.demonstrations import multiplication
-
-    # Create Specialize rule
-    specialize = SpecializeRule()
-
-    # Test get_input_types
-    print("\nTesting get_input_types:")
-    input_types = specialize.get_input_types()
-    print(f"Expected input types: {input_types}")
-
-    # Test get_valid_parameterizations
-    print("\nTesting get_valid_parameterizations:")
-
-    # Test with proper_divisors_count and one_concept
-    valid_params_pdc = specialize.get_valid_parameterizations(
-        proper_divisors_count, one_concept
-    )
-    print(
-        f"Valid parameterizations for proper_divisors_count and one_concept: {valid_params_pdc}"
-    )
-
-    # Test with multiplication and one_concept
-    valid_params_mult = specialize.get_valid_parameterizations(
-        multiplication, one_concept
-    )
-    print(
-        f"Valid parameterizations for multiplication and one_concept: {valid_params_mult}"
-    )
-
-    # Test applying the rule to proper_divisors_count
-    print("\nChecking if rule can be applied to proper_divisors_count...")
-    can_apply = specialize.can_apply(
-        proper_divisors_count, one_concept, index_to_specialize=1
-    )
-    print(f"Can apply: {can_apply}")
-
-    if can_apply:
-        print("\nApplying rule to create has_one_proper_divisor...")
-        has_one_proper_divisor = specialize.apply(
-            proper_divisors_count, one_concept, index_to_specialize=1
-        )
-
-        # Show transformed examples
-        print("\nTransformed examples:")
-        print(
-            f"Examples: {[ex.value for ex in has_one_proper_divisor.examples.get_examples()]}"
-        )
-        print(
-            f"Nonexamples: {[ex.value for ex in has_one_proper_divisor.examples.get_nonexamples()]}"
-        )
-
-        # Test some computations
-        test_cases = [2, 3, 4, 5, 6, 7, 8, 9]
-        print("\nTesting computations:")
-        for n in test_cases:
-            result = has_one_proper_divisor.compute(n)
-            print(f"has_one_proper_divisor({n}) = {result}")
-
-        # Test translations
-        print("\nTesting translations:")
-        n = Var("n")
-        symbolic_expr = has_one_proper_divisor(n)
-
-        print("\nLean4 translation:")
-        print(symbolic_expr.to_lean4())
-        print("\nProlog translation:")
-        print(symbolic_expr.to_prolog())
-        print("\nZ3 translation:")
-        print(symbolic_expr.to_z3())
-
-    # Test specializing successor with zero
-    print("\n=== Testing Specializing Successor with Zero ===")
-
-    # Create successor and zero concepts
-    from frame.productions.concepts.map_iterate import (
-        create_successor_concept,
-        zero_concept,
-    )
-
-    successor = create_successor_concept()
-    zero = zero_concept
-
-    print(
-        f"Successor concept: {successor.name}, type: {successor.examples.example_structure.concept_type}, arity: {successor.examples.example_structure.input_arity}"
-    )
-    print(
-        f"Zero concept: {zero.name}, type: {zero.examples.example_structure.concept_type}, arity: {zero.examples.example_structure.input_arity}"
-    )
-
-    # Test get_valid_parameterizations
-    valid_params = specialize.get_valid_parameterizations(successor, zero)
-    print(f"\nValid parameterizations for successor and zero: {valid_params}")
-
-    # Check if rule can be applied
-    can_apply = specialize.can_apply(successor, zero, index_to_specialize=0)
-    print(f"\nCan apply specialize rule to successor and zero: {can_apply}")
-
-    if can_apply:
-        # Apply the rule to create "one" concept
-        one = specialize.apply(successor, zero, index_to_specialize=0)
-
-        print(f"\nCreated concept: {one.name}")
-        print(f"Type: {one.examples.example_structure.concept_type}")
-        print(f"Input arity: {one.examples.example_structure.input_arity}")
-        print(f"Component types: {one.examples.example_structure.component_types}")
-
-        # Test computation
-        result = one.compute()
-        print(f"\nComputation result: {result}")
-
-    return has_one_proper_divisor if "has_one_proper_divisor" in locals() else None
-
-
-if __name__ == "__main__":
-    test_specialize()
