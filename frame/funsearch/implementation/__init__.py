@@ -7,7 +7,7 @@ from frame.funsearch.implementation.code_manipulation import (
 )
 from frame.funsearch.implementation.programs_database import ProgramsDatabase
 from frame.funsearch.implementation.evaluator import Evaluator, Sandbox
-from frame.funsearch.implementation.sampler import Sampler
+from frame.funsearch.implementation.samplers import MutationSampler, AbstractionSampler
 
 __all__ = [
     'Config',
@@ -16,7 +16,8 @@ __all__ = [
     'ProgramsDatabase',
     'Evaluator',
     'Sandbox',
-    'Sampler',
+    'MutationSampler',
+    'AbstractionSampler',
     'text_to_program',
     'text_to_function',
     'rename_function_calls',
