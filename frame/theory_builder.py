@@ -1616,16 +1616,16 @@ class TheoryBuilder:
         Returns:
             The path to the generated function file, or None if generation failed
         """
+        # Define logger at the start of the function
+        logger = logging.getLogger(__name__)
+        
         try:
             from frame.interestingness.learning.algorithms.one_shot_llm import (
                 OneShotLLMGenerator,
-                prepare_prompt,
-                get_standard_primitive_categories
+                # prepare_prompt, # Remove this import
             )
             from frame.interestingness.learning.dsl_primitives import ALL_PRIMITIVES
-            
-            logger = logging.getLogger(__name__)
-            
+                        
             # Generate a unique identifier for this function with timestamp and random hash
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             random_hash = secrets.token_hex(4)  # 8-character hex string
@@ -1656,7 +1656,8 @@ class TheoryBuilder:
             logger.info(f"Using prompt template at: {prompt_template_path}")
             logger.info(f"Will save generated function to directory: {output_dir}")
             
-            # Initialize the LLM generator
+            # Initialize the LLM generator, passing the prompt path
+            # The generator will now load the YAML internally.
             generator = OneShotLLMGenerator(
                 model_config_path=model_config_path,
                 prompt_template_path=prompt_template_path,
@@ -1664,7 +1665,7 @@ class TheoryBuilder:
                 logger=logger
             )
             
-            # Generate the function
+            # Generate the function - generator handles prompt creation internally now
             logger.info(f"Generating interestingness function with ID: {conversation_id}")
             _, function_path = asyncio.run(generator.generate(conversation_id=conversation_id))
             
