@@ -161,12 +161,23 @@ LogicalExpr:
 |   ArithExpr '<=' ArithExpr {left, 1}
 |  'And' '(' LogicalExpr ',' LogicalExpr ')'
 |  'Or' '(' LogicalExpr ',' LogicalExpr ')'
+|  'And' '(' var ',' LogicalExpr ')'
+|  'Or' '(' var ',' LogicalExpr ')'
+|  'And' '(' LogicalExpr ',' var ')'
+|  'Or' '(' LogicalExpr ',' var ')'
+|  'And' '(' var ',' var ')'
+|  'Or' '(' var ',' var ')'
 |  'Implies' '(' LogicalExpr ',' LogicalExpr ')'
+|  'Implies' '(' var ',' LogicalExpr ')'
+|  'Implies' '(' LogicalExpr ',' var ')'
+|  'Implies' '(' var ',' var ')'
 |  'ForAll' '(' var ',' LogicalExpr ')'
 |  'Exists' '(' var ',' LogicalExpr ')'
 |  'IsMember' '(' ArithExpr ',' NatSet ')'
 |  'Not' '(' LogicalExpr ')'
-|  'Not' '(' var ')';
+|  'Not' '(' var ')'
+|   True
+|   False;
 
 Declaration:
    var ':=' NatVar '(' ')' EndLine
@@ -186,6 +197,8 @@ NatSet: "NatSet";
 NatVar: "NatVar";
 EndLine: ";";
 Call: "Call";
+True: "True";
+False: "False";
 Dot: ".";
 Nat: "Nat";
 Exec: "Exec";
@@ -220,6 +233,14 @@ num: /[-]*[0-9]+/;
         "promoted_",
         "Call",
         "call",
+        "True",
+        "False",
+        "true",
+        "false",
+        "Int",
+        "int",
+        "Bool",
+        "bool"
     ]
 
     def __init__(self):
@@ -404,6 +425,30 @@ num: /[-]*[0-9]+/;
             if nodes[0] in ["And", "Or", "Implies"]:
                 left = nodes[2]
                 right = nodes[4]
+                if isinstance(left, typing.Tuple):
+                    assert len(left) == 2
+                    assert isinstance(
+                        left[0], int
+                    ), f"Variable should have an integer id: {nodes}"
+                    assert isinstance(
+                        left[1], typing.Callable
+                    ), f"Variable should have a callable id: {nodes}"
+                    temp = Z3ComposableDsl.Ctx()
+                    temp.simple_id_to_var_id[left[0]] = left[1](context)
+                    temp.logical_expr = left[1]
+                    left = temp
+                if isinstance(right, typing.Tuple):
+                    assert len(right) == 2
+                    assert isinstance(
+                        right[0], int
+                    ), f"Variable should have an integer id: {nodes}"
+                    assert isinstance(
+                        right[1], typing.Callable
+                    ), f"Variable should have a callable id: {nodes}"
+                    temp = Z3ComposableDsl.Ctx()
+                    temp.simple_id_to_var_id[right[0]] = right[1](context)
+                    temp.logical_expr = right[1]
+                    right = temp
                 assert isinstance(left, Z3ComposableDsl.Ctx)
                 assert isinstance(right, Z3ComposableDsl.Ctx)
                 for var_id, var_str_id in left.simple_id_to_var_id.items():
