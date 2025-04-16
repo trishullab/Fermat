@@ -8,7 +8,6 @@ from frame.knowledge_base.entities import (
 )
 
 from frame.productions.concepts.compose import ComposeRule
-from frame.tools.z3_helper import Z3Program
 
 # ==============================
 # Fixtures

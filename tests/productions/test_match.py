@@ -10,7 +10,6 @@ from frame.knowledge_base.entities import (
     Nat,
 )
 from frame.knowledge_base.demonstrations import multiplication, addition, SetCardinality
-from frame.tools.z3_helper import Z3ComposableDsl
 
 @pytest.fixture
 def match_rule():

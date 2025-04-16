@@ -2,7 +2,6 @@ import pytest
 
 from frame.productions.concepts.negate import NegateRule
 from frame.knowledge_base.entities import Conjecture, ConceptType, Var, Nat
-from frame.tools.z3_helper import Z3ComposableDsl
 
 # ==============================
 # Fixtures

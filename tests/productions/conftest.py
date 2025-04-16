@@ -32,7 +32,7 @@ from frame.knowledge_base.demonstrations import (
     less_than,
     is_prime,
 )
-from frame.tools.z3_helper import Z3Program
+from frame.tools.z3_program import Z3Program
 
 @pytest.fixture
 def square():
