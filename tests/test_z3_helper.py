@@ -183,6 +183,4 @@ return And(result1, result2)"""
         self.run_program(program, is_logical=True, proved=True)
 
 if __name__ == '__main__':
-    t = TestZ3TranslationGrammar()
-    t.setUp()
-    t.test_bug3()
+    unittest.main()
