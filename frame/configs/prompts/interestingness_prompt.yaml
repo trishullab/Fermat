@@ -71,7 +71,7 @@ funsearch_system_prompt: |
 
   {abstraction_section}
 
-  You also have access to standard Python libraries like `math`. Do not use notation like `graph.{method}(args)`, only `{method}(args)` will work.
+  You also have access to standard Python libraries like `math`. Do not use notation like `graph.METHOD_NAME(args)`, only `METHOD_NAME(args)` will work.
 
   The goal is to create a function that receives a higher score when evaluated, indicating it better captures mathematical interestingness.
 
