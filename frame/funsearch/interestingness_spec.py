@@ -3,6 +3,9 @@
 import re
 from typing import Dict, Any, Optional, List, Union
 import math
+import yaml
+import os
+import logging
 
 # Note(George; 4/11): The default implementation starts with essentially a random policy.
 class InterestingnessSpec:
@@ -58,24 +61,39 @@ class InterestingnessSpec:
     def get_imports() -> str:
         """
         Returns the import statements needed for the interestingness function.
+        Now loads from the centralized YAML file.
         
         Returns:
-            A string containing the import statements
+            A string containing the import statements, or an empty string if loading fails.
         """
-        return """
-import math
-import numpy as np
-from typing import Dict, Any, List, Set
-
-from frame.interestingness.learning.dsl_primitives import (
-    get_ancestors, get_descendants, get_construction_depth,
-    get_in_degree, get_out_degree, get_construction_history_rule_names,
-    get_entity_step_age, get_num_concepts, get_num_conjectures,
-    get_entity_node_type, get_concept_category, get_input_arity, get_num_component_types,
-    get_examples, get_nonexamples,
-    get_num_construction_inputs, is_proven, create_weighted_interestingness_function
-)
-"""
+        # Path relative to this script's location
+        # Use inspect to get the path relative to where InterestingnessSpec is defined
+        # Assume 'prompt_yaml_path' is injected into the global scope when exec'd
+        # Default to a relative path attempt if not found (might still fail)
+        try:
+            yaml_path = prompt_yaml_path 
+        except NameError:
+            logging.error("'prompt_yaml_path' not found in global scope for get_imports. Attempting default relative path.")
+            # Fallback attempt (likely won't work reliably in exec context)
+            yaml_path = os.path.join(os.path.dirname(__file__), '..', 'configs', 'prompts', 'interestingness_prompt.yaml')
+        
+        try:
+            with open(yaml_path, 'r') as f:
+                prompt_config = yaml.safe_load(f)
+            imports_str = prompt_config['required_imports'] # Use direct access, raises KeyError if missing
+            return imports_str.strip() + '\n' # Ensure trailing newline
+        except FileNotFoundError:
+            logging.error(f"Prompt config file not found at {yaml_path} when loading imports.")
+            raise # Re-raise the error
+        except yaml.YAMLError as e:
+            logging.error(f"Error parsing prompt config YAML ({yaml_path}): {e}")
+            raise RuntimeError(f"Failed to parse YAML config: {yaml_path}") from e # Raise a runtime error
+        except KeyError:
+            logging.error(f"Key 'required_imports' not found in {yaml_path}")
+            raise # Re-raise the KeyError
+        except Exception as e:
+            logging.error(f"Unexpected error loading imports from {yaml_path}: {e}")
+            raise RuntimeError(f"Unexpected error loading imports from {yaml_path}") from e # Raise a runtime error
     
     @staticmethod
     def validate_function(function_code: str) -> bool:

@@ -71,9 +71,27 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
             self.model_config.temperature = temperature
             
         # Store the prompt template
-        self.prompt_template = prompt_template
         if prompt_template is None and prompt_template_path:
-            self.prompt_template = self._load_prompt_template(prompt_template_path)
+            # Load the entire YAML, but store only the 'one_shot_prompt' section 
+            # if it exists, otherwise store the whole structure for potential compatibility
+            full_config = self._load_prompt_template(prompt_template_path)
+            self.prompt_template = full_config.get('one_shot_prompt', full_config) 
+            # Load required imports from the top level
+            self._required_imports = full_config.get('required_imports', '').strip() + '\n'
+            # Load primitives from the top level
+            self._primitive_categories = full_config.get('primitive_categories', {})
+        elif isinstance(prompt_template, str): 
+             # If a raw string template is provided, we can't easily load imports/primitives
+             self.logger.warning("Raw string prompt template provided. Cannot automatically load imports or primitives from YAML.")
+             self._required_imports = "" # Cannot determine imports
+             self._primitive_categories = {} # Cannot determine primitives
+        else: # Prompt template provided directly as dict?
+             self.prompt_template = prompt_template # Assume it's the correct section
+             # Try loading imports/primitives from it, or assume they are handled externally
+             self._required_imports = prompt_template.get('required_imports', '').strip() + '\n' # Unlikely to be here
+             self._primitive_categories = prompt_template.get('primitive_categories', {}) # Unlikely to be here
+             if not self._required_imports or not self._primitive_categories:
+                  self.logger.warning("Prompt template dict provided, but missing 'required_imports' or 'primitive_categories'. Imports/primitives might be missing.")
         
         # Initialize LLM caller
         self.llm_caller = LLMCaller(model_config=self.model_config, logger=self.logger)
@@ -105,13 +123,7 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
             # Load the config
             config_dict = self._load_yaml_config(resolved_path)
                 
-            # Convert to an object with attributes
-            class Config:
-                def __init__(self, config_dict):
-                    for key, value in config_dict.items():
-                        setattr(self, key, value)
-                        
-            return Config(config_dict)
+            return config_dict # Return the dict directly
         except Exception as e:
             self.logger.error(f"Error loading model config: {e}")
             # Create a default config
@@ -132,7 +144,7 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
             template_path: Path to the YAML template file
             
         Returns:
-            Loaded template as a dictionary, not a string. Use generate_prompt to convert to a string.
+            Loaded template as a dictionary
         """
         try:
             # Resolve the path
@@ -140,170 +152,92 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
             
             self.logger.info(f"Loading prompt template from: {resolved_path}")
             
-            # Load the template
+            # Load the template dictionary
             return self._load_yaml_config(resolved_path)
             
         except Exception as e:
             self.logger.error(f"Error loading prompt template: {e}")
             raise
     
-    def get_primitive_categories(self) -> Dict[str, List[str]]:
+    def format_primitives(self, primitive_data: dict) -> str:
         """
-        Get standard categories for DSL primitives.
-        
-        Returns:
-            Dictionary mapping category names to lists of function names
-        """
-        return {
-            "Graph Structure Primitives": [
-                "get_ancestors", "get_descendants", "get_construction_depth",
-                "get_in_degree", "get_out_degree", "get_construction_history_rule_names"
-            ],
-            "Entity Attribute Primitives": [
-                "get_entity_node_type", "get_concept_category", "get_input_arity",
-                "get_num_component_types" 
-            ],
-            "Example/Non-Example Primitives": [
-                "get_examples", "get_nonexamples",
-            ],
-            "Construction Step Primitives": [
-                "get_num_construction_inputs"
-            ],
-            "Conjecture/Theorem Primitives": [
-                "is_proven"
-            ],
-            "General Primitives": [
-                "create_weighted_interestingness_function"
-            ]
-        }
-    
-    # Alias for backward compatibility
-    get_standard_primitive_categories = get_primitive_categories
-    
-    def format_primitives(self, primitive_categories: Dict[str, List[str]]) -> str:
-        """
-        Format DSL primitives for inclusion in the prompt.
+        Format DSL primitives from the loaded dictionary for inclusion in the prompt.
         
         Args:
-            primitive_categories: Dictionary mapping categories to function names
+            primitive_data: Dictionary containing primitive categories and details.
             
         Returns:
-            Formatted string for inclusion in the prompt
+            Formatted string for inclusion in the prompt.
         """
         primitives_text = []
-        
-        # Process each category
-        for category, function_names in primitive_categories.items():
+        # Use the 'primitive_categories' structure directly from the loaded YAML
+        for category, data in primitive_data.items():
             primitives_text.append(f"### {category}")
+            if 'description' in data:
+                 primitives_text.append(data['description'])
             
-            # Find each function in ALL_PRIMITIVES and format its documentation
-            for fn_name in function_names:
-                # Find the function in ALL_PRIMITIVES
-                fn = next((f for f in ALL_PRIMITIVES if f.__name__ == fn_name), None)
-                if fn:
-                    doc = fn.__doc__ or ""
-                    # Determine return type from docstring if possible
-                    return_type = "float" if "float" in doc else "int" if "int" in doc else "Any"
-                    # Extract first line of docstring as description
-                    description = doc.strip().split("\n")[0] if doc else ""
-                    primitives_text.append(f"- {fn_name}(entity_id, graph) -> {return_type}: {description}")
+            for primitive in data.get('primitives', []):
+                 name = primitive.get('name', 'N/A')
+                 desc = primitive.get('description', 'No description available.')
+                 return_type = primitive.get('return_type', 'Any') 
+                 primitives_text.append(f"- {name}(entity_id, graph) -> {return_type}: {desc}")
             
             # Add a blank line after each category
             primitives_text.append("")
         
         return "\n".join(primitives_text)
     
-    def generate_primitives_dict(self, categories: Optional[Dict[str, List[str]]] = None) -> Dict[str, Dict[str, Any]]:
-        """
-        Generate a dictionary of primitives organized by category.
-        
-        Args:
-            categories: Optional category mapping (uses default if None)
-            
-        Returns:
-            Dictionary mapping categories to primitives info
-        """
-        # Use provided categories or default
-        if categories is None:
-            categories = self.get_standard_primitive_categories()
-        
-        primitives_dict = {}
-        
-        # Go through each category and collect information about each primitive
-        for category, function_names in categories.items():
-            primitives_dict[category] = {}
-            
-            for fn_name in function_names:
-                # Find the function in ALL_PRIMITIVES
-                fn = next((f for f in ALL_PRIMITIVES if f.__name__ == fn_name), None)
-                
-                if fn:
-                    doc = fn.__doc__ or ""
-                    # Determine return type from docstring if possible
-                    return_type = "float" if "float" in doc else "int" if "int" in doc else "Any"
-                    # Extract first line of docstring as description
-                    description = doc.strip().split("\n")[0] if doc else ""
-                    
-                    primitives_dict[category][fn_name] = {
-                        "name": fn_name,
-                        "description": description,
-                        "return_type": return_type,
-                        "docstring": doc
-                    }
-        
-        return primitives_dict
-    
     def generate_prompt(self, 
-                       template_path: Optional[str] = None,
-                       primitive_categories: Optional[Dict[str, Dict[str, Any]]] = None,
+                       template_data: Optional[Dict[str, Any]] = None,
+                       primitive_data: Optional[Dict[str, Any]] = None,
                        additional_context: Optional[str] = None) -> str:
         """
         Generate a prompt for the LLM to create an interestingness function.
+        Uses the 'one_shot_prompt' structure from the loaded YAML data.
         
         Args:
-            template_path: Path to the prompt template YAML
-            primitive_categories: Dictionary containing primitive information
+            template_data: The dictionary containing the 'one_shot_prompt' structure.
+                           If None, uses self.prompt_template.
+            primitive_data: Dictionary containing primitive categories and details.
+                           If None, uses self._primitive_categories.
             additional_context: Optional additional context to add to the prompt
             
         Returns:
             Formatted prompt string
         """
-        # Load the template if needed
-        if self.prompt_template is None:
-            if template_path:
-                template = self._load_prompt_template(template_path)
-            else:
-                template_path = "frame/configs/prompts/interestingness_prompt.yaml"
-                template = self._load_prompt_template(template_path)
-        else:
-            template = self.prompt_template
-            
-        # Get primitive categories if not provided
-        if primitive_categories is None:
-            categories = self.get_standard_primitive_categories()
-            primitive_categories = self.generate_primitives_dict(categories)
+        # Use provided data or instance attributes
+        if template_data is None:
+             template_data = self.prompt_template
+        if primitive_data is None:
+             primitive_data = self._primitive_categories
+             
+        # Ensure template_data is a dictionary (it should be if loaded correctly)
+        if not isinstance(template_data, dict):
+             self.logger.error("Prompt template data is not a dictionary. Cannot generate prompt.")
+             raise ValueError("Invalid prompt template data provided.")
+             
+        # Extract sections from the one_shot_prompt structure
+        # Use .get for safety, although loading should handle missing keys via errors now
+        title = self.prompt_template.get('title', '') # Title is top-level
+        intro = template_data.get('introduction', '') # Intro is top-level
+        context = template_data.get('context', '') # Context is top-level
+        primitives_intro = template_data.get('primitives_intro', '')
+        task_desc = template_data.get('task', '')
+        code_template = template_data.get('template', '')
+        closing = template_data.get('closing', '')
         
-        # Format the primitives for the prompt
-        primitives_text = []
-        for category, primitives in primitive_categories.items():
-            primitives_text.append(f"### {category}")
-            for name, info in primitives.items():
-                return_type = info.get("return_type", "Any")
-                description = info.get("description", "")
-                primitives_text.append(f"- {name}(entity_id, graph) -> {return_type}: {description}")
-            primitives_text.append("")
-        
-        formatted_primitives = "\n".join(primitives_text)
+        # Format the primitives using the loaded primitive data
+        formatted_primitives = self.format_primitives(primitive_data)
         
         # Build sections of the prompt
         sections = [
-            template.get('title', ''),
+            title,
             '',
-            template.get('introduction', ''),
+            intro,
             '',
-            template.get('context', ''),
+            context,
             '',
-            template.get('primitives_intro', ''),
+            primitives_intro,
             '',
             formatted_primitives
         ]
@@ -316,11 +250,11 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
             
         # Add task description and template
         sections.append('')
-        sections.append(template.get('task', ''))
+        sections.append(task_desc)
         sections.append('')
-        sections.append(template.get('template', ''))
+        sections.append(code_template)
         sections.append('')
-        sections.append(template.get('closing', ''))
+        sections.append(closing)
         
         # Join sections to create final prompt
         prompt = '\n'.join(sections)
@@ -371,41 +305,43 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
                 # If no prompt template provided, generate one
                 self.logger.info("No prompt template provided, generating default prompt.")
                 
-                # Get primitive categories
-                categories = self.get_primitive_categories()
-                
-                # Generate primitives dictionary
-                primitives_dict = self.generate_primitives_dict(categories)
-                
                 # Generate the prompt
                 prompt_str = self.generate_prompt(
-                    template_path=prompt_template_path or "frame/configs/prompts/interestingness_prompt.yaml",
-                    primitive_categories=primitives_dict,
+                    template_data=self.prompt_template,
+                    primitive_data=self._primitive_categories,
                     additional_context=additional_context
                 )
-                
-                self.prompt_template = prompt_str
             else:
                 # If prompt_template is already set, ensure it's a string
                 if isinstance(self.prompt_template, dict):
                     # It's a loaded YAML template, convert it to a string
                     prompt_str = self.generate_prompt(
-                        template_path=None,  # Use already loaded template
+                        template_data=self.prompt_template,
+                        primitive_data=self._primitive_categories,
                         additional_context=additional_context
                     )
                 else:
                     # It's already a string
                     prompt_str = self.prompt_template
             
+            # --- Add logging --- #
+            self.logger.debug(f"OneShotLLMGenerator: Using model config: {self.model_config}")
+            model_name_to_use = self.model_config.get('name') # Explicitly get name
+            self.logger.debug(f"OneShotLLMGenerator: Extracted model name: {model_name_to_use}")
+            if not model_name_to_use:
+                self.logger.error("Model name is missing from model_config! Cannot call LLM.")
+                raise ValueError("Model name is missing in the loaded configuration.")
+            # --- End logging --- #
+                
             # Call the LLM
             self.logger.info(f"Calling LLM to generate interestingness function for {conversation_id}")
             response = await self.llm_caller.call_model(
                 conversation_id=conversation_id, 
                 prompt=prompt_str,  # Use string prompt
-                model=getattr(self.model_config, 'name', None),
-                temperature=getattr(self.model_config, 'temperature', 0.7),
-                max_tokens=getattr(self.model_config, 'max_tokens', None),
-                system_prompt=getattr(self.model_config, 'system_prompt', None)
+                model=model_name_to_use, # Pass explicitly extracted name
+                temperature=self.model_config.get('temperature', 0.7),
+                max_tokens=self.model_config.get('max_tokens', None),
+                system_prompt=self.model_config.get('system_prompt', None)
             )
             
             # Extract content from the response, handling different response formats
@@ -593,29 +529,26 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
             function_id = f"interestingness_{function_id}"
             
         # Prepare the file header
+        # Use the dynamically loaded imports from the YAML file
+        imports_section = self._required_imports if hasattr(self, '_required_imports') else "# Imports not loaded\n"
+        
         function_header = [
-            "\"\"\"",
+            '"""', # Docstring start
             f"Generated interestingness function: {function_id}",
             f"Generation time: {timestamp}",
-            "\"\"\"",
+            '"""', # Docstring end
             "",
-            "from frame.knowledge_base.knowledge_graph import KnowledgeGraph",
-            "import math",
-            "import numpy as np",
-            "",
-            "# Import necessary DSL primitives",
-            "from frame.interestingness.learning.dsl_primitives import (",
-            "    get_ancestors, get_descendants, get_construction_depth,",
-            "    get_in_degree, get_out_degree, get_construction_history_rule_names,",
-            "    get_entity_step_age, get_num_concepts, get_num_conjectures,",
-            "    get_entity_node_type, get_concept_category, get_input_arity, get_num_component_types,",
-            "    get_examples, get_nonexamples,",
-            "    get_num_construction_inputs, is_proven, create_weighted_interestingness_function",
-            ")",
+            # Add the required imports loaded from YAML
+            imports_section,
+            # Keep minimal essential imports just in case YAML loading failed, but they might be redundant now
+            # "import math",
+            # "import numpy as np",
+            # "from typing import Dict, Any, List, Set, Optional, Union",
+            # "from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType",
             ""
         ]
         
-        # Extract the function code
+        # Extract the function code from the artifact
         function_code = artifact
             
         # Combine header and function code
@@ -654,47 +587,67 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
 
 # Utility functions that can be used outside the class
 
+def _load_yaml_util(path):
+    """Utility to load YAML with error handling."""
+    try:
+        with open(path, 'r') as f:
+            return yaml.safe_load(f)
+    except FileNotFoundError:
+        logging.error(f"YAML file not found: {path}")
+        raise
+    except yaml.YAMLError as e:
+        logging.error(f"Error parsing YAML file {path}: {e}")
+        raise RuntimeError(f"Failed to parse YAML: {path}") from e
+    except Exception as e:
+         logging.error(f"Unexpected error loading YAML {path}: {e}")
+         raise RuntimeError(f"Unexpected error loading YAML: {path}") from e
+
 def prepare_prompt(
-    primitive_categories: Optional[Dict[str, List[str]]] = None,
-    template_path: str = "frame/configs/prompts/interestingness_prompt.yaml",
+    primitive_categories_override: Optional[Dict[str, Any]] = None,
+    template_path: str = None, # Default to None, requires caller to provide path
     additional_context: Optional[str] = None
 ) -> str:
     """
-    Prepare a prompt for generating an interestingness function.
+    Prepare a prompt for generating an interestingness function (for one-shot use).
+    Loads data from the central YAML configuration specified by template_path.
     
     Args:
-        primitive_categories: Optional mapping of categories to primitive names
-        template_path: Path to the prompt template YAML
-        additional_context: Optional additional context to add to the prompt
+        primitive_categories_override: Optional dictionary to override primitives from YAML.
+        template_path: Path to the prompt template YAML.
+        additional_context: Optional additional context to add to the prompt.
         
     Returns:
-        Formatted prompt string
+        Formatted prompt string.
     """
-    # Create a temporary generator to use its methods
-    generator = OneShotLLMGenerator(prompt_template_path=template_path)
+    # Ensure template_path is provided
+    if template_path is None:
+        raise ValueError("template_path must be provided to prepare_prompt.")
+        
+    # Load the full config
+    full_config = _load_yaml_util(template_path)
     
-    # Get primitive categories if not provided
-    if primitive_categories is None:
-        primitive_categories = generator.get_standard_primitive_categories()
-    
-    # Generate the primitives dictionary
-    primitives_dict = generator.generate_primitives_dict(primitive_categories)
+    # Get the one-shot prompt structure
+    one_shot_template_data = full_config.get('one_shot_prompt')
+    if one_shot_template_data is None:
+        raise KeyError(f"Key 'one_shot_prompt' not found in {template_path}")
+        
+    # Get primitives data - use override if provided, otherwise from YAML
+    primitive_data = primitive_categories_override if primitive_categories_override is not None else full_config.get('primitive_categories')
+    if primitive_data is None:
+         raise KeyError(f"Key 'primitive_categories' not found in {template_path} and no override provided.")
+
+    # Create a temporary generator instance just to use its formatting methods
+    # Pass None for paths/configs as we provide the data directly
+    generator = OneShotLLMGenerator(model_config_path=None, prompt_template_path=None)
+    generator.prompt_template = one_shot_template_data # Set the relevant template part
+    generator._primitive_categories = primitive_data # Set the primitives data
     
     # Generate and return the prompt
     return generator.generate_prompt(
-        template_path=template_path,
-        primitive_categories=primitives_dict,
+        template_data=one_shot_template_data, 
+        primitive_data=primitive_data,
         additional_context=additional_context
     )
-
-def get_standard_primitive_categories() -> Dict[str, List[str]]:
-    """
-    Get standard categories for DSL primitives.
-    
-    Returns:
-        Dictionary mapping category names to lists of function names
-    """
-    return OneShotLLMGenerator().get_primitive_categories()
 
 async def test_parser():
     """Test the code parser on a sample LLM response."""

@@ -14,6 +14,7 @@ import traceback
 import time
 import numpy as np
 import copy
+import yaml
 
 # Import from FRAME
 from frame.theory_builder import TheoryBuilder
@@ -78,7 +79,8 @@ class TheoryBuilderSandbox:
         base_cfg_fragment: Union[DictConfig, Dict],
         episodes: int = 10,
         evals_base_dir: Optional[Union[str, Path]] = None,
-        main_run_output_dir: Optional[Union[str, Path]] = None
+        main_run_output_dir: Optional[Union[str, Path]] = None,
+        prompt_yaml_path: Optional[str] = None,
     ):
         """
         Initialize the TheoryBuilder sandbox.
@@ -88,6 +90,7 @@ class TheoryBuilderSandbox:
             episodes: Number of episodes to run for each evaluation
             evals_base_dir: Base directory to store evaluation results
             main_run_output_dir: The output directory of the main FunSearch run.
+            prompt_yaml_path: Path to the interestingness prompt YAML file.
         """
         # Store the received config fragment directly
         # Ensure we store a DictConfig
@@ -106,6 +109,15 @@ class TheoryBuilderSandbox:
         
         os.makedirs(self.evals_dir, exist_ok=True)
         logger.info(f"Evaluations will be stored in {self.evals_dir}")
+        
+        # Store the prompt YAML path
+        if not prompt_yaml_path:
+            # Attempt to construct a default relative path if not provided
+            # This might be fragile, relying on the execution directory
+            self.prompt_yaml_path = os.path.join(os.getcwd(), 'frame', 'configs', 'prompts', 'interestingness_prompt.yaml')
+            logger.warning(f"prompt_yaml_path not provided to sandbox, defaulting to: {self.prompt_yaml_path}")
+        else:
+            self.prompt_yaml_path = prompt_yaml_path
     
     def load_function_from_code(self, code: str) -> Optional[callable]:
         """
@@ -300,26 +312,48 @@ class TheoryBuilderSandbox:
         # Define the path for the candidate function within the evaluation directory
         candidate_function_path = eval_dir / "candidate_function.py"
         
+        # --- Load required imports dynamically --- #
+        # Use the stored path
+        yaml_path = self.prompt_yaml_path
+        imports_str = "" # Default to empty
+        try:
+            with open(yaml_path, 'r') as f:
+                prompt_config = yaml.safe_load(f)
+            imports_str = prompt_config['required_imports'].strip() + '\n\n' # Add extra newline
+        except FileNotFoundError:
+             logger.error(f"Prompt config file not found at {yaml_path} for sandbox.")
+             raise # Re-raise
+        except KeyError:
+             logger.error(f"Key 'required_imports' not found in {yaml_path} for sandbox.")
+             raise # Re-raise
+        except yaml.YAMLError as e:
+             logger.error(f"Failed to parse prompt YAML {yaml_path}: {e}")
+             raise RuntimeError(f"Failed to parse YAML config: {yaml_path}") from e
+        except Exception as e:
+             logger.error(f"Failed to load imports from {yaml_path} for sandbox: {e}")
+             raise RuntimeError(f"Unexpected error loading imports from {yaml_path}") from e
+        # --- End loading imports --- #
+             
         # Save the function code to the temporary file
         try:
             # Prepend necessary imports to the function code before writing
             # TODO(George; 4/15)): There is also a lot of hard-coding happening for these imports, figure out a certalized place to put them.
-            imports = (
-                "from typing import Dict, Any, List, Set, Optional, Union\n"
-                "import math\n"
-                "from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType\n\n"
-                """
-# Import necessary DSL primitives
-from frame.interestingness.learning.dsl_primitives import (
-    get_ancestors, get_descendants, get_construction_depth,
-    get_in_degree, get_out_degree, get_construction_history_rule_names,
-    get_entity_step_age, get_num_concepts, get_num_conjectures,
-    get_entity_node_type, get_concept_category, get_input_arity, get_num_component_types,
-    get_examples, get_nonexamples,
-    get_num_construction_inputs, is_proven, create_weighted_interestingness_function
-)
-"""
-            )
+            # imports = (
+            #     "from typing import Dict, Any, List, Set, Optional, Union\n"
+            #     "import math\n"
+            #     "from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType\n\n"
+            #     """
+            # Import necessary DSL primitives
+            # from frame.interestingness.learning.dsl_primitives import (
+            #     get_ancestors, get_descendants, get_construction_depth,
+            #     get_in_degree, get_out_degree, get_construction_history_rule_names,
+            #     get_entity_step_age, get_num_concepts, get_num_conjectures,
+            #     get_entity_node_type, get_concept_category, get_input_arity, get_num_component_types,
+            #     get_examples, get_nonexamples,
+            #     get_num_construction_inputs, is_proven, create_weighted_interestingness_function
+            # )
+            # """
+            # )
 
 # TODO(George; 4/15): Please figure out how to add abstraction imports later.         
             # Explicitly replace literal \n sequences with actual newlines
@@ -333,7 +367,7 @@ from frame.interestingness.learning.dsl_primitives import (
             normalized_code = _simple_normalize_indentation(function_code)
             
             # Write the cleaned and normalized code to the file
-            full_code_to_write = imports + normalized_code
+            full_code_to_write = imports_str + normalized_code
             with open(candidate_function_path, "w") as f:
                 f.write(full_code_to_write)
             logger.info(f"Saved candidate function to {candidate_function_path}")

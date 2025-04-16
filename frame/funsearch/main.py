@@ -128,7 +128,8 @@ class FunSearchManager:
             database=self.programs_db,
             evaluators=self.evaluators,
             llm_caller=self.llm_caller, # Pass the pre-configured LLM caller
-            samples_per_prompt=self.cfg.samples_per_prompt
+            samples_per_prompt=self.cfg.samples_per_prompt,
+            prompt_yaml_path=self.cfg.prompt_yaml_path # Pass the path from config
         )
         logger.info(f"Initialized {len(self.evaluators)} evaluators and 1 sampler.")
         
@@ -138,6 +139,15 @@ class FunSearchManager:
         try:
             with open(self.spec_path, 'r') as f:
                 spec_code = f.read()
+                # Inject the prompt yaml path into the execution context
+                if hasattr(self.cfg, 'prompt_yaml_path') and self.cfg.prompt_yaml_path:
+                     spec_globals['prompt_yaml_path'] = self.cfg.prompt_yaml_path
+                     logger.info(f"Injecting prompt_yaml_path: {self.cfg.prompt_yaml_path}")
+                else:
+                     logger.error("Configuration missing 'prompt_yaml_path'. 'get_imports' might fail.")
+                     # Optionally raise an error here if it's critical
+                     # raise ValueError("Configuration missing required key: prompt_yaml_path")
+                     
                 exec(spec_code, spec_globals)
                 
             calculate_interestingness_str = None
@@ -282,7 +292,8 @@ class FunSearchManager:
                 base_cfg_fragment=loaded_base_cfg, 
                 episodes=self.cfg.frame.evaluation_episodes_M,
                 evals_base_dir=self.output_dir / "evaluations",
-                main_run_output_dir=self.output_dir # Pass the main output dir
+                main_run_output_dir=self.output_dir, # Pass the main output dir
+                prompt_yaml_path=self.cfg.prompt_yaml_path # Pass the path from config
             )
             logger.info("TheoryBuilder sandbox initialized using loaded base config.")
         except FileNotFoundError as fnf:

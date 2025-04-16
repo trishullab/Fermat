@@ -20,6 +20,9 @@ import numpy as np
 import logging
 import time
 from typing import List
+import yaml # Import YAML library
+import os # Import os for path joining
+import re # Import re for regular expressions
 
 # Set up module-level logger
 logger = logging.getLogger(__name__)
@@ -29,6 +32,37 @@ from frame.tools.llm_caller import LLMCaller
 
 from frame.funsearch.implementation import evaluator
 from frame.funsearch.implementation import programs_database
+
+# Path to the YAML configuration file relative to this script's location
+# Assuming this script is in frame/funsearch/implementation
+_PROMPT_YAML_PATH = os.path.join(os.path.dirname(__file__), '..', '..', 'configs', 'prompts', 'interestingness_prompt.yaml')
+
+def _format_primitives(primitive_data: dict) -> str:
+    """Formats the primitive data from YAML into a flat markdown list for the FunSearch prompt."""
+    formatted_lines = [] # Initialize a list to hold the formatted lines
+    for category, data in primitive_data.get('primitive_categories', {}).items():
+        # Skip adding category headers and descriptions
+        # primitives_string += f"\n**{category}:**\n"
+        # if 'description' in data:
+        #     primitives_string += f"{data['description']}\n"
+        for primitive in data.get('primitives', []):
+            name = primitive.get('name', 'N/A')
+            full_desc = primitive.get('description', 'No description available.')
+            
+            # Try to extract arguments like `(args): ` from the description start
+            args_match = re.match(r"^\s*(\(.*?\)):\s*(.*)", full_desc)
+            if args_match:
+                args = args_match.group(1).strip() # Extract e.g., (entity_id, graph)
+                desc = args_match.group(2).strip() # Extract the rest of the description
+                # Format with arguments inside backticks
+                formatted_lines.append(f"- `{name}{args}`: {desc}")
+            else:
+                # Fallback if arguments format not found
+                args = "" # No arguments to display
+                desc = full_desc # Use the full description
+                formatted_lines.append(f"- `{name}`: {desc}")
+                
+    return "\n".join(formatted_lines) # Join the list of lines
 
 # --- System Prompt for FunSearch Sampler --- #
 # TODO(George; 4/15): This is hard-coded and we need to change it somewhere.
@@ -87,11 +121,40 @@ class Sampler:
       evaluators: Sequence[evaluator.Evaluator],
       llm_caller: LLMCaller,  # Required LLM caller
       samples_per_prompt: int,
+      prompt_yaml_path: str, # Add path parameter
   ) -> None:
     self._database = database
     self._evaluators = evaluators
     self._llm_caller = llm_caller  # Store the LLM caller
     self._samples_per_prompt = samples_per_prompt
+    self._prompt_yaml_path = prompt_yaml_path # Store path
+    
+    # Load prompt configuration from YAML using the provided path
+    try:
+        with open(self._prompt_yaml_path, 'r') as f:
+            self._prompt_config = yaml.safe_load(f)
+        logger.info(f"Successfully loaded prompt config from {self._prompt_yaml_path}")
+        # Pre-format the primitives section
+        self._formatted_primitives = _format_primitives(self._prompt_config)
+        # Pre-construct the system prompt template
+        self._system_prompt_template = self._prompt_config['funsearch_system_prompt'] # Use direct access
+        # Check primitive categories exist for formatting
+        if 'primitive_categories' not in self._prompt_config:
+            raise KeyError(f"Key 'primitive_categories' not found in {self._prompt_yaml_path}")
+            
+    except FileNotFoundError:
+        logger.error(f"Prompt config file not found at {self._prompt_yaml_path}")
+        raise # Re-raise
+    except yaml.YAMLError as e:
+        logger.error(f"Error parsing prompt config YAML: {e}")
+        raise RuntimeError(f"Failed to parse YAML config: {self._prompt_yaml_path}") from e
+    except KeyError as e:
+        logger.error(f"Missing required key ({e}) in prompt config YAML: {self._prompt_yaml_path}")
+        raise # Re-raise
+    except Exception as e:
+        logger.error(f"Unexpected error loading prompt config: {e}")
+        raise RuntimeError(f"Unexpected error loading prompt config from {self._prompt_yaml_path}") from e
+        
     logger.info(f"Sampler initialized with {len(evaluators)} evaluators and {samples_per_prompt} samples per prompt.")
 
   def generate(self, prompt: str, num_samples: int) -> List[str]:
@@ -110,6 +173,10 @@ class Sampler:
       # Create a unique conversation ID
       conversation_id = f"funsearch_{int(time.time())}"
       
+      # Construct the final system prompt
+      final_system_prompt = self._system_prompt_template.format(primitives_section=self._formatted_primitives)
+      
+      logger.info(f"Sampler: Final system prompt:\n---\n{final_system_prompt}\n---")
       # Initialize samples list
       samples = []
       
@@ -119,7 +186,7 @@ class Sampler:
           # Call the LLM with the prompt and the system prompt
           response = await self._llm_caller.call_model(
             conversation_id=f"{conversation_id}_{i}",
-            system_prompt=FUNSEARCH_SAMPLER_SYSTEM_PROMPT, # Pass the system prompt
+            system_prompt=final_system_prompt, # Use the dynamically constructed prompt
             prompt=prompt, # User prompt with code examples
           )
           
