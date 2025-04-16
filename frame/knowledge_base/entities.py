@@ -49,9 +49,28 @@ import typing
 from frame.utils.logging import logger
 
 
-# Timeout duration for example verification (in seconds)
-EXAMPLE_VERIFICATION_TIMEOUT = 0.05
+# Default timeout for example verification (in seconds)
+# This can be overridden by the configuration
+DEFAULT_EXAMPLE_VERIFICATION_TIMEOUT = 0.01
 
+
+# Global setting for example verification timeout
+# This will be set from configuration if available
+example_verification_timeout = DEFAULT_EXAMPLE_VERIFICATION_TIMEOUT
+
+def set_example_verification_timeout(timeout_value: float):
+    """Set the global timeout value for example verification.
+    
+    Args:
+        timeout_value: The timeout value in seconds
+    """
+    global example_verification_timeout
+    example_verification_timeout = timeout_value
+    logger.info(f"Example verification timeout set to {example_verification_timeout} seconds")
+
+# Export these for use by other modules
+__all__ = ['Concept', 'Conjecture', 'Theorem', 'Entity', 'ConceptType', 
+           'DEFAULT_EXAMPLE_VERIFICATION_TIMEOUT', 'set_example_verification_timeout']
 
 # =============================================================================
 # Base Class for All Expressions
@@ -1481,7 +1500,7 @@ class ExampleCollection:
         # If verification function provided and override is False, verify the example
         if verify_fn is not None and not override:
             try:
-                with timeout(EXAMPLE_VERIFICATION_TIMEOUT):  # Timeout for verification
+                with timeout(example_verification_timeout):  # Timeout for verification
                     # Split input and output based on input_arity
                     input_arity = self.example_structure.input_arity
                     inputs = example.value[:input_arity]

@@ -18,7 +18,6 @@ from frame.interestingness.learning.dsl_primitives import ALL_PRIMITIVES
 from frame.interestingness.learning.algorithms.one_shot_llm import (
     OneShotLLMGenerator,
     prepare_prompt,
-    get_standard_primitive_categories
 )
 
 # This is a placeholder file for future algorithm implementations.
@@ -80,5 +79,4 @@ class InterestingnessLearner:
 __all__ = [
     'OneShotLLMGenerator',
     'prepare_prompt',
-    'get_standard_primitive_categories'
 ]

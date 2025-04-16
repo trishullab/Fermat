@@ -335,9 +335,7 @@ class ExistsRule(ProductionRule):
         print(f"Is function: {is_function}")
 
         for ex in concept.examples.get_examples():
-            print(f"\nProcessing example: {ex.value}")
             if not isinstance(ex.value, tuple):
-                print("Skipping non-tuple example")
                 continue
 
             if is_function:

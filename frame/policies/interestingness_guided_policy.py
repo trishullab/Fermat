@@ -313,7 +313,7 @@ class InterestingnessGuidedPolicy(Policy):
                 if not np.isfinite(result):
                     raise ValueError(f"Function returned {result}, which is not a finite number")
                     
-                logger.info(f"Successfully loaded and validated calculate_interestingness function from {file_path}")
+                logger.info(f"Successfully loaded and validated interestingness function from {file_path}")
                 
                 # Return the function
                 return function

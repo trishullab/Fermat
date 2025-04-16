@@ -23,8 +23,6 @@ from frame.productions.conjectures import (
     EquivalenceRule, ImplicationRule, NonexistenceRule, ExclusivityRule
 )
 
-# TODO(George; 3/21): Can add support for inspect/visualize and other commands if necessary
-
 class TestREPLCommands(unittest.TestCase):
     """Test cases for REPL command functionality."""
     

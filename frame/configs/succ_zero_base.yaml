@@ -14,6 +14,11 @@ experiment:
   seed: 0
   max_steps: 80  # Default max steps
 
+# Timeout settings
+timeouts:
+  rule_application: 0.5  # Rule application timeout in seconds (previously hardcoded as RULE_APPLICATION_TIMEOUT)
+  example_verification: 0.01  # Example verification timeout in seconds (previously hardcoded as EXAMPLE_VERIFICATION_TIMEOUT)
+
 # Initial state configuration
 initial_state:
   _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
@@ -27,7 +32,7 @@ initial_state:
 # Logging configuration
 logging:
   level: INFO
-  checkpoint_frequency: 10
+  checkpoint_frequency: 50
 
 # Output settings
 output:

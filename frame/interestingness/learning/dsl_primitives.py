@@ -51,7 +51,7 @@ def get_construction_depth(entity_id: str, graph: KnowledgeGraph) -> int:
 def get_in_degree(entity_id: str, graph: KnowledgeGraph) -> int:
     """Returns the number of direct parent nodes."""
     try:
-        degree_info = graph.in_degree[entity_id]
+        degree_info = graph.in_degree(entity_id)
         # Handle case where graph might return a view ({node: degree}) instead of int
         if isinstance(degree_info, int):
             return degree_info
