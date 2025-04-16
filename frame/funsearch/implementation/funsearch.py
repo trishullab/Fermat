@@ -25,7 +25,7 @@ from frame.funsearch.implementation import code_manipulation
 from frame.funsearch.implementation import config as config_lib
 from frame.funsearch.implementation import evaluator
 from frame.funsearch.implementation import programs_database
-from frame.funsearch.implementation import sampler
+from frame.funsearch.implementation import samplers
 
 
 def _extract_function_names(specification: str) -> tuple[str, str]:
@@ -62,7 +62,7 @@ def main(specification: str, inputs: Sequence[Any], config: config_lib.Config):
   initial = template.get_function(function_to_evolve).body
   evaluators[0].analyse(initial, island_id=None, version_generated=None)
 
-  samplers = [sampler.Sampler(database, evaluators, config.samples_per_prompt)
+  samplers = [samplers.Sampler(database, evaluators, config.samples_per_prompt)
               for _ in range(config.num_samplers)]
 
   # This loop can be executed in parallel on remote sampler machines. As each
