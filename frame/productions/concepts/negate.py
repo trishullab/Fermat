@@ -12,7 +12,7 @@ from frame.knowledge_base.entities import (
     Concept,
     ConceptType,
 )
-from frame.tools.z3_helper import Z3Program
+from frame.tools.z3_program import Z3Program
 
 class NegateRule(ProductionRule):
     """

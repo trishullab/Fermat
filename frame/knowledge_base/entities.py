@@ -47,7 +47,7 @@ from frame.provers.proof import Proof
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import typing
 from frame.utils.logging import logger
-from frame.tools.z3_helper import Z3Program
+from frame.tools.z3_program import Z3Program
 
 
 # Timeout duration for example verification (in seconds)

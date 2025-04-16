@@ -33,7 +33,7 @@ from frame.knowledge_base.entities import (
     ExampleStructure,
     ConceptType,
 )
-from frame.tools.z3_helper import Z3Program
+from frame.tools.z3_program import Z3Program
 
 def validate_mapping(
     output_to_input_map: Dict[int, int], 
