@@ -172,6 +172,17 @@ return n);
 return n + 1);
 return left == right"""
         self.run_program(program, is_logical=True, proved=True)
+    
+    def test_bug3(self):
+        program = """
+result1 := Exec(n := 2;
+return n > 1);
+result2 := Exec(n := 1;
+return n < 2);
+return And(result1, result2)"""
+        self.run_program(program, is_logical=True, proved=True)
 
 if __name__ == '__main__':
-    unittest.main()
+    t = TestZ3TranslationGrammar()
+    t.setUp()
+    t.test_bug3()
