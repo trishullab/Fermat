@@ -183,18 +183,13 @@ class TestNegateRuleIntegration:
 class TestNegateRuleZ3:
     """Test Z3 translation of negated concepts."""
 
-    @pytest.fixture
-    def z3_helper(self):
-        """Create a fresh Z3ComposableDsl instance for each test."""
-        return Z3ComposableDsl()
-
-    def test_concrete_negation_translation(self, z3_helper, negate_rule, is_even):
+    def test_concrete_negation_translation(self, negate_rule, is_even):
         """Test Z3 translation of negating a concrete number."""
         # Create is_odd using negate rule
         is_odd = negate_rule.apply(is_even)
 
         # Test the translation of the negated concept
         program = is_odd.to_z3(Nat(1))
-        result = z3_helper.run(program)
+        result = program()
 
         assert result.proved

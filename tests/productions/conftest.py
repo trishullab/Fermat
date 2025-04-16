@@ -32,7 +32,7 @@ from frame.knowledge_base.demonstrations import (
     less_than,
     is_prime,
 )
-
+from frame.tools.z3_helper import Z3Program
 
 @pytest.fixture
 def square():
@@ -98,11 +98,12 @@ def is_even():
             component_types=(ExampleType.NUMERIC,),
             input_arity=1,
         ),
-        z3_translation=lambda n: f"""
-n := Exec({n.to_z3()});
-x := NatVar();
-return Exists(x, n  == 2 * x)
-""",
+        z3_translation=lambda n: Z3Program(
+            f"fn := Exec($n);\n"
+            f"x := NatVar();\n"
+            f"return Exists(x, fn  == 2 * x)",
+            n=n,
+        ),
     )
     # Add examples for even numbers 0 through 19
     # Note(Sabrina; 3/30): test_constant.py requires largest example (18,)
@@ -495,10 +496,12 @@ def add_two_numbers():
             ),
             input_arity=2,
         ),
-        z3_translation=lambda a, b: (
-            f"a := Exec({a.to_z3()});\n"
-            f"b := Exec({b.to_z3()});\n"
-            f"return a + b"
+        z3_translation=lambda a, b: Z3Program(
+            f"a := Exec($a);\n"
+            f"b := Exec($b);\n"
+            f"return a + b",
+            a=a,
+            b=b,
         ),
     )
 

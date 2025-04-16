@@ -12,7 +12,7 @@ from frame.knowledge_base.entities import (
     Concept,
     ConceptType,
 )
-
+from frame.tools.z3_helper import Z3Program
 
 class NegateRule(ProductionRule):
     """
@@ -149,8 +149,9 @@ class NegateRule(ProductionRule):
                 negate_compute if concept.has_computational_implementation() else None
             ),
             example_structure=concept.examples.example_structure,  # Negation preserves structure
-            z3_translation=lambda *args: (
-                f"n := Exec({concept.to_z3(*args)});\n" f"return Not(n)"
+            z3_translation=lambda *args: Z3Program(
+                f"n := Exec($concept);\n" f"return Not(n)", 
+                concept=(concept, *args),
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,

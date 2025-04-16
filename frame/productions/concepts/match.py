@@ -16,7 +16,7 @@ from frame.knowledge_base.entities import (
     ExampleStructure,
     ConceptType,
 )
-
+from frame.tools.z3_helper import Z3Program
 
 class MatchRule(ProductionRule):
     """

@@ -47,6 +47,7 @@ from frame.provers.proof import Proof
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import typing
 from frame.utils.logging import logger
+from frame.tools.z3_helper import Z3Program
 
 
 # Timeout duration for example verification (in seconds)
@@ -70,7 +71,7 @@ class Expression(ABC):
         pass
 
     @abstractmethod
-    def to_z3(self) -> str:
+    def to_z3(self) -> Z3Program:
         """Return a Z3 (Python API or SMT-LIB) representation."""
         pass
 
@@ -88,8 +89,8 @@ class Var(Expression):
         # In Prolog, atoms are lowercase
         return self.name.lower()
 
-    def to_z3(self) -> str:
-        return self.name
+    def to_z3(self) -> Z3Program:
+        return Z3Program(f"return {self.name}")
 
 
 class ConceptApplication(Expression):
@@ -111,7 +112,7 @@ class ConceptApplication(Expression):
     def to_prolog(self) -> str:
         raise NotImplementedError("to_prolog is not yet implemented")
 
-    def to_z3(self) -> str:
+    def to_z3(self) -> Z3Program:
         raise NotImplementedError("to_z3 is not yet implemented")
 
 
@@ -133,8 +134,8 @@ class PropVar(Var):
         # In Prolog, atoms are lowercase
         return self.name.lower()
 
-    def to_z3(self) -> str:
-        return self.name
+    def to_z3(self) -> Z3Program:
+        return Z3Program(self.name)
 
 
 class Not(Expression):
@@ -147,8 +148,8 @@ class Not(Expression):
     def to_prolog(self) -> str:
         return f"not({self.expr.to_prolog()})"
 
-    def to_z3(self) -> str:
-        return f"n := Exec({self.expr.to_z3()});\n" f"return Not(n)"
+    def to_z3(self) -> Z3Program:
+        return Z3Program("n := Exec($expr);\n" "return Not(n)", expr=self.expr)
 
 
 class And(Expression):
@@ -166,11 +167,13 @@ class And(Expression):
         right = self.right.to_prolog()
         return f"({left}, {right})"
 
-    def to_z3(self) -> str:
-        return (
-            f"left := Exec({self.left.to_z3()});\n"
-            f"right := Exec({self.right.to_z3()});\n"
-            f"return And(left, right)"
+    def to_z3(self) -> Z3Program:
+        return Z3Program(
+            "left := Exec($left);\n"
+            "right := Exec($right);\n"
+            "return And(left, right)",
+            left=self.left,
+            right=self.right,
         )
 
 
@@ -185,11 +188,13 @@ class Or(Expression):
     def to_prolog(self) -> str:
         return f"({self.left.to_prolog()}; {self.right.to_prolog()})"
 
-    def to_z3(self) -> str:
-        return (
-            f"left := Exec({self.left.to_z3()});\n"
-            f"right := Exec({self.right.to_z3()});\n"
-            f"return Or(left, right)"
+    def to_z3(self) -> Z3Program:
+        return Z3Program(
+            "left := Exec($left);\n"
+            "right := Exec($right);\n"
+            "return Or(left, right)",
+            left=self.left,
+            right=self.right,
         )
 
 
@@ -205,11 +210,13 @@ class Implies(Expression):
         # Note: Prolog does not have a direct "implies" operator.
         return f"implies({self.antecedent.to_prolog()}, {self.consequent.to_prolog()})"
 
-    def to_z3(self) -> str:
-        return (
-            f"antecedent := Exec({self.antecedent.to_z3()});\n"
-            f"consequent := Exec({self.consequent.to_z3()});\n"
-            f"return Implies(antecedent, consequent)"
+    def to_z3(self) -> Z3Program:
+        return Z3Program(
+            "antecedent := Exec($antecedent);\n"
+            "consequent := Exec($consequent);\n"
+            "return Implies(antecedent, consequent)",
+            antecedent=self.antecedent,
+            consequent=self.consequent,
         )
 
 
@@ -239,12 +246,13 @@ class Forall(Expression):
         body = self.body.to_prolog()
         return f"forall({self.var}, {iterable}, {body})"
 
-    def to_z3(self) -> str:
+    def to_z3(self) -> Z3Program:
         if isinstance(self.iterable, NatDomain):
-            return (
+            return Z3Program(
                 f"{self.var} := NatVar();\n"
-                f"body := Exec({self.body.to_z3()});\n"
-                f"return ForAll({self.var}, body)"
+                f"body := Exec($body);\n"
+                f"return ForAll({self.var}, body)",
+                body=self.body,
             )
         else:
             raise NotImplementedError(
@@ -268,12 +276,13 @@ class Exists(Expression):
         body = self.body.to_prolog()
         return f"exists({self.var}, {domain}, {body})"
 
-    def to_z3(self) -> str:
+    def to_z3(self) -> Z3Program:
         if isinstance(self.domain, NatDomain):
-            return (
+            return Z3Program(
                 f"{self.var} := NatVar();\n"
-                f"body := Exec({self.body.to_z3()});\n"
-                f"return Exists({self.var}, body)"
+                f"body := Exec($body);\n"
+                f"return Exists({self.var}, body)",
+                body=self.body,
             )
         else:
             raise NotImplementedError(
@@ -513,8 +522,8 @@ class Zero(Expression):
     def to_prolog(self) -> str:
         return "zero"
 
-    def to_z3(self) -> str:
-        return "0"
+    def to_z3(self) -> Z3Program:
+        return Z3Program("0")
 
 
 class Succ(Expression):
@@ -527,10 +536,11 @@ class Succ(Expression):
     def to_prolog(self) -> str:
         return f"succ({self.n.to_prolog()})"
 
-    def to_z3(self) -> str:
-        return (
-            f"n := Exec({self.n.to_z3()});\n" 
-            f"return n + 1"
+    def to_z3(self) -> Z3Program:
+        return Z3Program(
+            f"n := Exec($n);\n"
+            f"return n + 1",
+            n=self.n,
         )
 
 
@@ -548,8 +558,8 @@ class Nat(Expression):
     def to_prolog(self) -> str:
         return str(self.value)
 
-    def to_z3(self) -> str:
-        return f"n := {self.value};\n" f"return n"
+    def to_z3(self) -> Z3Program:
+        return Z3Program(f"n := $n;\n" f"return n", n=self.value)
 
     def evaluate(self) -> int:
         return self.value
@@ -700,11 +710,13 @@ class Equals(Expression):
         right = self.right.to_prolog()
         return f"equals({left}, {right})"
 
-    def to_z3(self) -> str:
-        return (
-            f"left := Exec({self.left.to_z3()});\n"
-            f"right := Exec({self.right.to_z3()});\n"
-            f"return left == right"
+    def to_z3(self) -> Z3Program:
+        return Z3Program(
+            f"left := Exec($left);\n"
+            f"right := Exec($right);\n"
+            f"return left == right",
+            left=self.left,
+            right=self.right,
         )
 
     def evaluate(self) -> Optional[bool]:

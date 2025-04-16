@@ -27,29 +27,17 @@ The mapping must satisfy:
 from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Var,
-    ConceptApplication,
-    NatDomain,
     Entity,
     Concept,
-    ExampleType,
     ExampleStructure,
     ConceptType,
-    Equals,
-    Exists,
-    Nat,
-    SetCardinality,
 )
-from frame.knowledge_base.demonstrations import (
-    multiplication,
-    addition,
-    proper_divisors,
-    is_even,
-)
-
+from frame.tools.z3_helper import Z3Program
 
 def validate_mapping(
-    output_to_input_map: Dict[int, int], inner_concept: Concept, outer_concept: Concept
+    output_to_input_map: Dict[int, int], 
+    inner_concept: Concept, 
+    outer_concept: Concept
 ) -> bool:
     """
     Validate that a mapping for composition is valid.
@@ -514,8 +502,8 @@ class ComposeRule(ProductionRule):
     def can_apply(
         self,
         *inputs: Entity,
-        output_to_input_map: Dict[int, int] = None,
-        shared_vars: Dict[int, int] = None,
+        output_to_input_map: Optional[Dict[int, int]] = None,
+        shared_vars: Optional[Dict[int, int]] = None,
         verbose: bool = True,
     ) -> bool:
         """
@@ -627,157 +615,55 @@ class ComposeRule(ProductionRule):
         outer_in_arity = outer.get_input_arity()
         outer_out_arity = len(outer.get_component_types()) - outer_in_arity
 
-        # Special handling for zero-arity inner function
-        if inner_in_arity == 0:
+        def _translation(*args, inner_function, outer_function):
+            """Build function composition translation"""
+            # Ensure we have enough arguments
+            if len(args) < (inner_in_arity + outer_in_arity - len(output_to_input_map)):
+                return None
 
-            def symbolic_definition(*args):
-                """Build function composition with zero-arity inner function"""
-                # For zero-arity inner function, we directly use its result
-                inner_result = inner.symbolic_definition()
-
-                # Build outer function arguments
-                outer_args = [None] * outer_in_arity
-                for out_idx, in_idx in output_to_input_map.items():
-                    if out_idx < inner_out_arity:
-                        outer_args[in_idx] = f"{inner_result}[{out_idx}]"
-
-                # Fill remaining arguments from additional parameters
-                param_idx = 0
-                for i in range(outer_in_arity):
-                    if i not in output_to_input_map.values():
-                        outer_args[i] = args[param_idx]
-                        param_idx += 1
-
-                outer_args_str = ", ".join([f"{arg}" for arg in outer_args])
-                return f"{outer.symbolic_definition()}({outer_args_str})"
-
-            def compute(*args):
-                """Compute composition with zero-arity inner function"""
-                try:
-                    # Apply inner function (zero-arity)
-                    inner_result = inner.compute()
-                    if not isinstance(inner_result, tuple):
-                        inner_result = (inner_result,)
-
-                    # Build outer function arguments
-                    outer_args = [None] * outer_in_arity
-                    for out_idx, in_idx in output_to_input_map.items():
-                        if out_idx < len(inner_result):
-                            outer_args[in_idx] = inner_result[out_idx]
-                        else:
-                            # Output index out of range
-                            return None
-
-                    # Fill remaining arguments from additional parameters
-                    for i in range(outer_in_arity):
-                        if i not in output_to_input_map.values():
-                            if i - len(output_to_input_map) < len(args):
-                                outer_args[i] = args[i - len(output_to_input_map)]
-                            else:
-                                # Not enough arguments provided
-                                return None
-
-                    return outer.compute(*outer_args)
-                except (TypeError, AttributeError, IndexError):
-                    # Handle case where compute method exists but isn't callable
-                    # or there's an index error
-                    return None
-
-            # Calculate new types
-            new_types = []
-            for i in range(outer_in_arity):
-                if i not in output_to_input_map.values():
-                    new_types.append(
-                        outer.examples.example_structure.component_types[i]
-                    )
-
-            # Add output types from outer function
-            output_types = list(
-                outer.examples.example_structure.component_types[outer_in_arity:]
-            )
-
-            new_concept = Concept(
-                name=f"compose_({inner.name}_with_{outer.name}_output_to_input_map={output_to_input_map})",
-                description=f"Function composition of {inner.name} and {outer.name}",
-                symbolic_definition=symbolic_definition,
-                computational_implementation=(
-                    compute
-                    if inner.has_computational_implementation()
-                    and outer.has_computational_implementation()
-                    else None
-                ),
-                example_structure=ExampleStructure(
-                    concept_type=ConceptType.FUNCTION,
-                    component_types=tuple(new_types + output_types),
-                    input_arity=len(new_types),
-                ),
-            )
-
-            self._transform_function_examples(
-                new_concept, outer, inner, output_to_input_map
-            )
-            return new_concept
-
-        def symbolic_definition(*args):
-            """Build function composition"""
-            # Split args into parts for inner function and remaining outer inputs
-            inner_args = args[:inner_in_arity]
-            inner_args_str = ", ".join([f"{arg}" for arg in inner_args])
+            # Apply inner function
+            inner_result = inner_function(*args[:inner_in_arity])
+            if not isinstance(inner_result, tuple):
+                inner_result = (inner_result,)
 
             # Build outer function arguments
             outer_args = [None] * outer_in_arity
             for out_idx, in_idx in output_to_input_map.items():
-                outer_args[in_idx] = (
-                    f"{inner.symbolic_definition()}({inner_args_str})[{out_idx}]"
-                )
+                if out_idx < len(inner_result):
+                    outer_args[in_idx] = inner_result[out_idx]
+                else:
+                    # Output index out of range
+                    return None
 
             # Fill remaining arguments from additional parameters
             param_start = inner_in_arity
             for i in range(outer_in_arity):
                 if i not in output_to_input_map.values():
-                    outer_args[i] = args[param_start]
-                    param_start += 1
+                    if param_start < len(args):
+                        outer_args[i] = args[param_start]
+                        param_start += 1
+                    else:
+                        # Not enough arguments provided
+                        return None
 
-            outer_args_str = ", ".join([f"{arg}" for arg in outer_args])
-            return f"{outer.symbolic_definition()}({outer_args_str})"
+            return outer_function(*outer_args)
+        
+        def symbolic_definition(*args):
+            """Build function composition"""
+            return _translation(*args, inner_function=inner.symbolic, outer_function=outer.symbolic)
 
         def compute(*args):
             """Compute composition"""
-            # Ensure we have enough arguments
-            if len(args) < (inner_in_arity + outer_in_arity - len(output_to_input_map)):
-                return None
-
             try:
-                # Apply inner function
-                inner_result = inner.compute(*args[:inner_in_arity])
-                if not isinstance(inner_result, tuple):
-                    inner_result = (inner_result,)
-
-                # Build outer function arguments
-                outer_args = [None] * outer_in_arity
-                for out_idx, in_idx in output_to_input_map.items():
-                    if out_idx < len(inner_result):
-                        outer_args[in_idx] = inner_result[out_idx]
-                    else:
-                        # Output index out of range
-                        return None
-
-                # Fill remaining arguments from additional parameters
-                param_start = inner_in_arity
-                for i in range(outer_in_arity):
-                    if i not in output_to_input_map.values():
-                        if param_start < len(args):
-                            outer_args[i] = args[param_start]
-                            param_start += 1
-                        else:
-                            # Not enough arguments provided
-                            return None
-
-                return outer.compute(*outer_args)
+                return _translation(*args, inner_function=inner.compute, outer_function=outer.compute)
             except (TypeError, AttributeError, IndexError):
                 # Handle case where compute method exists but isn't callable
                 # or there's an index error
                 return None
+            
+        def compose_functions_z3(*args):
+            """Compute composition"""
+            return _translation(*args, inner_function=inner.to_z3, outer_function=outer.to_z3)
 
         # Calculate new types
         inner_types = inner.examples.example_structure.component_types
@@ -804,6 +690,11 @@ class ComposeRule(ProductionRule):
                 concept_type=ConceptType.FUNCTION,
                 component_types=tuple(input_types + output_types),
                 input_arity=len(input_types),
+            ),
+            z3_translation=(
+                compose_functions_z3 
+                if inner_out_arity == 1 
+                else None
             ),
         )
 
