@@ -19,10 +19,13 @@ llm:
   max_tokens: 1000 # Reduced token count
   # API key should be set via environment variable OPENAI_API_KEY
 
+# Path to the interestingness prompt YAML file
+prompt_yaml_path: ${hydra:runtime.cwd}/frame/configs/prompts/interestingness_prompt.yaml
+
 # FRAME Evaluation Settings (used by TheoryBuilderSandbox)
 # NOTE: base_theory_builder_config is now expected via command-line override or parent config
 # tb_config_path: ??? # REQUIRED: Set via command line: python -m frame.funsearch.main tb_config_path=/path/to/your/tb_config.yaml
-tb_config_path: "${hydra:runtime.cwd}/frame/configs/succ_zero_base.yaml" # Provide the default path here
+tb_config_path: "${hydra:runtime.cwd}/frame/configs/succ_zero_generated_interestingness_experiment.yaml" # Provide the default (which is the generate_interestingness exp)
 frame: 
   evaluation_episodes_M: 1 # Reduced episodes count (M)
   evaluation_timeout_seconds: 300 # Reduced timeout to 5 minutes
