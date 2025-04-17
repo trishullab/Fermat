@@ -434,11 +434,17 @@ class TestComposeRuleZ3:
         result = program()
         assert result.proved
 
+        program = add5.to_z3(Nat(2))
+        program.program += "!= 10"
+        result = program()
+        assert result.proved
+
     def test_predicate_composition_translation(self, compose_rule, is_even, is_square):
         """Test Z3 translation of predicate composition."""
         is_even_square = compose_rule.apply(is_even, is_square, shared_vars={0: 0})
         program = is_even_square.to_z3(Nat(4))
         result = program()
+        assert result.proved
 
         program = is_even_square.to_z3(Nat(5))
         result = program()
