@@ -326,7 +326,12 @@ class SpecializeRule(ProductionRule):
         # Handle output specialization for functions
         if index_to_specialize == concept.get_input_arity():
             new_concept = self._create_output_specialized_concept(
-                concept, fixed_value, value_name, can_add_examples, can_add_nonexamples
+                concept, 
+                fixed_value, 
+                value_name, 
+                value_concept, 
+                can_add_examples, 
+                can_add_nonexamples
             )
         else:
             new_concept = self._create_input_specialized_concept(
@@ -334,6 +339,7 @@ class SpecializeRule(ProductionRule):
                 index_to_specialize,
                 fixed_value,
                 value_name,
+                value_concept,
                 can_add_examples,
                 can_add_nonexamples,
             )
@@ -375,6 +381,7 @@ class SpecializeRule(ProductionRule):
         concept: Entity,
         fixed_value: Any,
         value_name: str,
+        value_concept: Entity,
         can_add_examples: bool,
         can_add_nonexamples: bool,
     ) -> Entity:
@@ -385,11 +392,11 @@ class SpecializeRule(ProductionRule):
 
         def _z3_output_specialized(*args):
             return Z3Program(
-                f"result = Exec($concept)\n;"
-                f"output_value = Exec($fixed_value)\n;"
+                f"result := Exec($concept);\n"
+                f"output_value := Exec($value_concept);\n"
                 f"return result == output_value",
                 concept = (concept, *args),
-                fixed_value = fixed_value,
+                value_concept = value_concept,
             )
 
         return Concept(
@@ -419,6 +426,7 @@ class SpecializeRule(ProductionRule):
         index_to_specialize: int,
         fixed_value: Any,
         value_name: str,
+        value_concept: Entity,
         can_add_examples: bool,
         can_add_nonexamples: bool,
     ) -> Entity:
@@ -455,7 +463,7 @@ class SpecializeRule(ProductionRule):
 
         def specialized_input_z3(*args):
             full_args = list(args)
-            full_args.insert(index_to_specialize, fixed_value)
+            full_args.insert(index_to_specialize, value_concept)
             return concept.to_z3(*full_args)
 
         return Concept(
