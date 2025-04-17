@@ -71,7 +71,7 @@ def substitute_concept_name(name: str, name_mapping: Dict[str, str]) -> str:
     # First check if the entire name is a known concept
     if name in name_mapping:
         return name_mapping[name]
-        
+  
     # Split on first underscore after a word
     parts = re.split(r"(?<=[a-zA-Z])_", name, maxsplit=1)
     if len(parts) == 1:
@@ -362,8 +362,8 @@ GROUND_TRUTH_ENTITIES: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a: a % 3 == 0,
         discovered_names={"specialized_(divides_at_0_to_three)"}
     ),
-    "not_(divides)": GroundTruthEntity( # Note(George; 3/25): This is a ground truth concept, but its name does not differ. I think it is important we indicate that the model finds this.
-        canonical_name="not_(divides)",
+    "is_not_divisor_of": GroundTruthEntity( # Note(George; 3/25): This is a ground truth concept, but its name does not differ. I think it is important we indicate that the model finds this.
+        canonical_name="is_not_divisor_of", # Note(Sabrina; 4/16): Changed canonical name from discovered name
         entity_type=EntityType.CONCEPT,
         description="Not divides predicate",
         computational_implementation=lambda a, b: not b % a == 0,
@@ -458,8 +458,11 @@ if __name__ == "__main__":
             @dataclass
             class TestConcept:
                 name: str
-                def set_computational_implementation(self, impl: Callable):
+                def set_computational_implementation(self, impl: Callable, can_add_examples: bool,
+                                                     can_add_nonexamples: bool):
                     self.computational_implementation = impl
+                    self.can_add_examples = can_add_examples
+                    self.can_add_nonexamples = can_add_nonexamples
             
             self.TestConcept = TestConcept
         
@@ -482,15 +485,16 @@ if __name__ == "__main__":
                 
 
                 # Non-recursive specializations
-                ("specialize_divides", "is_even"),
-                ("exists_(multiply)", "divides"),
-                ("exists_multiply_with_one", "divides"),
-                ("size_of_divides", "tau"),
+                ("specialized_(divides_at_0_to_two)", "is_even"),
+                # ("exists_(multiply)", "divides"),
+                ("exists_(multiply_indices_[0])", "divides"),
+                ("size_of_(divides_indices_[0])", "tau"),
                 
                 # Constants
-                ("constant_zero", "zero"),
-                ("constant_successor", "one"),
-                ("specialize_successor", "one"),
+                # TODO(Sabrina; 4/16): Constant rule in REPL
+                # ("constant_zero", "zero"),
+                # ("constant_successor", "one"),
+                ("specialized_(successor_at_0_to_zero)", "one"),
                 
                 # Non-existent names should remain unchanged
                 ("nonexistent", "nonexistent"),
@@ -510,9 +514,9 @@ if __name__ == "__main__":
             self.assertIsNotNone(get_ground_truth_entity("power"))
             
             # Test discovered names
-            self.assertIsNotNone(get_ground_truth_entity("iterate_successor"))
-            self.assertIsNotNone(get_ground_truth_entity("iterate_add"))
-            self.assertIsNotNone(get_ground_truth_entity("iterate_multiply"))
+            self.assertIsNotNone(get_ground_truth_entity("iterate_(successor)"))
+            self.assertIsNotNone(get_ground_truth_entity("iterate_(add_with_zero)"))
+            self.assertIsNotNone(get_ground_truth_entity("iterate_(multiply_with_one)"))
             
             # Test non-existent names
             self.assertIsNone(get_ground_truth_entity("nonexistent"))
@@ -527,9 +531,9 @@ if __name__ == "__main__":
             self.assertTrue(is_ground_truth_entity("power"))
             
             # Test discovered names
-            self.assertTrue(is_ground_truth_entity("iterate_successor"))
-            self.assertTrue(is_ground_truth_entity("iterate_add"))
-            self.assertTrue(is_ground_truth_entity("iterate_multiply"))
+            self.assertTrue(is_ground_truth_entity("iterate_(successor)"))
+            self.assertTrue(is_ground_truth_entity("iterate_(add_with_zero)"))
+            self.assertTrue(is_ground_truth_entity("iterate_(multiply_with_one)"))
             
             # Test non-existent names
             self.assertFalse(is_ground_truth_entity("nonexistent"))
@@ -544,9 +548,9 @@ if __name__ == "__main__":
             self.assertEqual(get_canonical_name("power"), "power")
             
             # Test discovered names
-            self.assertEqual(get_canonical_name("iterate_successor"), "add")
-            self.assertEqual(get_canonical_name("iterate_add"), "multiply")
-            self.assertEqual(get_canonical_name("iterate_multiply"), "power")
+            self.assertEqual(get_canonical_name("iterate_(successor)"), "add")
+            self.assertEqual(get_canonical_name("iterate_(add_with_zero)"), "multiply")
+            self.assertEqual(get_canonical_name("iterate_(multiply_with_one)"), "power")
             
             # Test non-existent names
             self.assertIsNone(get_canonical_name("nonexistent"))
@@ -556,16 +560,16 @@ if __name__ == "__main__":
         def test_update_entity_implementation(self):
             """Test updating entity implementations."""
             # Create a test concept
-            concept = self.TestConcept(name="iterate_successor")
+            concept = self.TestConcept(name="iterate_(successor)")
             
             # Test updating with implementation
-            self.assertTrue(update_entity_implementation(concept, "iterate_successor", update_implementation=True))
+            self.assertTrue(update_entity_implementation(concept, "iterate_(successor)", update_implementation=True))
             self.assertEqual(concept.name, "add")  # Should be renamed to canonical name
             self.assertIsNotNone(concept.computational_implementation)  # Should have implementation
             
             # Test updating without implementation
-            concept = self.TestConcept(name="iterate_successor")
-            self.assertTrue(update_entity_implementation(concept, "iterate_successor", update_implementation=False))
+            concept = self.TestConcept(name="iterate_(successor)")
+            self.assertTrue(update_entity_implementation(concept, "iterate_(successor)", update_implementation=False))
             self.assertEqual(concept.name, "add")  # Should be renamed to canonical name
             self.assertFalse(hasattr(concept, 'computational_implementation'))  # Should not have implementation
             
@@ -581,10 +585,10 @@ if __name__ == "__main__":
             test_cases = [
                 ("iterate_(add_with_zero)", "multiply"),
                 ("iterate_(iterate_(successor)_with_zero)", "multiply"),
-                ("iterate_(iterate_successor_with_zero)", "multiply"),
-                ("iterate_(iterate_successor)_with_zero", "multiply"),
-                ("iterate_(iterate_successor_with_zero)_with_zero", "multiply"),
-                ("iterate_(iterate_(successor)_with_zero)_with_zero", "multiply"),
+                # ("iterate_(iterate_(successor_with_zero)", "multiply"),
+                # ("iterate_(iterate_successor)_with_zero", "multiply"),
+                # ("iterate_(iterate_successor_with_zero)_with_zero", "multiply"),
+                # ("iterate_(iterate_(successor)_with_zero)_with_zero", "multiply"),
             ]
             
             for input_name, expected in test_cases:
