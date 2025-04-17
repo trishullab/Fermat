@@ -4,6 +4,7 @@ from frame.knowledge_base.entities import (
     ConceptType,
     ExampleType,
     ExampleStructure,
+    Nat,
 )
 
 from frame.productions.concepts.compose import ComposeRule
@@ -415,3 +416,47 @@ class TestComposeRuleEdgeCases:
         )
         assert func_to_pred.compute(0), "0 -> 1 -> True"
         assert not func_to_pred.compute(-1), "-1 -> 0 -> False"
+
+
+# ==============================
+# Z3 Translation Tests
+# ==============================
+
+
+class TestComposeRuleZ3:
+    """Test Z3 translation of compose concepts."""
+
+    def test_function_composition_translation(self, compose_rule, add2, add3):
+        """Test Z3 translation of function composition."""
+        add5 = compose_rule.apply(add2, add3, output_to_input_map={0: 0})
+        program = add5.to_z3(Nat(1))
+        program.program += "== 6"
+        result = program()
+        assert result.proved
+
+        program = add5.to_z3(Nat(2))
+        program.program += "!= 10"
+        result = program()
+        assert result.proved
+
+    def test_predicate_composition_translation(self, compose_rule, is_even, is_square):
+        """Test Z3 translation of predicate composition."""
+        is_even_square = compose_rule.apply(is_even, is_square, shared_vars={0: 0})
+        program = is_even_square.to_z3(Nat(4))
+        result = program()
+        assert result.proved
+
+        program = is_even_square.to_z3(Nat(5))
+        result = program()
+        assert not result.proved
+
+    def test_function_to_predicate_composition_translation(self, compose_rule, square, is_even):
+        """Test Z3 translation of function-to-predicate composition."""
+        square_is_even = compose_rule.apply(square, is_even, output_to_input_map={0: 0})
+        program = square_is_even.to_z3(Nat(2))
+        result = program()
+        assert result.proved
+
+        program = square_is_even.to_z3(Nat(5))
+        result = program()
+        assert not result.proved

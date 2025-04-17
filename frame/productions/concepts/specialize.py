@@ -5,15 +5,12 @@ This module implements the Specialize production rule for specializing predicate
 from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Var,
     ConceptApplication,
     Entity,
     Concept,
-    ExampleType,
     ExampleStructure,
     ConceptType,
     Equals,
-    SetCardinality,
     Nat,
 )
 
