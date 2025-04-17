@@ -112,7 +112,7 @@ def is_even():
         z3_translation=lambda n: Z3Program(
             f"fn := Exec($n);\n"
             f"x := NatVar();\n"
-            f"return Exists(x, fn  == 2 * x)",
+            f"return Exists(x, fn == 2 * x)",
             n=n,
         ),
     )
@@ -240,7 +240,14 @@ def greater_than():
         ),
         lean4_translation=lambda a, b: f"({a} > {b})",
         prolog_translation=lambda a, b: f"({a} > {b})",
-        z3_translation=lambda a, b: f"(> {a} {b})",
+        z3_translation=lambda a, b: Z3Program(
+            f"a := Exec($a);\n"
+            f"b := Exec($b);\n"
+            f"x := NatVar();\n"
+            f"return Exists(x, a == x + 1 + b)",
+            a=a,
+            b=b,
+        ),
     )
 
     # Add examples
@@ -306,6 +313,7 @@ def two_concept():
             component_types=(ExampleType.NUMERIC,),
             input_arity=0,
         ),
+        z3_translation=lambda: Z3Program(f"n := $n;\n" f"return n", n=2)
     )
     concept.add_example((2,))
     return concept
@@ -394,7 +402,13 @@ def multiply():
         ),
         lean4_translation=lambda a, b: f"({a} * {b})",
         prolog_translation=lambda a, b: f"times({a}, {b}, Result)",
-        z3_translation=lambda a, b: f"(* {a} {b})",
+        z3_translation=lambda a, b: Z3Program(
+            f"a := Exec($a);\n"
+            f"b := Exec($b);\n"
+            f"return a * b",
+            a=a,
+            b=b,
+        ),
     )
 
     # Add examples
