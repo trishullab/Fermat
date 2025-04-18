@@ -19,7 +19,7 @@ from frame.repl.core.state import StateSnapshot
 from frame.repl.interface.protocols import CommandResult
 from frame.repl.core.events import EventType
 from frame.knowledge_base.entities import Concept, Conjecture
-from frame.knowledge_base.knowledge_graph import NodeType
+from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType
 from frame.productions.base import ProductionRule
 from frame.repl.core.exceptions import EntityNotFoundError, InvalidArgumentError
 
@@ -45,10 +45,10 @@ class RichCmd(cmd.Cmd):
 class MathREPLShell(RichCmd):
     """Interactive shell for mathematical discovery."""
     
-    def __init__(self):
+    def __init__(self, initial_graph: Optional[KnowledgeGraph] = None):
         """Initialize the REPL shell."""
         super().__init__()
-        self.repl = MathREPLCore()
+        self.repl = MathREPLCore(initial_graph = initial_graph)
         
         # Set up event handlers
         self.repl.subscribe(EventType.NEW_ENTITY, self._handle_new_entity)
@@ -57,7 +57,8 @@ class MathREPLShell(RichCmd):
         # Register built-in commands
         from frame.repl.commands.basic import (
             HelpCommand, ListCommand, RenameCommand,
-            ClearCommand, VisualizeCommand, ExitCommand
+            ClearCommand, VisualizeCommand, ExitCommand,
+            SaveCommand, LoadCommand
         )
         from frame.repl.commands.math import ApplyRuleCommand, InspectCommand
         
@@ -69,7 +70,9 @@ class MathREPLShell(RichCmd):
         self.repl.registry.register(VisualizeCommand())
         self.repl.registry.register(ExitCommand())
         self.repl.registry.register(InspectCommand())
-        
+        self.repl.registry.register(SaveCommand())
+        self.repl.registry.register(LoadCommand()) 
+
         # Cache commonly used commands
         self._inspect_cmd = self.repl.registry.get_command('inspect')
         if not self._inspect_cmd:
@@ -736,6 +739,32 @@ class MathREPLShell(RichCmd):
             # Print stack trace for debugging
             import traceback
             self.print_error(traceback.format_exc())
+
+    def do_save(self, arg: str) -> None:
+        """Save the current REPL state to a file.
+        
+        Usage: save [filename]
+        
+        If no filename is provided, defaults to 'repl_state.dill'
+        """
+        result = self.repl.execute_command(f"save {arg}")
+        if result.success:
+            self.console.print(f"[green]{result.message}[/green]")
+        else:
+            self.console.print(f"[red]{result.message}[/red]")
+
+    def do_load(self, arg: str) -> None:
+        """Load a REPL state from a file.
+        
+        Usage: load <filename>
+        
+        The file must be a previously saved REPL state.
+        """
+        result = self.repl.execute_command(f"load {arg}")
+        if result.success:
+            self.console.print(f"[green]{result.message}[/green]")
+        else:
+            self.console.print(f"[red]{result.message}[/red]")
 
     def do_exit(self, arg: str) -> bool:
         """Exit the REPL."""

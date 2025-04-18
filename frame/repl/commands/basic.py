@@ -196,4 +196,73 @@ class ExitCommand(BaseCommand):
         
     def get_completions(self, state: REPLContext, partial: str) -> List[str]:
         """No completions needed for exit command."""
-        return [] 
+        return []
+
+class SaveCommand(BaseCommand):
+    """Save the current REPL state to a file.
+    
+    Usage: save [filename]
+    
+    If no filename is provided, defaults to 'repl_state.dill'
+    """
+    
+    def execute(self, state: REPLContext, *args) -> CommandResult:
+        """Execute the save command."""
+        # Get output file path
+        output_file = args[0] if args else "repl_state.dill"
+        
+        try:
+            # Create data/saves directory if it doesn't exist
+            os.makedirs("data/graphs", exist_ok=True)
+            
+            # Save the graph
+            state.graph.save(f"data/graphs/{output_file}")
+            
+            return CommandResult(True, f"State saved to data/graphs/{output_file}")
+        except Exception as e:
+            return CommandResult(False, f"Error saving state: {str(e)}")
+            
+    def get_completions(self, state: REPLContext, partial: str) -> List[str]:
+        """Get completions for output file names."""
+        if not partial:
+            return ["repl_state.dill"]
+        return [f for f in ["repl_state.dill"] if f.startswith(partial)]
+
+class LoadCommand(BaseCommand):
+    """Load a REPL state from a file.
+    
+    Usage: load <filename>
+    
+    The file must be a previously saved REPL state.
+    """
+    
+    def execute(self, state: REPLContext, *args) -> CommandResult:
+        """Execute the load command."""
+        if not args:
+            return CommandResult(False, "Usage: load <filename>")
+            
+        input_file = args[0]
+        
+        try:
+            # Load the graph
+            from frame.knowledge_base.knowledge_graph import KnowledgeGraph
+            loaded_graph = KnowledgeGraph.load(f"data/graphs/{input_file}")
+            
+            # Update the state's graph
+            state.graph = loaded_graph
+            
+            return CommandResult(True, f"State loaded from data/graphs/{input_file}")
+        except Exception as e:
+            return CommandResult(False, f"Error loading state: {str(e)}")
+            
+    def get_completions(self, state: REPLContext, partial: str) -> List[str]:
+        """Get completions for input file names."""
+        try:
+            # List files in the saves directory
+            if not os.path.exists("data/graphs"):
+                return []
+                
+            files = os.listdir("data/graphs")
+            return [f for f in files if f.startswith(partial)]
+        except Exception:
+            return []
