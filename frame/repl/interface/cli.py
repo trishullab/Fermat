@@ -58,7 +58,7 @@ class MathREPLShell(RichCmd):
         from frame.repl.commands.basic import (
             HelpCommand, ListCommand, RenameCommand,
             ClearCommand, VisualizeCommand, ExitCommand,
-            SaveCommand, LoadCommand
+            SaveCommand
         )
         from frame.repl.commands.math import ApplyRuleCommand, InspectCommand
         
@@ -71,7 +71,6 @@ class MathREPLShell(RichCmd):
         self.repl.registry.register(ExitCommand())
         self.repl.registry.register(InspectCommand())
         self.repl.registry.register(SaveCommand())
-        self.repl.registry.register(LoadCommand()) 
 
         # Cache commonly used commands
         self._inspect_cmd = self.repl.registry.get_command('inspect')
@@ -287,6 +286,7 @@ class MathREPLShell(RichCmd):
                 "rename": "Rename an entity",
                 "visualize": "Create a visualization of the current knowledge graph",
                 "clear": "Clear the screen",
+                "save": "Save knowledge graph state to file in data/graphs",
                 "exit": "Exit the REPL",
             }
             
@@ -742,25 +742,10 @@ class MathREPLShell(RichCmd):
 
     def do_save(self, arg: str) -> None:
         """Save the current REPL state to a file.
-        
         Usage: save [filename]
-        
         If no filename is provided, defaults to 'repl_state.dill'
         """
         result = self.repl.execute_command(f"save {arg}")
-        if result.success:
-            self.console.print(f"[green]{result.message}[/green]")
-        else:
-            self.console.print(f"[red]{result.message}[/red]")
-
-    def do_load(self, arg: str) -> None:
-        """Load a REPL state from a file.
-        
-        Usage: load <filename>
-        
-        The file must be a previously saved REPL state.
-        """
-        result = self.repl.execute_command(f"load {arg}")
         if result.success:
             self.console.print(f"[green]{result.message}[/green]")
         else:

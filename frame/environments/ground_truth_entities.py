@@ -19,23 +19,10 @@ from dataclasses import dataclass
 from enum import Enum
 import re
 
-class EntityType(Enum):
-    CONCEPT = "concept"
-    CONJECTURE = "conjecture"
-    THEOREM = "theorem"
-
-@dataclass
-class GroundTruthEntity:
-    """Represents a ground truth mathematical entity with its canonical name and implementation."""
-    canonical_name: str
-    entity_type: EntityType
-    description: str
-    computational_implementation: Optional[Callable] = None
-    discovered_names: Set[str] = None  # Names that can be discovered for this entity
-    
-    def __post_init__(self):
-        if self.discovered_names is None:
-            self.discovered_names = set()
+from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
+from frame.environments.NT.operations import FUNCTIONS, PREDICATES, NUMBERS
+from frame.environments.NT.calculations import CALCULATIONS, PREDICATE_CALCULATIONS
+from frame.environments.NT.conjectures import CONJECTURES
 
 def extract_concept_parts(name: str) -> List[str]:
     """
@@ -81,7 +68,6 @@ def substitute_concept_name(name: str, name_mapping: Dict[str, str]) -> str:
 
     # Process the base case - a string with exactly one pair of brackets
     def _process_base_case(expr):
-        # Extract the parts before, inside, and after the parentheses
         start_paren_idx = expr.find('[')
         end_paren_idx = expr.find(']')
         
@@ -100,7 +86,7 @@ def substitute_concept_name(name: str, name_mapping: Dict[str, str]) -> str:
 
         print(f"base | i {innermost} | p {proc_innermost}")
         return expr[:rule_idx] + proc_innermost + expr[end_paren_idx+1:]
-    
+
     def _process_level(expr, name_mapping):
         open_count = expr.count('[')
         close_count = expr.count(']')
@@ -179,252 +165,12 @@ def normalize_name(name: str) -> str:
 
 # Dictionary mapping normalized names to ground truth entities
 GROUND_TRUTH_ENTITIES: Dict[str, GroundTruthEntity] = {
-    # Arithmetic concepts
-    "add": GroundTruthEntity(
-        canonical_name="add",
-        entity_type=EntityType.CONCEPT,
-        description="Addition of natural numbers",
-        computational_implementation=lambda a, b: a + b,
-        discovered_names={"iterate_(successor)"}
-    ),
-    "double": GroundTruthEntity(
-        canonical_name="double",
-        entity_type=EntityType.CONCEPT,
-        description="Double of a natural number",
-        computational_implementation=lambda a: a + a,
-        discovered_names={"matched_(add_indices_[0, 1])", "specialized_(multiply_at_0_to_two)", "specialized_(multiply_at_1_to_two)"}
-    ),
-    "multiply": GroundTruthEntity(
-        canonical_name="multiply",
-        entity_type=EntityType.CONCEPT,
-        description="Multiplication of natural numbers",
-        computational_implementation=lambda a, b: a * b,
-        discovered_names={"iterate_(add_with_zero)"}
-    ),
-    "square": GroundTruthEntity(
-        canonical_name="square",
-        entity_type=EntityType.CONCEPT,
-        description="Square of a natural number",
-        computational_implementation=lambda a: a * a,
-        discovered_names={"matched_(multiply_indices_[0, 1])", "specialized_(power_at_1_to_two)"}
-    ),
-    "is_square": GroundTruthEntity(
-        canonical_name="is_square",
-        entity_type=EntityType.CONCEPT,
-        description="Squareness predicate",
-        computational_implementation=lambda a: a**0.5 == int(a**0.5),
-        discovered_names={"exists_(square_indices_[0])"}
-    ),
-    "power": GroundTruthEntity(
-        canonical_name="power",
-        entity_type=EntityType.CONCEPT,
-        description="Exponentiation of natural numbers",
-        computational_implementation=lambda a, n: a ** n,
-        discovered_names={"iterate_(multiply_with_one)"}
-    ),
-    "divides": GroundTruthEntity(
-        canonical_name="divides",
-        entity_type=EntityType.CONCEPT,
-        description="Divisibility relation",
-        computational_implementation=lambda a, b: b != 0 and a % b == 0,
-        discovered_names={"exists_(multiply_indices_[0])", "exists_(multiply_indices_[1])"} # Note(George; 3/22): Duplication occurs because multiplication commutes.
-    ),
-    "one": GroundTruthEntity(
-        canonical_name="one",
-        entity_type=EntityType.CONCEPT,
-        description="The natural number 1",
-        computational_implementation=lambda: 1,
-        discovered_names={"specialized_(successor_at_0_to_zero)"}
-    ),
-    "two": GroundTruthEntity(
-        canonical_name="two",
-        entity_type=EntityType.CONCEPT,
-        description="The natural number 2",
-        computational_implementation=lambda: 2,
-        discovered_names={"specialized_(successor_at_0_to_one)"} 
-    ),
-    "three": GroundTruthEntity(
-        canonical_name="three",
-        entity_type=EntityType.CONCEPT,
-        description="The natural number 3",
-        computational_implementation=lambda: 3,
-        discovered_names={"specialized_(successor_at_0_to_two)"} 
-    ),
-    "four": GroundTruthEntity(
-        canonical_name="four",
-        entity_type=EntityType.CONCEPT,
-        description="The natural number 4",
-        computational_implementation=lambda: 4,
-        discovered_names={"specialized_(successor_at_0_to_three)"} 
-    ),
-    "is_even": GroundTruthEntity( # TODO(George; 3/22): Failure in specialize for some reason, fix this. (when using two obtained via specialize on successor)
-        canonical_name="is_even",
-        entity_type=EntityType.CONCEPT,
-        description="Evenness predicate",
-        computational_implementation=lambda n: n % 2 == 0,
-        discovered_names={"exists_(double_indices_[0])", "specialized_(divides_at_0_to_two)"}
-    ),
-    "is_odd": GroundTruthEntity(
-        canonical_name="is_odd",
-        entity_type=EntityType.CONCEPT,
-        description="Oddness predicate",
-        computational_implementation=lambda n: n % 2 == 1,
-        discovered_names={"not_(is_even)"}
-    ),
-    "tau": GroundTruthEntity( # TODO(George; 3/23): In general this should probably not have a computational implementation because we cannot just use the examples known in the universe to compute it.
-        canonical_name="tau",
-        entity_type=EntityType.CONCEPT,
-        description="Number of divisors function",
-        computational_implementation=lambda n: len([d for d in range(1, n+1) if n % d == 0]),
-        discovered_names={"size_of_(divides_indices_[0])"}
-    ),
-    "leq_than": GroundTruthEntity(
-        canonical_name="leq_than",
-        entity_type=EntityType.CONCEPT,
-        description="Less than or equal to predicate",
-        computational_implementation=lambda a, b: a <= b,
-        discovered_names={"exists_(add_indices_[0])", "exists_(add_indices_[1])"} # Note(George; 3/22): Duplication occurs because addition commutes.
-    ),
-    "gt_than": GroundTruthEntity(
-        canonical_name="gt_than",
-        entity_type=EntityType.CONCEPT,
-        description="Greater than predicate",
-        computational_implementation=lambda a, b: a > b,
-        discovered_names={"not_(leq_than)"} 
-    ),
-    "tau_of_tau": GroundTruthEntity( # Note(George; 3/23): HR discovered concept
-        canonical_name="tau_of_tau",
-        entity_type=EntityType.CONCEPT,
-        description="Tau of tau",
-        computational_implementation=lambda n: len([d for d in range(1, len([k for k in range(1, n+1) if n % k == 0]) + 1) if len([k for k in range(1, n+1) if n % k== 0]) % d == 0]),
-        discovered_names={"compose_(tau_with_tau_output_to_input_map={0: 0})"}
-    ),
-    "cube": GroundTruthEntity(
-        canonical_name="cube",
-        entity_type=EntityType.CONCEPT,
-        description="Cube of a natural number",
-        computational_implementation=lambda a: a * a * a,
-        discovered_names={"specialized_(power_at_1_to_three)"}
-    ),
-    "triple": GroundTruthEntity(
-        canonical_name="triple",
-        entity_type=EntityType.CONCEPT,
-        description="Triple of a natural number",
-        computational_implementation=lambda a: a * 3,
-        discovered_names={"specialized_(multiply_at_0_to_three)", "specialized_(multiply_at_1_to_three)"}
-    ),
-    "ternary_power": GroundTruthEntity(
-        canonical_name="ternary_power",
-        entity_type=EntityType.CONCEPT,
-        description="Ternary power of a natural number",
-        computational_implementation=lambda a: 3 ** a,
-        discovered_names={"specialized_(power_at_0_to_three)"}
-    ),
-    "add_zero": GroundTruthEntity(
-        canonical_name="add_zero",
-        entity_type=EntityType.CONCEPT,
-        description="Addition of zero",
-        computational_implementation=lambda a: a + 0,
-        discovered_names={"specialized_(add_at_0_to_zero)", "specialized_(add_at_1_to_zero)"}
-    ),
-    "multiply_zero": GroundTruthEntity(
-        canonical_name="multiply_zero",
-        entity_type=EntityType.CONCEPT,
-        description="Multiplication of zero",
-        computational_implementation=lambda a: a * 0,
-        discovered_names={"specialized_(multiply_at_0_to_zero)", "specialized_(multiply_at_1_to_zero)"}
-    ),
-    "multiply_one": GroundTruthEntity(
-        canonical_name="multiply_one",
-        entity_type=EntityType.CONCEPT,
-        description="Multiplication of one",
-        computational_implementation=lambda a: a * 1,
-        discovered_names={"specialized_(multiply_at_0_to_one)", "specialized_(multiply_at_1_to_one)"}
-    ),
-    "power_zero": GroundTruthEntity(
-        canonical_name="power_zero",
-        entity_type=EntityType.CONCEPT,
-        description="Power of zero",
-        computational_implementation=lambda a: a ** 0,
-        discovered_names={"specialized_(power_at_0_to_zero)"}
-    ),
-    "power_one": GroundTruthEntity(
-        canonical_name="power_one",
-        entity_type=EntityType.CONCEPT,
-        description="Power of one",
-        computational_implementation=lambda a: a ** 1,
-        discovered_names={"specialized_(power_at_0_to_one)"}
-    ),
-    "geq_one": GroundTruthEntity(
-        canonical_name="geq_one",
-        entity_type=EntityType.CONCEPT,
-        description="Greater than or equal to one predicate",
-        computational_implementation=lambda a: a >= 1,
-        discovered_names={"specialized_(leq_than_at_0_to_one)"}
-    ),
-    "geq_zero": GroundTruthEntity(
-        canonical_name="geq_zero",
-        entity_type=EntityType.CONCEPT,
-        description="Greater than or equal to zero predicate",
-        computational_implementation=lambda a: a >= 0,
-        discovered_names={"specialized_(leq_than_at_0_to_zero)"}
-    ),
-    "geq_two": GroundTruthEntity(
-        canonical_name="geq_two",
-        entity_type=EntityType.CONCEPT,
-        description="Greater than or equal to two predicate",
-        computational_implementation=lambda a: a >= 2,
-        discovered_names={"specialized_(leq_than_at_0_to_two)"}
-    ),
-    "gt_zero": GroundTruthEntity(
-        canonical_name="gt_one",
-        entity_type=EntityType.CONCEPT,
-        description="Greater than one predicate",
-        computational_implementation=lambda a: a > 0,
-        discovered_names={"specialized_(gt_than_at_1_to_zero)"}
-    ),
-    "gt_one": GroundTruthEntity(
-        canonical_name="gt_one",
-        entity_type=EntityType.CONCEPT,
-        description="Greater than one predicate",
-        computational_implementation=lambda a: a > 1,
-        discovered_names={"specialized_(gt_than_at_0_to_one)"}
-    ),
-    # Note(George; 3/24): geq_than and lt_than are just order swapped of args from leq_than and gt_than.
-    "equiv_geq_one_gt_zero": GroundTruthEntity(
-        canonical_name="equiv_geq_one_gt_zero",
-        entity_type=EntityType.CONJECTURE,
-        description="Equivalence conjecture between greater than or equal to one and greater than zero predicate",
-        discovered_names={"equiv_geq_one_gt_zero"}
-    ),
-    "is_0_mod_3": GroundTruthEntity(
-        canonical_name="is_0_mod_3",
-        entity_type=EntityType.CONCEPT,
-        description="0 modulo 3 predicate",
-        computational_implementation=lambda a: a % 3 == 0,
-        discovered_names={"specialized_(divides_at_0_to_three)"}
-    ),
-    "is_not_divisor_of": GroundTruthEntity( # Note(George; 3/25): This is a ground truth concept, but its name does not differ. I think it is important we indicate that the model finds this.
-        canonical_name="is_not_divisor_of", # Note(Sabrina; 4/16): Changed canonical name from discovered name
-        entity_type=EntityType.CONCEPT,
-        description="Not divides predicate",
-        computational_implementation=lambda a, b: not b % a == 0,
-        discovered_names={"not_(divides)"}
-    ),
-    "is_nonunit_divisor_of": GroundTruthEntity(
-        canonical_name="is_nonunit_divisor_of",
-        entity_type=EntityType.CONCEPT,
-        description="Is nonunit divisor of predicate",
-        computational_implementation=lambda a, b: b % a == 0 and a > 1,
-        discovered_names={"compose_(divides_with_geq_two_shared_vars={0:0})", "compose_(divides_with_gt_one_shared_vars={0: 0})"}
-    ),
-    "is_proper_divisor_of": GroundTruthEntity(
-        canonical_name="is_proper_divisor_of",
-        entity_type=EntityType.CONCEPT,
-        description="Is proper divisor of predicate",
-        computational_implementation=lambda a, b: b % a == 0 and a > 1 and a != b,
-        discovered_names={"compose_(divides_with_gt_than_shared_vars={0:1,1:0})"}
-    ),
+    **FUNCTIONS,
+    **PREDICATES,
+    **NUMBERS,
+    **CALCULATIONS,
+    **PREDICATE_CALCULATIONS,
+    **CONJECTURES
 }
 
 def get_ground_truth_entity(name: str) -> Optional[GroundTruthEntity]:
@@ -524,7 +270,6 @@ if __name__ == "__main__":
                 # Recursive substitutions
                 ("iterate_(iterate_(successor)_with_zero)", "multiply"),
                 ("iterate_(iterate_(iterate_(successor)_with_zero)_with_one)", "power"),
-                # TODO(Sabrina; 4/17): add recursive substitution with >1 concat'd nested structures
 
                 # Non-recursive specializations
                 ("specialized_(divides_at_0_to_two)", "is_even"),
@@ -627,10 +372,10 @@ if __name__ == "__main__":
             test_cases = [
                 ("iterate_(add_with_zero)", "multiply"),
                 ("iterate_(iterate_(successor)_with_zero)", "multiply"),
-                # ("iterate_(iterate_(successor_with_zero)", "multiply"),
-                # ("iterate_(iterate_successor)_with_zero", "multiply"),
-                # ("iterate_(iterate_successor_with_zero)_with_zero", "multiply"),
-                # ("iterate_(iterate_(successor)_with_zero)_with_zero", "multiply"),
+                ("iterate_(iterate_(iterate_(successor)_with_zero)_with_one)", "power"),
+                ("specialized_(leq_than_at_0_to_specialized_(successor_at_0_to_zero))", "geq_one"),
+                # TODO(Sabrina;4/17)
+                # ("specialized_(exists_(add_indices_[0])_at_0_to_specialized_(successor_at_0_to_zero))", "geq_one")
             ]
             
             for input_name, expected in test_cases:
