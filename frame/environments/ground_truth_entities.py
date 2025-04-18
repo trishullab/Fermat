@@ -72,20 +72,62 @@ def substitute_concept_name(name: str, name_mapping: Dict[str, str]) -> str:
     if name in name_mapping:
         return name_mapping[name]
   
-    # Split on first underscore after a word
-    parts = re.split(r"(?<=[a-zA-Z])_", name, maxsplit=1)
-    if len(parts) == 1:
-        # This is a base concept name
-        return name_mapping.get(name, name)
+    # Check if there are any applied production rules to parse
+    if '(' not in name:
+        return name
+
+    expr = name.replace("(", "[") # so that we can recurse over nested parentheses
+    expr = expr.replace(")", "]")
+
+    # Process the base case - a string with exactly one pair of brackets
+    def _process_base_case(expr):
+        # Extract the parts before, inside, and after the parentheses
+        start_paren_idx = expr.find('[')
+        end_paren_idx = expr.find(']')
+        
+        before_paren = expr[:start_paren_idx]
+        inside_paren = expr[start_paren_idx+1:end_paren_idx]
+
+        # the only mappings that can happen are formatted: RULE_(stuff_in_parenthesis)
+        underscore_positions = [m.start() for m in re.finditer('_', before_paren)]
+        if len(underscore_positions) <= 1:
+            rule_idx = 0
+        else:
+            rule_idx = underscore_positions[-2]+1
+        rule = before_paren[rule_idx:]
+        innermost = rule + "(" + inside_paren + ")" # revert "[]" to "()"
+        proc_innermost = name_mapping.get(innermost, innermost)
+
+        print(f"base | i {innermost} | p {proc_innermost}")
+        return expr[:rule_idx] + proc_innermost + expr[end_paren_idx+1:]
     
-    # This is a concept application
-    operation, inner_name = parts
-    
-    # Recursively substitute in the inner name
-    substituted_inner = substitute_concept_name(inner_name, name_mapping)
-    
-    # Preserve the original structure by replacing just the inner part
-    return name.replace(inner_name, substituted_inner)
+    def _process_level(expr, name_mapping):
+        open_count = expr.count('[')
+        close_count = expr.count(']')
+
+        if open_count == 1 and close_count == 1:
+            return _process_base_case(expr)
+        
+        # Recursion: 
+        start_idx = expr.find('[', 0, expr.find(']')) #outer layer
+        end_idx = expr.rfind(']', start_idx)
+
+        # Extract the content inside the parentheses
+        inner_content = expr[start_idx+1:end_idx]
+        
+        # Process the inner content recursively
+        processed_inner = _process_level(inner_content, name_mapping)
+        print(f"i {inner_content} | p {processed_inner}")
+
+        # Replace innermost with processed content
+        new_expr = expr[:start_idx] + "(" + processed_inner + ")" 
+
+        print(f"new expr {new_expr}")
+        result = name_mapping.get(new_expr, new_expr) + expr[end_idx+1:]
+        print(f"result {result}")
+        return result
+
+    return _process_level(expr, name_mapping)
 
 def strip_asterisks(name: str) -> str:
     """
@@ -482,7 +524,7 @@ if __name__ == "__main__":
                 # Recursive substitutions
                 ("iterate_(iterate_(successor)_with_zero)", "multiply"),
                 ("iterate_(iterate_(iterate_(successor)_with_zero)_with_one)", "power"),
-                
+                # TODO(Sabrina; 4/17): add recursive substitution with >1 concat'd nested structures
 
                 # Non-recursive specializations
                 ("specialized_(divides_at_0_to_two)", "is_even"),
