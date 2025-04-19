@@ -17,13 +17,7 @@ from frame.knowledge_base.entities import (
     Zero,
     Succ,
 )
-from frame.knowledge_base.demonstrations import (
-    addition,
-    multiplication,
-    divides,
-    proper_divisors,
-    less_than,
-)
+
 from frame.productions.concepts.specialize import SpecializeRule
 
 # ==============================
@@ -35,375 +29,6 @@ from frame.productions.concepts.specialize import SpecializeRule
 def specialize_rule():
     """Create a fresh SpecializeRule instance for each test."""
     return SpecializeRule()
-
-
-@pytest.fixture
-def add2():
-    """Create a concept that adds 2 to a number."""
-    concept = Concept(
-        name="add2",
-        description="Add 2 to a number",
-        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(2)),
-        computational_implementation=lambda x: x + 2,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-    # Add examples for 0 through 9
-    for i in range(10):
-        concept.add_example((i, i + 2))
-    return concept
-
-
-@pytest.fixture
-def add3():
-    """Create a concept that adds 3 to a number."""
-    concept = Concept(
-        name="add3",
-        description="Add 3 to a number",
-        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(3)),
-        computational_implementation=lambda x: x + 3,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-    # Add examples for 0 through 9
-    for i in range(10):
-        concept.add_example((i, i + 3))
-
-    return concept
-
-
-@pytest.fixture
-def square():
-    """Create a concept that squares a number."""
-    concept = Concept(
-        name="square",
-        description="Square a number",
-        symbolic_definition=lambda x: ConceptApplication(multiplication, x, x),
-        computational_implementation=lambda x: x * x,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-    # Add examples for 0 through 9
-    for i in range(10):
-        concept.add_example((i, i * i))
-
-    return concept
-
-
-@pytest.fixture
-def is_square():
-    """Create a concept that tests if a number is a perfect square."""
-    concept = Concept(
-        name="is_square",
-        description="Test if a number is a perfect square",
-        symbolic_definition=lambda n: Exists(
-            "k",
-            NatDomain(),
-            Equals(n, ConceptApplication(multiplication, Var("k"), Var("k"))),
-        ),
-        computational_implementation=lambda n: int(n**0.5) ** 2 == n,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC,),
-            input_arity=1,
-        ),
-    )
-    # Add examples for perfect squares 0 through 16
-    for i in range(5):
-        concept.add_example((i * i,))
-
-    # Add nonexamples for non-squares
-    for i in range(1, 5):
-        concept.add_nonexample((i * i - 1,))
-        concept.add_nonexample((i * i + 1,))
-
-    return concept
-
-
-@pytest.fixture
-def is_even():
-    """Create a concept that tests if a number is even."""
-    concept = Concept(
-        name="is_even",
-        description="A number divisible by 2",
-        symbolic_definition=lambda n: ConceptApplication(divides, Nat(2), n),
-        computational_implementation=lambda n: n % 2 == 0,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC,),
-            input_arity=1,
-        ),
-    )
-    # Add examples for even numbers 0 through 16
-    for i in range(9):
-        if i % 2 == 0:
-            concept.add_example((i,))
-
-    # Add nonexamples for odd numbers 1 through 15
-    for i in range(9):
-        if i % 2 == 1:
-            concept.add_nonexample((i,))
-
-    return concept
-
-
-@pytest.fixture
-def multiplication_concept():
-    """Create a concept that multiplies two numbers."""
-    concept = Concept(
-        name="multiplication",
-        description="Multiply two numbers",
-        symbolic_definition=lambda x, y: ConceptApplication(multiplication, x, y),
-        computational_implementation=lambda x, y: x * y,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-            ),
-            input_arity=2,
-        ),
-    )
-    # Add examples for multiplication
-    for i in range(5):
-        for j in range(5):
-            concept.add_example((i, j, i * j))
-
-    return concept
-
-
-@pytest.fixture
-def proper_divisors_count():
-    """Create a concept for checking number of proper divisors."""
-    concept = Concept(
-        name="proper_divisors_count",
-        description="Checks if k is the number of proper divisors of n",
-        symbolic_definition=lambda n, k: Equals(
-            k, SetCardinality(ConceptApplication(proper_divisors, n))
-        ),
-        computational_implementation=lambda n, k: len(proper_divisors.compute(n)) == k,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=2,
-        ),
-    )
-
-    # Add examples
-    for i in range(1, 20):
-        concept.add_example((i, len(proper_divisors.compute(i))))
-
-    # Add nonexamples (not exhaustive)
-    concept.add_nonexample((4, 3))  # 4 doesn't have three proper divisors
-    concept.add_nonexample((6, 2))  # 6 doesn't have two proper divisors
-    concept.add_nonexample((8, 2))  # 8 doesn't have two proper divisors
-    concept.add_nonexample((7, 2))  # 7 doesn't have two proper divisors
-
-    return concept
-
-
-@pytest.fixture
-def tau_function_concept():
-    """Create a cocnept for the tau funciton."""
-    concept = Concept(
-        name="tau",
-        description="The number of divisors of n",
-        symbolic_definition=lambda n: SetCardinality(
-            Set(
-                domain=NatDomain(),
-                predicate=Lambda(
-                    "d",
-                    And(
-                        ConceptApplication(divides, Var("d"), n),
-                        ConceptApplication(less_than, Zero(), Var("d")),
-                    ),
-                ),
-            )
-        ),
-        computational_implementation=lambda n: len(
-            {i for i in range(1, n + 1) if n % i == 0},
-        ),
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-
-    # Add examples
-    for n in range(1, 20):
-        concept.add_example((n, len({i for i in range(1, n + 1) if n % i == 0})))
-
-    return concept
-
-
-@pytest.fixture
-def greater_than():
-    """Create a binary predicate for greater than."""
-    concept = Concept(
-        name="greater_than",
-        description="a > b if not (a ≤ b)",
-        symbolic_definition=lambda a, b: Exists(
-            "m", NatDomain(), Equals(b, addition(a, Var("m")))
-        ),
-        computational_implementation=lambda a, b: a > b,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=2,
-        ),
-        lean4_translation=lambda a, b: f"({a} > {b})",
-        prolog_translation=lambda a, b: f"({a} > {b})",
-        z3_translation=lambda a, b: f"(> {a} {b})",
-    )
-
-    # Add examples
-    for i in range(1, 10):
-        for j in range(1, 10):
-            if i > j:
-                concept.add_example((i, j))
-
-    # Add nonexamples (not exhaustive)
-    concept.add_nonexample((3, 5))  # 3 is not > 5
-    concept.add_nonexample((2, 2))  # 2 is not > 2
-    concept.add_nonexample((1, 7))  # 1 is not > 7
-
-    return concept
-
-
-@pytest.fixture
-def zero_concept():
-    """Create a constant concept for zero."""
-    concept = Concept(
-        name="zero",
-        description="The number zero",
-        symbolic_definition=lambda: Nat(0),
-        computational_implementation=lambda: 0,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.CONSTANT,
-            component_types=(ExampleType.NUMERIC,),
-            input_arity=0,
-        ),
-    )
-    concept.add_example((0,))
-    return concept
-
-
-@pytest.fixture
-def one_concept():
-    """Create a constant concept for one."""
-    concept = Concept(
-        name="one",
-        description="The number one",
-        symbolic_definition=lambda: Nat(1),
-        computational_implementation=lambda: 1,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.CONSTANT,
-            component_types=(ExampleType.NUMERIC,),
-            input_arity=0,
-        ),
-    )
-    concept.add_example((1,))
-    return concept
-
-
-@pytest.fixture
-def two_concept():
-    """Create a constant concept for two."""
-    concept = Concept(
-        name="two",
-        description="The number two",
-        symbolic_definition=lambda: Nat(2),
-        computational_implementation=lambda: 2,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.CONSTANT,
-            component_types=(ExampleType.NUMERIC,),
-            input_arity=0,
-        ),
-    )
-    concept.add_example((2,))
-    return concept
-
-
-@pytest.fixture
-def three_concept():
-    """Create a constant concept for three."""
-    concept = Concept(
-        name="three",
-        description="The number three",
-        symbolic_definition=lambda: Nat(3),
-        computational_implementation=lambda: 3,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.CONSTANT,
-            component_types=(ExampleType.NUMERIC,),
-            input_arity=0,
-        ),
-    )
-    concept.add_example((3,))
-    return concept
-
-
-@pytest.fixture
-def multi_output_function():
-    """Create a function with multiple outputs (for testing error cases)."""
-    concept = Concept(
-        name="multi_output",
-        description="A function that returns multiple values",
-        symbolic_definition=lambda x: (x, x + 1),
-        computational_implementation=lambda x: (x, x + 1),
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-                ExampleType.NUMERIC,
-            ),
-            input_arity=1,
-        ),
-    )
-    # Add examples
-    for i in range(5):
-        concept.add_example((i, i, i + 1))
-    return concept
-
-
-@pytest.fixture
-def successor_concept():
-    """Create a concept for the successor function."""
-    concept = Concept(
-        name="successor",
-        description="The successor function n -> n+1",
-        symbolic_definition=lambda n: Succ(n),
-        computational_implementation=lambda n: n + 1,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-
-    # Add examples
-    for i in range(10):
-        concept.add_example((i, i + 1))
-
-    return concept
-
-
-@pytest.fixture
-def specialized_successor_at_0_to_0(specialize_rule, successor_concept, zero_concept):
-    """Create a specialized successor concept where the input is fixed to 0."""
-    return specialize_rule.apply(successor_concept, zero_concept, index_to_specialize=0)
-
 
 @pytest.fixture
 def complex_specialized_concept(specialize_rule, successor_concept, zero_concept):
@@ -573,12 +198,12 @@ class TestInputSpecialization:
         assert not is_less_than_5.compute(5), "5 > 5 should be False"
 
     def test_specialize_function_input(
-        self, specialize_rule, multiplication_concept, two_concept
+        self, specialize_rule, multiply, two_concept
     ):
         """Test specializing a function input (multiplication with first arg = 2)."""
         # Create double function
         double = specialize_rule.apply(
-            multiplication_concept, two_concept, index_to_specialize=0
+            multiply, two_concept, index_to_specialize=0
         )
 
         # Test the specialized concept
@@ -866,11 +491,11 @@ class TestValidParameterizations:
         ), "Should have no valid parameterization because value is predicate"
 
     def test_binary_function_parameterizations(
-        self, specialize_rule, multiplication_concept, two_concept
+        self, specialize_rule, multiply, two_concept
     ):
         """Test valid parameterizations for binary functions."""
         params = specialize_rule.get_valid_parameterizations(
-            multiplication_concept, two_concept
+            multiply, two_concept
         )
 
         # Should allow specializing either input or output
@@ -885,7 +510,7 @@ class TestValidParameterizations:
         } in params, "Should allow specializing the output"
         assert len(params) == 3, "Should have exactly three valid parameterizations"
 
-    def test_invalid_parameterizations(self, specialize_rule, one_concept, two_concept):
+    def test_invalid_parameterizations(self, specialize_rule, add2, one_concept, two_concept):
         """Test that invalid inputs return empty parameterizations."""
         # Test with invalid inputs
         params = specialize_rule.get_valid_parameterizations(one_concept, two_concept)
@@ -940,12 +565,12 @@ class TestSpecializeIntegration:
         ), "Should have zero input arity"
 
     def test_nested_specialization(
-        self, specialize_rule, multiplication_concept, two_concept, three_concept
+        self, specialize_rule, multiply, two_concept, three_concept
     ):
         """Test applying specialization multiple times to create a nested specialized concept."""
         # First specialization: Create a "double" function by fixing first argument to 2
         double = specialize_rule.apply(
-            multiplication_concept, two_concept, index_to_specialize=0
+            multiply, two_concept, index_to_specialize=0
         )
 
         # Verify the first specialization
@@ -987,7 +612,7 @@ class TestSpecializeIntegration:
         # Alternative nested specialization: Create a function that multiplies by 6
         # First create a "triple" function
         triple = specialize_rule.apply(
-            multiplication_concept, three_concept, index_to_specialize=0
+            multiply, three_concept, index_to_specialize=0
         )
 
         # Then create a function that multiplies by 6 by specializing the input of triple to 2
@@ -1004,3 +629,58 @@ class TestSpecializeIntegration:
             multiply_by_six.examples.example_structure.concept_type
             == ConceptType.FUNCTION
         ), "Should still be a function"
+
+# ==============================
+# Z3 Translation Tests
+# ==============================
+
+class TestSpecializeRuleZ3:
+    """Test the Z3 translation of the SpecializeRule."""
+
+    def test_predicate_input_specialization_z3(self, specialize_rule, greater_than, two_concept):
+        """Test the Z3 translation of input specialization for the > predicate."""
+        geq_two = specialize_rule.apply(greater_than, two_concept, index_to_specialize=1)
+
+        program = geq_two.to_z3(Nat(1))
+        result = program()
+        assert not result.proved, "1 > 2 should be False"
+
+        program = geq_two.to_z3(Nat(2))
+        result = program()
+        assert not result.proved, "2 > 2 should be False"
+
+        program = geq_two.to_z3(Nat(3))
+        result = program()
+        assert result.proved, "3 > 2 should be True"
+
+    def test_function_input_specialization_z3(self, specialize_rule, is_even, multiply, two_concept):
+        """Test the Z3 translation of input specialization for the * function."""
+        multiply_by_two = specialize_rule.apply(multiply, two_concept, index_to_specialize=0)
+        program = multiply_by_two.to_z3(Nat(4))
+        program.program += " == 8"
+        result = program()
+        assert result.proved, "4 * 2 should be 8"
+
+        program = multiply_by_two.to_z3(Nat(5))
+        program.program += " == 10"
+        result = program()
+
+        is_even_program = is_even.to_z3(Nat(10))
+        is_even_result = is_even_program()
+        assert is_even_result.proved and result.proved, "10 should be even"
+
+        program = multiply_by_two.to_z3(Nat(6))
+        program.program += " == 11"
+        result = program()
+        assert not result.proved, "6 * 2 is not 11"
+
+    def test_function_output_specialization_z3(self, specialize_rule, multiply, two_concept):
+        """Test the Z3 translation of output specialization."""
+        multiply_eq_two = specialize_rule.apply(multiply, two_concept, index_to_specialize=2)
+        program = multiply_eq_two.to_z3(Nat(2), Nat(4))
+        result = program()
+        assert not result.proved, "2 * 4 should not be 2"
+
+        program = multiply_eq_two.to_z3(Nat(1), Nat(2))
+        result = program()
+        assert result.proved, "1 * 2 should be 2"

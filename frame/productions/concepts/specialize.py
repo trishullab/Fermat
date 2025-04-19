@@ -14,6 +14,7 @@ from frame.knowledge_base.entities import (
     Nat,
 )
 
+from frame.tools.z3_program import Z3Program
 
 class SpecializeRule(ProductionRule):
     """
@@ -325,7 +326,12 @@ class SpecializeRule(ProductionRule):
         # Handle output specialization for functions
         if index_to_specialize == concept.get_input_arity():
             new_concept = self._create_output_specialized_concept(
-                concept, fixed_value, value_name, can_add_examples, can_add_nonexamples
+                concept, 
+                fixed_value, 
+                value_name, 
+                value_concept, 
+                can_add_examples, 
+                can_add_nonexamples
             )
         else:
             new_concept = self._create_input_specialized_concept(
@@ -333,6 +339,7 @@ class SpecializeRule(ProductionRule):
                 index_to_specialize,
                 fixed_value,
                 value_name,
+                value_concept,
                 can_add_examples,
                 can_add_nonexamples,
             )
@@ -374,6 +381,7 @@ class SpecializeRule(ProductionRule):
         concept: Entity,
         fixed_value: Any,
         value_name: str,
+        value_concept: Entity,
         can_add_examples: bool,
         can_add_nonexamples: bool,
     ) -> Entity:
@@ -381,6 +389,15 @@ class SpecializeRule(ProductionRule):
 
         def _compute_output_specialized(concept, *args):
             return concept.compute(*args) == fixed_value
+
+        def _z3_output_specialized(*args):
+            return Z3Program(
+                f"result := Exec($concept);\n"
+                f"output_value := Exec($value_concept);\n"
+                f"return result == output_value",
+                concept = (concept, *args),
+                value_concept = value_concept,
+            )
 
         return Concept(
             name=f"specialized_({concept.name}_output_eq_{value_name})",
@@ -400,6 +417,7 @@ class SpecializeRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
+            z3_translation=_z3_output_specialized,
         )
 
     def _create_input_specialized_concept(
@@ -408,6 +426,7 @@ class SpecializeRule(ProductionRule):
         index_to_specialize: int,
         fixed_value: Any,
         value_name: str,
+        value_concept: Entity,
         can_add_examples: bool,
         can_add_nonexamples: bool,
     ) -> Entity:
@@ -429,34 +448,30 @@ class SpecializeRule(ProductionRule):
         else:
             component_types = tuple(component_types)
 
-        def specialized_symbolic(*args):
+        def specialized_input_symbolic(*args):
             """Create symbolic definition with fixed value"""
-            return ConceptApplication(
-                concept,
-                *[
-                    (
-                        args[i]
-                        if i < index_to_specialize
-                        else (
-                            args[i - 1] if i > index_to_specialize else Nat(fixed_value)
-                        )
-                    )
-                    for i in range(concept.get_input_arity())
-                ],
-            )
+            symbolic_args = list(args)
+            # We assume the fixed value needs wrapping for the symbolic representation
+            symbolic_args.insert(index_to_specialize, Nat(fixed_value))
+            return ConceptApplication(concept, *symbolic_args)
 
-        def specialized_compute(*args):
+        def specialized_input_compute(*args):
             """Insert fixed value at specialized index"""
             full_args = list(args)
             full_args.insert(index_to_specialize, fixed_value)
             return concept.compute(*full_args)
 
+        def specialized_input_z3(*args):
+            full_args = list(args)
+            full_args.insert(index_to_specialize, value_concept)
+            return concept.to_z3(*full_args)
+
         return Concept(
             name=f"specialized_({concept.name}_at_{index_to_specialize}_to_{value_name})",
             description=f"Specialization of {concept.name} with argument {index_to_specialize} fixed to {fixed_value}",
-            symbolic_definition=specialized_symbolic,
+            symbolic_definition=specialized_input_symbolic,
             computational_implementation=(
-                specialized_compute
+                specialized_input_compute
                 if concept.has_computational_implementation()
                 else None
             ),
@@ -467,6 +482,7 @@ class SpecializeRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
+            z3_translation=specialized_input_z3,
         )
 
     def _transform_examples(
