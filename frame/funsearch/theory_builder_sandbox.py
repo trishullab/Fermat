@@ -15,6 +15,7 @@ import time
 import numpy as np
 import copy
 import yaml
+import shutil # Import shutil for directory removal
 
 # Import from FRAME
 from frame.theory_builder import TheoryBuilder
@@ -81,6 +82,7 @@ class TheoryBuilderSandbox:
         evals_base_dir: Optional[Union[str, Path]] = None,
         main_run_output_dir: Optional[Union[str, Path]] = None,
         prompt_yaml_path: Optional[str] = None,
+        abstractions_dir_path: Optional[Path] = None
     ):
         """
         Initialize the TheoryBuilder sandbox.
@@ -91,6 +93,7 @@ class TheoryBuilderSandbox:
             evals_base_dir: Base directory to store evaluation results
             main_run_output_dir: The output directory of the main FunSearch run.
             prompt_yaml_path: Path to the interestingness prompt YAML file.
+            abstractions_dir_path: Absolute path to the directory containing island abstraction files.
         """
         # Store the received config fragment directly
         # Ensure we store a DictConfig
@@ -101,14 +104,20 @@ class TheoryBuilderSandbox:
         self.episodes = episodes
         self.main_run_output_dir = Path(main_run_output_dir) if main_run_output_dir else None
         
-        # Set up evaluations directory
+        # Output directory for TB logs/results
         if evals_base_dir is None:
-            self.evals_dir = Path("./evaluations")
+            self.evals_dir = Path("./evaluations") # Default relative to CWD
         else:
             self.evals_dir = Path(evals_base_dir)
-        
         os.makedirs(self.evals_dir, exist_ok=True)
-        logger.info(f"Evaluations will be stored in {self.evals_dir}")
+        logger.info(f"Evaluation RESULTS will be stored in {self.evals_dir}")
+
+        # Store path to stable abstractions directory (passed from FunSearchManager)
+        self.abstractions_dir_path = abstractions_dir_path
+        if self.abstractions_dir_path:
+             logger.info(f"Abstractions will be imported from: {self.abstractions_dir_path}")
+        else:
+             logger.info("No abstractions directory provided (abstraction likely disabled).")
         
         # Store the prompt YAML path
         if not prompt_yaml_path:
@@ -278,184 +287,128 @@ class TheoryBuilderSandbox:
             logger.debug(traceback.format_exc())
             raise ValueError(f"Configuration error for TheoryBuilder: {e}")
 
-    def run(self, function_code: str, iteration: Optional[int] = None) -> Tuple[float, bool]:
+    def run(self, 
+            main_function_code: str, 
+            iteration: Optional[int] = None,
+            island_id: Optional[int] = None
+           ) -> Tuple[float, bool]:
         """
-        Run an evaluation of a function code.
+        Run an evaluation of a function code, adding necessary imports and paths.
         
         Args:
-            function_code: The Python code containing the calculate_interestingness function
+            main_function_code: The Python code string containing the function(s) to evaluate.
             iteration: Optional FunSearch iteration number for directory organization.
-                     If provided, output is placed in `evals_dir/iteration_N/eval_id`.
-                     Otherwise, output is placed in `evals_dir/eval_id`.
+            island_id: Optional ID of the island, used to determine abstraction import.
             
         Returns:
             Tuple of (reward, success_flag)
         """
-        # Create an evaluation-specific directory using a more robust unique ID
-        eval_id = f"eval_{abs(hash(function_code))}_{os.getpid()}_{int(time.time()*1000)}"
+        eval_id = f"eval_{abs(hash(main_function_code))}_{os.getpid()}_{int(time.time()*1000)}"
         
-        # Determine the base directory for this evaluation based on iteration
+        # Determine Output Directory for Logs (Candidate file written here too)
         if iteration is not None:
-            iteration_dir = self.evals_dir / f"iteration_{iteration}"
-            # Ensure the iteration directory exists
-            os.makedirs(iteration_dir, exist_ok=True) 
-            eval_dir = iteration_dir / eval_id
-            logger.info(f"Evaluation output directory (iteration {iteration}): {eval_dir}")
+             iteration_dir = self.evals_dir / f"iteration_{iteration}"
+             os.makedirs(iteration_dir, exist_ok=True) 
+             eval_dir = iteration_dir / eval_id
         else:
-            # Fallback to old behavior if iteration is not provided
-            eval_dir = self.evals_dir / eval_id
-            logger.info(f"Evaluation output directory (no iteration specified): {eval_dir}")
-            
-        # Ensure the final evaluation directory exists
+             eval_dir = self.evals_dir / eval_id
         os.makedirs(eval_dir, exist_ok=True)
+        logger.info(f"Evaluation files and output for this run will be in: {eval_dir}")
+        eval_dir_abs_path = str(eval_dir.resolve()) # Absolute path for sys.path
         
-        # Define the path for the candidate function within the evaluation directory
-        candidate_function_path = eval_dir / "candidate_function.py"
-        
-        # --- Load required imports dynamically --- #
-        # Use the stored path
-        yaml_path = self.prompt_yaml_path
-        imports_str = "" # Default to empty
-        try:
-            with open(yaml_path, 'r') as f:
-                prompt_config = yaml.safe_load(f)
-            imports_str = prompt_config['required_imports'].strip() + '\n\n' # Add extra newline
-        except FileNotFoundError:
-             logger.error(f"Prompt config file not found at {yaml_path} for sandbox.")
-             raise # Re-raise
-        except KeyError:
-             logger.error(f"Key 'required_imports' not found in {yaml_path} for sandbox.")
-             raise # Re-raise
-        except yaml.YAMLError as e:
-             logger.error(f"Failed to parse prompt YAML {yaml_path}: {e}")
-             raise RuntimeError(f"Failed to parse YAML config: {yaml_path}") from e
-        except Exception as e:
-             logger.error(f"Failed to load imports from {yaml_path} for sandbox: {e}")
-             raise RuntimeError(f"Unexpected error loading imports from {yaml_path}") from e
-        # --- End loading imports --- #
-             
-        # Save the function code to the temporary file
-        try:
-            # Prepend necessary imports to the function code before writing
-            # TODO(George; 4/15)): There is also a lot of hard-coding happening for these imports, figure out a certalized place to put them.
-            # imports = (
-            #     "from typing import Dict, Any, List, Set, Optional, Union\n"
-            #     "import math\n"
-            #     "from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType\n\n"
-            #     """
-            # Import necessary DSL primitives
-            # from frame.interestingness.learning.dsl_primitives import (
-            #     get_ancestors, get_descendants, get_construction_depth,
-            #     get_in_degree, get_out_degree, get_construction_history_rule_names,
-            #     get_entity_step_age, get_num_concepts, get_num_conjectures,
-            #     get_entity_node_type, get_concept_category, get_input_arity, get_num_component_types,
-            #     get_examples, get_nonexamples,
-            #     get_num_construction_inputs, is_proven, create_weighted_interestingness_function
-            # )
-            # """
-            # )
+        # Path for the candidate function file
+        candidate_function_full_path = eval_dir / "candidate_function.py" 
 
-# TODO(George; 4/15): Please figure out how to add abstraction imports later.         
-            # Explicitly replace literal \n sequences with actual newlines
-            # This fixes the "unexpected character after line continuation character" syntax errors
-            if '\\n' in function_code:  # Check for backslash followed by 'n'
-                logger.info("Detected literal \\n sequences in function code, replacing with actual newlines")
-                function_code = function_code.replace('\\n', '\n')
-            
-            # Apply simple indentation normalization
-            logger.info("Normalizing function indentation")
-            normalized_code = _simple_normalize_indentation(function_code)
-            
-            # Write the cleaned and normalized code to the file
-            full_code_to_write = imports_str + normalized_code
-            with open(candidate_function_path, "w") as f:
-                f.write(full_code_to_write)
-            logger.info(f"Saved candidate function to {candidate_function_path}")
-        except Exception as e:
-            logger.error(f"Failed to save candidate function code: {e}")
-            return float('-inf'), False
-        
-        # Create a TheoryBuilder instance configured with the saved function path
+        # --- Write Main Candidate File (with imports) --- 
         try:
+            # No abstraction file writing here anymore
+            
+            # Prepare Main Function Code
+            # 1. Load Base Imports
+            base_imports_str = "" 
+            try: 
+                yaml_path = self.prompt_yaml_path
+                if not yaml_path or not os.path.exists(yaml_path):
+                     raise FileNotFoundError(f"Missing prompt config: {yaml_path}")
+                with open(yaml_path, 'r') as f:
+                    prompt_config = yaml.safe_load(f)
+                base_imports_str = prompt_config['required_imports'].strip() + '\n\n' 
+            except Exception as e: 
+                logger.error(f"Failed to load base imports: {e}")
+                base_imports_str = "# ERROR: Failed to load base imports!\n"
+            
+            # 2. Prepare Abstraction Import (only if abstractions are enabled globally)
+            abstraction_import_str = ""
+            if self.abstractions_dir_path and island_id is not None:
+                # Check if the specific island file exists (it should have been created by Manager)
+                abstraction_filename = f"island_{island_id}_abstractions.py"
+                abstraction_filepath = self.abstractions_dir_path / abstraction_filename
+                if abstraction_filepath.exists(): # Check existence instead of content
+                     abstraction_module_name = abstraction_filename.replace('.py', '')
+                     abstraction_import_str = f"from {abstraction_module_name} import *\n\n" 
+                     logger.info(f"Prepared import statement for {abstraction_module_name}")
+                else:
+                    logger.warning(f"Abstractions enabled, but file not found: {abstraction_filepath}. Skipping import.")
+            
+            # 3. Combine: Base Imports + Abstraction Import (if any) + Function Code
+            code_to_write = base_imports_str + abstraction_import_str + main_function_code
+            
+            # 4. Write Main Candidate Function File
+            with open(candidate_function_full_path, "w") as f:
+                f.write(code_to_write)
+            logger.info(f"Saved main candidate function to {candidate_function_full_path}")
+
+        except Exception as e:
+            logger.error(f"Failed to prepare/write candidate function file {candidate_function_full_path}: {e}")
+            return float('-inf'), False
+        # --- End Write Main Candidate File --- 
+
+        # --- Run TheoryBuilder with Modified sys.path --- 
+        paths_to_remove_from_sys = []
+        try:
+            # Add evaluation directory (for candidate_function.py)
+            logger.debug(f"Adding {eval_dir_abs_path} to sys.path")
+            sys.path.insert(0, eval_dir_abs_path) 
+            paths_to_remove_from_sys.append(eval_dir_abs_path)
+            
+            # Add abstractions directory (if it exists)
+            if self.abstractions_dir_path:
+                abs_dir_str = str(self.abstractions_dir_path.resolve()) # Ensure absolute path
+                if abs_dir_str not in sys.path: # Avoid duplicates if somehow already there
+                     logger.debug(f"Adding {abs_dir_str} to sys.path for abstractions")
+                     sys.path.insert(0, abs_dir_str) 
+                     paths_to_remove_from_sys.append(abs_dir_str)
+
+            # Create and run TheoryBuilder
             theory_builder = self.create_theory_builder(
-                 function_path=str(candidate_function_path),
-                 eval_output_dir=eval_dir # Pass the specific dir for this eval
+                 function_path=str(candidate_function_full_path), 
+                 eval_output_dir=eval_dir 
             )
-        except ValueError as ve:
-            logger.error(f"Failed to create TheoryBuilder instance: {ve}")
-            return float('-inf'), False
-        except Exception as e:
-            logger.error(f"Unexpected error creating TheoryBuilder: {e}")
-            return float('-inf'), False
-
-        # Run the evaluation (TheoryBuilder's run method handles episodes)
-        try:
-            logger.info(f"Starting TheoryBuilder run for evaluation {eval_id}")
-            # TheoryBuilder's run method returns the average reward across episodes
             average_reward = theory_builder.run() 
             logger.info(f"TheoryBuilder run completed for {eval_id}. Average reward: {average_reward:.4f}")
 
-            # Consider the run successful if it completed without errors and reward is finite
             success = np.isfinite(average_reward)
             if not success:
                  logger.warning(f"Evaluation {eval_id} resulted in non-finite reward: {average_reward}")
-                 average_reward = float('-inf') # Ensure non-finite rewards are treated as failures
-
-            # Save aggregate metrics if needed (TheoryBuilder now logs internally)
-            # Optional: Could parse the theory_builder.log file in eval_dir if more detail needed here
+                 average_reward = float('-inf')
 
             return average_reward, success
             
         except Exception as e:
-            logger.error(f"Error during TheoryBuilder run for evaluation {eval_id}: {e}")
-            logger.debug(traceback.format_exc()) # Log traceback for debugging
+            logger.error(f"Error during TheoryBuilder evaluation run for {eval_id}: {e}", exc_info=True)
             return float('-inf'), False
+        finally:
+            # Remove paths from sys.path in reverse order of insertion
+            for path_to_remove in reversed(paths_to_remove_from_sys):
+                 if path_to_remove in sys.path:
+                    try:
+                        sys.path.remove(path_to_remove)
+                        logger.debug(f"Removed {path_to_remove} from sys.path")
+                    except ValueError:
+                         # Should not happen if we track additions, but handle defensively
+                        logger.warning(f"Tried to remove {path_to_remove} from sys.path, but it wasn't found.")
+                 else:
+                      logger.debug(f"Path {path_to_remove} was already removed from sys.path.")
+        # --- End Run TheoryBuilder --- 
     
-    def calculate_aggregate_metrics(self, metrics_list: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """
-        Calculate aggregate metrics from a list of episode metrics. DEPRECATED.
-        TheoryBuilder now handles aggregation internally.
-        
-        Args:
-            metrics_list: List of metrics dictionaries from episodes
-            
-        Returns:
-            Aggregated metrics
-        """
-        logger.warning("calculate_aggregate_metrics is deprecated. TheoryBuilder aggregates internally.")
-        if not metrics_list:
-            return {}
-        
-        agg_metrics = {}
-        
-        # Aggregate metrics by averaging
-        num_episodes = len(metrics_list)
-        keys = set(k for m in metrics_list for k in m.keys())
-        
-        for key in keys:
-            values = [m.get(key, 0) for m in metrics_list if isinstance(m.get(key), (int, float))]
-            if values:
-                agg_metrics[key] = sum(values) / len(values)
-            else:
-                # Handle non-numeric or missing keys if necessary
-                # For now, just skip aggregation if no numeric values found
-                 agg_metrics[key] = "N/A" # Or some other placeholder
-        
-        return agg_metrics
-    
-    def calculate_reward(self, metrics: Dict[str, Any]) -> float:
-        """
-        Calculate a reward value from the aggregated metrics. DEPRECATED.
-        The reward is now directly the average reward returned by TheoryBuilder.run().
-        
-        Args:
-            metrics: Aggregated metrics dictionary
-            
-        Returns:
-            A scalar reward value
-        """
-        logger.warning("calculate_reward is deprecated. Using average reward from TheoryBuilder.run().")
-        # The reward is now simply the average reward returned by TheoryBuilder.run()
-        # This function can be removed or kept for potential future custom reward logic.
-        # For now, just return a default value if called.
-        return metrics.get('avg_reward', 0.0) # Example fallback, shouldn't be needed 
+    # ... (rest of file) ...

@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 import copy
 import dataclasses
 import time
-from typing import Any
+from typing import Any, Dict, List, Tuple, Optional
 
 import datetime
 from collections.abc import Collection, Iterator
@@ -26,9 +26,11 @@ import numpy as np
 import scipy
 import re
 import logging
+import ast
 
 from frame.funsearch.implementation import code_manipulation
 from frame.funsearch.implementation import config as config_lib
+from frame.funsearch.implementation.abstraction_library import Abstraction, AbstractionLibrary
 
 # Set up module-level logger
 logger = logging.getLogger(__name__)
@@ -72,10 +74,12 @@ class Prompt:
     island_id: Identifier of the island that produced the implementations
        included in the prompt. Used to direct the newly generated implementation
        into the same island.
+    abstraction_descriptions: Formatted descriptions of abstractions for the sampler prompt.
   """
   code: str
   version_generated: int
   island_id: int
+  abstraction_descriptions: str
 
 
 class ProgramsDatabase:
@@ -105,13 +109,38 @@ class ProgramsDatabase:
     self._best_scores_per_test_per_island: list[ScoresPerTest | None] = (
         [None] * config.num_islands)
 
+    # Abstraction libraries, one per island
+    self._abstraction_libraries: Dict[int, AbstractionLibrary] = {
+        island_id: AbstractionLibrary() for island_id in range(config.num_islands)
+    }
+
     self._last_reset_time: float = time.time()
 
   def get_prompt(self) -> Prompt:
     """Returns a prompt containing implementations from one chosen island."""
     island_id = np.random.randint(len(self._islands))
-    code, version_generated = self._islands[island_id].get_prompt()
-    return Prompt(code, version_generated, island_id)
+    island = self._islands[island_id]
+    library = self._abstraction_libraries.get(island_id)
+    if library is None:
+        # Should not happen with proper init, but handle defensively
+        logger.error(f"Critical error: Abstraction library missing for island {island_id} during get_prompt. Creating empty.")
+        library = AbstractionLibrary()
+        self._abstraction_libraries[island_id] = library # Ensure it exists going forward
+    
+    # Island's get_prompt now needs the library to format descriptions
+    code, version_generated = island.get_prompt(library) 
+    
+    # Generate necessary description string from the library
+    abstraction_descriptions = library.format_for_sampler_prompt()
+
+    logger.debug(f"Island {island_id} Abstraction Lib Desc for prompt:\n{abstraction_descriptions}")
+
+    return Prompt(
+        code=code, 
+        version_generated=version_generated, 
+        island_id=island_id,
+        abstraction_descriptions=abstraction_descriptions
+    )
 
   def _register_program_in_island(
       self,
@@ -150,6 +179,83 @@ class ProgramsDatabase:
       self._last_reset_time = time.time()
       self.reset_islands()
 
+  def get_top_programs_for_island(self, island_id: int, num_to_sample: int) -> List[Tuple[float, code_manipulation.Function]]:
+    """Retrieves the top N programs from an island based on score."""
+    if not (0 <= island_id < len(self._islands)):
+        logger.error(f"Invalid island_id {island_id} requested for top programs.")
+        return []
+    
+    island = self._islands[island_id]
+    # Let the island handle retrieving its best programs
+    top_programs = island.get_top_programs(num_to_sample)
+    logger.info(f"Retrieved {len(top_programs)} top programs from island {island_id} for abstraction.")
+    return top_programs # List of (score, Function) tuples
+
+  def update_abstraction_library(self, island_id: int, new_abstractions: List[Abstraction]):
+    """Adds new abstractions to the specified island's library."""
+    if not (0 <= island_id < len(self._abstraction_libraries)):
+        logger.error(f"Cannot update library for invalid island_id {island_id}.")
+        return
+    
+    library = self._abstraction_libraries[island_id]
+    count = 0
+    for abstraction in new_abstractions:
+        original_name = abstraction.name
+        version_counter = 1
+        new_name = original_name
+        
+        # Check for name collision and find next available version
+        while new_name in library._abstractions: # Check against existing keys (_abstractions)
+            new_name = f"{original_name}_v{version_counter}"
+            version_counter += 1
+
+        # If renaming occurred, update name and code
+        if new_name != original_name:
+            logger.info(f"[Island {island_id}] Renaming abstraction '{original_name}' to '{new_name}' due to collision.")
+            abstraction.name = new_name
+            # Update the function definition in the code string using AST
+            try:
+                tree = ast.parse(abstraction.code)
+                # Find the FunctionDef node (should be the first/only top-level function)
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.FunctionDef):
+                        node.name = new_name # Rename the AST node
+                        break # Assume only one function def per abstraction code
+                # Regenerate the code string from the modified AST
+                abstraction.code = ast.unparse(tree)
+                logger.debug(f"[Island {island_id}] Updated code for renamed abstraction '{new_name}'.")
+            except Exception as parse_rename_e:
+                logger.error(f"[Island {island_id}] Failed to parse/rename code for abstraction '{original_name}' -> '{new_name}': {parse_rename_e}. Skipping addition.")
+                continue # Skip adding this abstraction if renaming code fails
+        
+        # Add the (potentially renamed) abstraction to the library object
+        if library.add_abstraction(abstraction):
+            count += 1
+                
+    logger.info(f"Added {count} new/renamed abstractions to library for island {island_id}.")
+
+  def get_abstraction_library_content(self, island_id: int, include_imports: bool = True) -> Optional[str]:
+      """Gets the abstraction library content as a string for the specified island.
+      
+      Args:
+          island_id: The ID of the island.
+          include_imports: Whether the content should include standard imports.
+
+      Returns:
+          The file content string, or None if the island_id is invalid or library not found.
+      """
+      if not (0 <= island_id < len(self._abstraction_libraries)):
+          logger.error(f"Invalid island_id {island_id} requested for library content.")
+          return None
+      
+      library = self._abstraction_libraries.get(island_id)
+      if library is None:
+          # This shouldn't happen if initialized correctly
+          logger.error(f"Abstraction library not found for island {island_id}.")
+          return None 
+          
+      return library.get_definitions_file_content(include_imports=include_imports)
+
   def reset_islands(self) -> None:
     """Resets the weaker half of islands."""
     # We sort best scores after adding minor noise to break ties.
@@ -167,10 +273,26 @@ class ProgramsDatabase:
           self._config.cluster_sampling_temperature_init,
           self._config.cluster_sampling_temperature_period)
       self._best_score_per_island[island_id] = -float('inf')
+      self._best_program_per_island[island_id] = None # Also reset best program
+      self._best_scores_per_test_per_island[island_id] = None # Also reset best scores
       founder_island_id = np.random.choice(keep_islands_ids)
       founder = self._best_program_per_island[founder_island_id]
       founder_scores = self._best_scores_per_test_per_island[founder_island_id]
-      self._register_program_in_island(founder, island_id, founder_scores)
+      
+      # Copy founder's abstraction library
+      if founder_island_id in self._abstraction_libraries:
+          self._abstraction_libraries[island_id] = copy.deepcopy(self._abstraction_libraries[founder_island_id])
+          logger.info(f"Island {island_id} reset. Copied abstraction library (size {len(self._abstraction_libraries[island_id])}) from founder island {founder_island_id}.")
+      else:
+          # Should not happen if initialized correctly, but handle defensively
+          self._abstraction_libraries[island_id] = AbstractionLibrary() 
+          logger.warning(f"Founder island {founder_island_id} had no abstraction library during reset of island {island_id}. Initialized empty library.")
+           
+      # Register founder program *after* lib copy
+      if founder is not None and founder_scores is not None:
+          self._register_program_in_island(founder, island_id, founder_scores)
+      else:
+          logger.warning(f"Founder island {founder_island_id} had no best program/scores to seed reset island {island_id}.")
 
 
 class Island:
@@ -208,7 +330,7 @@ class Island:
       self._clusters[signature].register_program(program)
     self._num_programs += 1
 
-  def get_prompt(self) -> tuple[str, int]:
+  def get_prompt(self, library: AbstractionLibrary) -> tuple[str, int]:
     """Constructs a prompt containing functions from this island."""
     signatures = list(self._clusters.keys())
     cluster_scores = np.array(
@@ -237,11 +359,15 @@ class Island:
     indices = np.argsort(scores)
     sorted_implementations = [implementations[i] for i in indices]
     version_generated = len(sorted_implementations) + 1
-    return self._generate_prompt(sorted_implementations), version_generated
+    # Pass library descriptions to _generate_prompt
+    prompt_code = self._generate_prompt(sorted_implementations, library)
+    return prompt_code, version_generated
 
   def _generate_prompt(
       self,
-      implementations: Sequence[code_manipulation.Function]) -> str:
+      implementations: Sequence[code_manipulation.Function],
+      library: AbstractionLibrary
+  ) -> str:
     """Creates a prompt containing a sequence of function `implementations`."""
     implementations = copy.deepcopy(implementations)  # We will mutate these.
 
@@ -272,10 +398,50 @@ class Island:
     )
     versioned_functions.append(header)
 
+    # *** NEW: Prepare Abstraction Descriptions ***
+    abstraction_descriptions = library.format_for_sampler_prompt()
+    logger.debug(f"Adding abstraction descriptions to prompt:\n{abstraction_descriptions}")
+
     # Replace functions in the template with the list constructed here.
-    logger.debug(f"Inside Island._generate_prompt, template is: {self._template}")
-    prompt = dataclasses.replace(self._template, functions=versioned_functions)
-    return str(prompt)
+    logger.debug(f"Inside Island._generate_prompt, template preface is: {self._template.preface}")
+    # Construct the final prompt string manually
+    prompt_string = self._template.preface + "\\n\\n" if self._template.preface else ""
+    prompt_string += "# Available Abstraction Functions (if any):\\n"
+    prompt_string += abstraction_descriptions + "\\n\\n"
+    prompt_string += "# Example Implementations:\\n"
+    prompt_string += '\\n'.join([str(f) for f in versioned_functions[:-1]]) # All except the header
+    prompt_string += "\\n# Function to Implement:\\n"
+    prompt_string += str(versioned_functions[-1]) # Just the header definition
+    
+    # Log the beginning of the final prompt string for verification
+    logger.debug(f"Generated prompt string start:\n{prompt_string[:500]}...")
+    return prompt_string
+
+  def get_top_programs(self, num_to_sample: int) -> List[Tuple[float, code_manipulation.Function]]:
+    """Returns the top N programs from this island based on cluster score."""
+    if not self._clusters:
+        return []
+
+    # Sort clusters by score (descending)
+    # item[0] is signature, item[1] is Cluster object
+    sorted_clusters = sorted(self._clusters.items(), key=lambda item: item[1].score, reverse=True)
+
+    top_programs = []
+    count = 0
+    # Iterate through sorted clusters and sample one program from each until limit reached
+    for signature, cluster in sorted_clusters:
+        if count >= num_to_sample:
+            break
+        # Sample one representative program from the top cluster
+        try:
+            program = cluster.sample_program() 
+            top_programs.append((cluster.score, program))
+            count += 1
+        except Exception as e:
+            # Log if sampling fails for some reason (e.g., empty cluster unexpectedly)
+            logger.error(f"Failed to sample program from cluster with score {cluster.score}: {e}", exc_info=True)
+            
+    return top_programs
 
 
 class Cluster:

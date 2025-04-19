@@ -123,142 +123,6 @@ def _trim_function_body(generated_code: str) -> str:
     logger.error(f"Unexpected error using text_to_function: {e}", exc_info=True)
     raise ValueError(f"Unexpected error parsing function code: {e}") from e
 
-def _sample_to_program(
-    generated_code: str,
-    version_generated: int | None,
-    template: code_manipulation.Program,
-    function_to_evolve: str,
-) -> tuple[code_manipulation.Function, str]:
-    """Creates a Function object and the full runnable program string.
-
-    Uses regex to extract the code block first, then trims/parses using the simplified _trim_function_body.
-    Raises ValueError if parsing or program creation fails.
-    """
-    logger.debug("_sample_to_program called.")
-    
-    # --- Improved Code Extraction and Cleaning ---
-    extracted_code = ""
-    cleaned_code = "" # Initialize cleaned_code
-    # 1. Try extracting fenced code block first (more flexible regex)
-    # Matches ```python ... ``` or ``` ... ```
-    python_code_pattern = r"```(?:python)?\s*([\s\S]*?)```"
-    matches = re.findall(python_code_pattern, generated_code)
-    
-    logger.debug(f"Regex matches found: {matches}") # Log matches
-    
-    if matches:
-        extracted_code = matches[0].strip()
-        logger.debug(f"Extracted code before cleaning:\n---\n{extracted_code}\n---") # Log extracted
-        
-        # --- REVISED CLEANING ORDER ---
-        # 1. Unescape standard sequences first
-        try:
-             cleaned_code_step1 = bytes(extracted_code, "utf-8").decode("unicode_escape")
-             # logger.debug(f"Code after initial unescaping:\\n---\\n{cleaned_code_step1}\\n---") # Original log
-        except Exception as e:
-             logger.warning(f"Unicode unescaping failed: {e}. Using raw extracted code.")
-             cleaned_code_step1 = extracted_code # Fallback
-
-        # 2. Explicitly replace remaining literal \\n and \\t 
-        cleaned_code = cleaned_code_step1.replace(r'\\n', '\n').replace(r'\\t', '\t')
-        # logger.debug(f"Code after explicit replace:\\n---\\n{cleaned_code}\\n---") # Original log
-
-    else:
-        # Handle fallbacks similarly...
-        # ... (existing fallback logic remains the same) ...
-        # Ensure cleaned_code is assigned in all fallback paths too
-        # Example for one fallback branch:
-        def_match = re.search(r"def\\s+\\w+\\(.*", generated_code, re.DOTALL)
-        if def_match:
-             extracted_code = def_match.group(0)
-             # ... (rest of fallback extraction) ...
-             extracted_code = extracted_code[:end_index].strip()
-             logger.debug(f"Extracted code starting from 'def'. Applying cleaning.")
-             
-             # --- REVISED CLEANING ORDER ---\n            # 1. Unescape standard sequences first\n            try:\n                 cleaned_code_step1 = bytes(extracted_code, \"utf-8\").decode(\"unicode_escape\")\n                 logger.debug(f\"Fallback code after initial unescaping:\\\\n---\\\\n{cleaned_code_step1}\\\\n---\")\n            except Exception as e:\n                 logger.warning(f\"Unicode unescaping failed on fallback code: {e}. Using raw extracted code.\")\n                 cleaned_code_step1 = extracted_code # Fallback\n\n            # 2. Explicitly replace remaining literal \\\\n and \\\\t \n            cleaned_code = cleaned_code_step1.replace(r\'\\n\', \'\\n\').replace(r\'\\t\', \'\\t\')\n            logger.debug(f\"Fallback code after explicit replace:\\\\n---\\\\n{cleaned_code}\\\\n---\")\n\n        else:\n            # Last resort fallback\n            logger.warning(\"Could not find \'def\' start. Using entire response as code block. Attempting cleaning.\")\n            extracted_code = generated_code.strip()\n            \n            # --- REVISED CLEANING ORDER ---\n            # 1. Unescape standard sequences first\n            try:\n                 cleaned_code_step1 = bytes(extracted_code, \"utf-8\}).decode(\"unicode_escape\")\n                 logger.debug(f\"Entire response after initial unescaping:\\\\n---\\\\n{cleaned_code_step1}\\\\n---\")\n            except Exception as e:\n                 logger.warning(f\"Unicode unescaping failed on entire response: {e}. Using raw extracted code.\")\n                 cleaned_code_step1 = extracted_code # Fallback\n\n            # 2. Explicitly replace remaining literal \\\\n and \\\\t \n            cleaned_code = cleaned_code_step1.replace(r\'\\n\', \'\\n\').replace(r\'\\t\', \'\\t\')\n            logger.debug(f\"Entire response after explicit replace:\\\\n---\\\\n{cleaned_code}\\\\n---\")
-
-    # Log the final cleaned code before passing to _trim_function_body
-    logger.debug(f"Final cleaned code before _trim_function_body:\n---\n{cleaned_code}\n---")
-
-    # 4. Basic Cleaning (already applied during extraction/unescaping)
-    # logger.debug("Applying basic cleaning to extracted code...")
-
-    # 2. Get the function body using the simplified _trim_function_body
-    # This will raise ValueError if extraction/parsing fails or body is empty
-    logger.debug("Calling _trim_function_body on cleaned code...")
-    body = _trim_function_body(cleaned_code) # Use cleaned and unescaped code
-    # If _trim_function_body succeeded, body is guaranteed to be non-empty
-    logger.debug(f"Successfully extracted function body via _trim_function_body:\n---\n{body}\n---")
-    
-    # Removed the block that defaults body to "pass", as _trim_function_body now raises errors.
-    # if not body or body == "pass":
-    #      logger.warning(f"Extracted function body is empty or invalid, resulting in 'pass'. Original response snippet:\n{generated_code[:200]}...")
-    #      body = "pass" # Ensure body is explicitly 'pass'
-    # else:
-    #      logger.debug(f"Successfully extracted function body:\n---\n{body}\n---")
-
-
-    # 3. Rename calls if needed
-    logger.debug("Attempting to rename function calls if necessary.")
-    if version_generated is not None:
-        try:
-             # Ensure the target function name exists in the template before renaming
-             template.get_function(function_to_evolve) # Raises ValueError if not found
-             
-             # Only rename if the original function name exists in the body
-             original_func_name = f'{function_to_evolve}_v{version_generated}'
-             if original_func_name in body:
-                  logger.debug(f"Renaming calls from '{original_func_name}' to '{function_to_evolve}'.")
-                  body = code_manipulation.rename_function_calls(
-                      body,
-                      original_func_name,
-                      function_to_evolve)
-             else:
-                  logger.debug(f"Original function name '{original_func_name}' not found in body, skipping rename.")
-
-        except ValueError as ve:
-             # This indicates a mismatch between the evolution target and the template. Re-raise.
-             logger.error(f"Target function '{function_to_evolve}' not found in template during rename check: {ve}")
-             raise ValueError(f"Template error: Function '{function_to_evolve}' to evolve not found in template.") from ve
-        except Exception as rename_e:
-             # If rename fails for other reasons, it's a problem.
-             logger.error(f"Error renaming function calls in body: {rename_e}. Raising error.", exc_info=True)
-             raise ValueError(f"Failed to rename function calls: {rename_e}") from rename_e
-    else:
-        logger.debug("No version_generated provided, skipping rename.")
-
-
-    # 4. Create the Program object
-    logger.debug("Creating Program object from template and extracted body.")
-    program = copy.deepcopy(template)
-    try:
-        evolved_function = program.get_function(function_to_evolve)
-        evolved_function.body = body 
-        
-        # Create the full program string for the sandbox
-        full_program_str = str(program)
-        logger.debug(f"Constructed full program string for sandbox:\n---\n{full_program_str}\n---")
-        logger.debug("_sample_to_program finished successfully.")
-        return evolved_function, full_program_str
-    
-    except ValueError as e:
-         # Raised by program.get_function or potentially str(program) if template is malformed
-         logger.error(f"Error getting/modifying function '{function_to_evolve}' in template or creating program string: {e}", exc_info=True)
-         raise ValueError(f"Failed to integrate extracted body into program template: {e}") from e
-         # Removed dummy function return
-         # dummy_func = code_manipulation.Function(name=function_to_evolve, args="entity_id: str, graph: KnowledgeGraph", body="pass", return_type="float")
-         # minimal_program_str = template.preface + "\n" + str(dummy_func) if hasattr(template, 'preface') else str(dummy_func)
-         # return dummy_func, minimal_program_str
-    except Exception as e:
-        # Catch any other unexpected errors during program creation
-        logger.error(f"Unexpected error creating program object: {e}", exc_info=True)
-        raise ValueError(f"Unexpected error creating program object: {e}") from e
-        # Removed dummy function return
-        # dummy_func = code_manipulation.Function(name=function_to_evolve, args="entity_id: str, graph: KnowledgeGraph", body="pass", return_type="float")
-        # minimal_program_str = template.preface + "\n" + str(dummy_func) if hasattr(template, 'preface') else str(dummy_func)
-        # return dummy_func, minimal_program_str
-
-
 class Sandbox:
   """Sandbox for executing generated code."""
 
@@ -318,52 +182,118 @@ class Evaluator:
       version_generated: int | None,
       iteration: Optional[int] = None,
   ) -> None:
-    """Compiles the sample into a program and executes it using the TheoryBuilder sandbox."""
+    """Compiles the sample and passes the function code string to the sandbox."""
     logger.debug(f"analyse called for island {island_id}, version {version_generated}, iteration {iteration}.")
+
+    # Abstraction content is no longer handled here.
+    
     try:
-        # Attempt to parse the sample and create the program object and string
-        logger.debug("Attempting to parse sample and create program...")
-        new_function, program_str = _sample_to_program(
+        # Attempt to parse the sample and get the evolved function object and code string (functions only)
+        logger.debug("Attempting to parse sample and extract function code...")
+        new_function, evolved_functions_str = _sample_to_program_main(
             sample, version_generated, self._template, self._function_to_evolve)
-        logger.debug("Successfully created program object and string.")
+        logger.debug("Successfully extracted function object and functions-only string.")
 
     except ValueError as parsing_error:
-        # Catch errors specifically from _sample_to_program (parsing, template issues)
-        logger.error(f"Failed to parse sample or create program: {parsing_error}")
+        logger.error(f"Failed to parse sample or extract function code: {parsing_error}")
         logger.debug(f"Original sample (first 500 chars):\n{sample[:500]}...")
-        # Do not proceed with evaluation if parsing failed
         return 
     except Exception as general_parsing_error:
-        # Catch any other unexpected errors during parsing/program creation
-        logger.error(f"Unexpected error during program creation: {general_parsing_error}", exc_info=True)
+        logger.error(f"Unexpected error during function extraction: {general_parsing_error}", exc_info=True)
         logger.debug(f"Original sample (first 500 chars):\n{sample[:500]}...")
-        # Do not proceed
         return
 
     try:
-        # Run the evaluation using TheoryBuilderSandbox which handles its own inputs and logic
-        # It expects the full program string including the candidate function.
-        # Note: Timeout is handled within the sandbox based on its configuration.
-        logger.debug(f"Running sandbox evaluation for program derived from sample...")
-        reward, success = self._sandbox.run(program_str, iteration=iteration)
+        # Run the evaluation using TheoryBuilderSandbox
+        # Pass only the functions string, island_id, and iteration
+        logger.debug(f"Running sandbox evaluation for program (island {island_id})...")
+        reward, success = self._sandbox.run(
+            main_function_code=evolved_functions_str, 
+            island_id=island_id,
+            iteration=iteration
+        )
         logger.debug(f"Sandbox evaluation completed. Success: {success}, Reward: {reward}")
 
-        # Check if the evaluation was successful and the program doesn't call an older version
-        if success and not _calls_ancestor(program_str, self._function_to_evolve):
-            # Register the program with the single reward value obtained from the sandbox
-            # We store it in a dictionary format as expected by ProgramsDatabase
+        # Check evaluation success and ancestor calls
+        if success and not _calls_ancestor(evolved_functions_str, self._function_to_evolve):
             logger.info(f"Registering program with reward: {reward}")
             self._database.register_program(
                 new_function, island_id, {'eval_score': reward}
             )
         elif not success:
             logger.warning(f"Program evaluation failed or returned non-finite reward ({reward}). Skipping registration.")
-        elif _calls_ancestor(program_str, self._function_to_evolve):
+        elif _calls_ancestor(evolved_functions_str, self._function_to_evolve):
             logger.warning(f"Program calls an ancestor function, skipping registration.")
 
     except Exception as e:
-        # Catch errors during sandbox execution or registration
         logger.error(f"Exception during sandbox execution or program registration: {e}")
         logger.debug(traceback.format_exc())
     finally:
         logger.debug(f"analyse finished for island {island_id}, version {version_generated}, iteration {iteration}.")
+
+# _sample_to_program_full = _sample_to_program
+
+def _sample_to_program_main(
+    generated_code: str,
+    version_generated: int | None,
+    template: code_manipulation.Program,
+    function_to_evolve: str,
+) -> tuple[code_manipulation.Function, str]:
+    """Creates a Function object and the string for only the evolved function(s)."""
+    # This is essentially the body of the old _sample_to_program,
+    # but *without* the part that prepends abstraction_definitions.
+    # Reuse the parsing and renaming logic.
+    
+    logger.debug("_sample_to_program_main called.")
+    
+    # --- Code Extraction and Cleaning (same as before) ---
+    extracted_code = ""
+    cleaned_code = ""
+    python_code_pattern = r"```(?:python)?\s*([\s\S]*?)```"
+    matches = re.findall(python_code_pattern, generated_code)
+    if matches:
+        extracted_code = matches[0].strip()
+        try:
+             cleaned_code_step1 = bytes(extracted_code, "utf-8").decode("unicode_escape")
+        except Exception: cleaned_code_step1 = extracted_code
+        cleaned_code = cleaned_code_step1.replace(r'\\n', '\n').replace(r'\\t', '\t')
+    else: # Fallback logic (simplified for brevity)
+        logger.warning("No fenced code block found in sample, attempting fallback.")
+        # Add more robust fallback if needed, for now use raw
+        extracted_code = generated_code.strip()
+        try: cleaned_code_step1 = bytes(extracted_code, "utf-8").decode("unicode_escape")
+        except Exception: cleaned_code_step1 = extracted_code
+        cleaned_code = cleaned_code_step1.replace(r'\\n', '\n').replace(r'\\t', '\t')
+        if not cleaned_code.strip(): # Handle case where response is just noise
+             logger.error("LLM response contained no parseable code block.")
+             raise ValueError("No code block found in LLM response.")
+
+    logger.debug(f"Final cleaned code for main function body:\n{cleaned_code}")
+    body = _trim_function_body(cleaned_code)
+    logger.debug(f"Extracted main function body:\n{body}")
+    
+    # --- Rename calls (same as before) ---
+    if version_generated is not None:
+        try:
+             template.get_function(function_to_evolve)
+             original_func_name = f'{function_to_evolve}_v{version_generated}'
+             if original_func_name in body:
+                  body = code_manipulation.rename_function_calls(body, original_func_name, function_to_evolve)
+        except Exception as rename_e: raise ValueError(f"Failed rename: {rename_e}") from rename_e
+
+    # --- Create Program object and Extract Function String (NO preface) ---
+    logger.debug("Creating Program object and extracting functions string...")
+    program = copy.deepcopy(template)
+    try:
+        evolved_function = program.get_function(function_to_evolve)
+        evolved_function.body = body
+        
+        # Construct string of ONLY the functions
+        functions_string = '\n'.join([str(f) for f in program.functions])
+
+        logger.debug(f"Constructed functions-only string (len={len(functions_string)}):\n---\n{functions_string[:1000]}...\\n---")
+        # Return the main evolved function object for registration, and the functions string
+        return evolved_function, functions_string 
+    except Exception as e:
+        logger.error(f"Error creating program object/functions string: {e}", exc_info=True)
+        raise ValueError(f"Failed to create program/functions string: {e}") from e

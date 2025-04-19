@@ -7,11 +7,16 @@ import time
 import logging
 import hydra
 import omegaconf
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional, Tuple, Union
 import asyncio
+import re
+import textwrap
+import yaml
+import copy
+import ast
 
 # Import funsearch components
 try:
@@ -20,8 +25,9 @@ try:
     from frame.funsearch.implementation.programs_database import ProgramsDatabase, ScoresPerTest
     from frame.funsearch.implementation.config import Config as FunSearchConfig
     from frame.funsearch.implementation.config import ProgramsDatabaseConfig
-    from frame.funsearch.implementation.sampler import Sampler
+    from frame.funsearch.implementation.samplers import MutationSampler, AbstractionSampler
     from frame.funsearch.implementation.evaluator import Evaluator
+    from frame.funsearch.implementation.abstraction_library import Abstraction
     
     # Create local aliases for missing classes
     class FunctionSignature:
@@ -97,11 +103,27 @@ class FunSearchManager:
         })
         self.llm_caller = LLMCaller(model_config=model_config, logger=logger)
         
+        # --- Abstraction Setup --- 
+        self.setup_abstraction() # Determine if abstraction is enabled
+        self.abstractions_dir = None # Initialize as None
+        if self.abstraction_enabled:
+            # Create dedicated directory for abstraction files
+            self.abstractions_dir = self.output_dir / 'abstractions'
+            os.makedirs(self.abstractions_dir, exist_ok=True)
+            logger.info(f"Abstraction files will be stored in: {self.abstractions_dir}")
+            # Initialize empty files (optional, but good practice)
+            num_islands = self.cfg.programs_database.num_islands
+            for island_id in range(num_islands):
+                 file_path = self.abstractions_dir / f'island_{island_id}_abstractions.py'
+                 with open(file_path, 'w') as f:
+                     f.write("# Initial abstraction file\n")
+        # --- End Abstraction Setup Modification --- 
+
         # Load or create ProgramsDatabase
         db_created, initial_function_obj = self.load_or_create_database()
         
-        # Set up the sandbox
-        self.setup_sandbox()
+        # Set up the sandbox -> PASS the abstractions_dir path
+        self.setup_sandbox(abstractions_dir_path=self.abstractions_dir)
         
         # Evaluate the initial function if the database was just created
         if db_created and initial_function_obj and initial_function_code_str:
@@ -113,25 +135,45 @@ class FunSearchManager:
         # Initialize Samplers and Evaluators
         self.evaluators = []
         for _ in range(self.cfg.num_evaluators):
-            # Note: Inputs are not directly used by TheoryBuilderSandbox, but kept for potential future evaluator types
             self.evaluators.append(Evaluator(
                 database=self.programs_db,
-                template=self.template, # Use the template loaded earlier
+                template=self.template, 
                 function_to_evolve="calculate_interestingness",
-                function_to_run="calculate_interestingness", # The sandbox runs the target function
-                inputs=[], # Inputs not needed for TheoryBuilderSandbox
-                timeout_seconds=self.cfg.frame.evaluation_timeout_seconds, # Use timeout from frame config
-                sandbox=self.sandbox # Pass the actual sandbox
+                function_to_run="calculate_interestingness",
+                inputs=[], 
+                timeout_seconds=self.cfg.frame.evaluation_timeout_seconds,
+                sandbox=self.sandbox 
             ))
             
-        self.sampler = Sampler(
+        logger.info(f"Initialized {len(self.evaluators)} evaluators.")
+        
+        # Initialize MutationSampler
+        self.mutation_sampler = MutationSampler(
             database=self.programs_db,
             evaluators=self.evaluators,
             llm_caller=self.llm_caller, # Pass the pre-configured LLM caller
             samples_per_prompt=self.cfg.samples_per_prompt,
-            prompt_yaml_path=self.cfg.prompt_yaml_path # Pass the path from config
+            prompt_yaml_path=self.cfg.prompt_yaml_path, # Pass the path from config
+            abstraction_enabled=self.abstraction_enabled # Pass the flag
         )
-        logger.info(f"Initialized {len(self.evaluators)} evaluators and 1 sampler.")
+        logger.info(f"Initialized MutationSampler.")
+        
+        # Initialize AbstractionSampler if enabled
+        if self.abstraction_enabled:
+            self.abstraction_sampler = AbstractionSampler(
+                llm_caller=self.llm_caller,
+                # Pass the abstraction-specific config and loaded prompts
+                abstraction_config={
+                    'llm': self.cfg.abstraction.get('llm'), # For overrides
+                    'max_abstractions_per_step': self.abstraction_max_abstractions,
+                    # Pass loaded prompts directly to avoid re-loading
+                    'abstraction_system_prompt': self.abstraction_system_prompt,
+                    'abstraction_user_prompt_template': self.abstraction_user_prompt_template 
+                } 
+            )
+            logger.info("Initialized AbstractionSampler.")
+        else:
+            self.abstraction_sampler = None # Explicitly set to None if disabled
         
     def _load_spec_and_template(self) -> Tuple[Optional[str], Optional[code_manipulation.Program]]:
         """Loads the specification file and creates the initial template."""
@@ -267,8 +309,8 @@ class FunSearchManager:
         # Return the new DB and the initial function object for evaluation
         return programs_db, initial_function_obj
     
-    def setup_sandbox(self):
-        """Set up the TheoryBuilder sandbox for evaluation, loading the base TB config."""
+    def setup_sandbox(self, abstractions_dir_path: Optional[Path] = None):
+        """Set up the TheoryBuilder sandbox, passing the abstractions directory path."""
         try:
             # Use the path provided via configuration (and command-line override)
             base_config_path = self.tb_config_path 
@@ -287,15 +329,16 @@ class FunSearchManager:
             loaded_base_cfg = omegaconf.OmegaConf.load(base_config_path)
             logger.info("Successfully loaded base TheoryBuilder config.")
 
-            # Instantiate the sandbox with the LOADED base config
+            # Instantiate the sandbox, passing the abstractions dir path
             self.sandbox = TheoryBuilderSandbox(
                 base_cfg_fragment=loaded_base_cfg, 
                 episodes=self.cfg.frame.evaluation_episodes_M,
                 evals_base_dir=self.output_dir / "evaluations",
-                main_run_output_dir=self.output_dir, # Pass the main output dir
-                prompt_yaml_path=self.cfg.prompt_yaml_path # Pass the path from config
+                main_run_output_dir=self.output_dir, 
+                prompt_yaml_path=self.cfg.prompt_yaml_path,
+                abstractions_dir_path=abstractions_dir_path # Pass the path
             )
-            logger.info("TheoryBuilder sandbox initialized using loaded base config.")
+            logger.info("TheoryBuilder sandbox initialized.")
         except FileNotFoundError as fnf:
             logger.error(f"Fatal error setting up sandbox: {fnf}")
             # Decide how to handle this - exit? raise? For now, log and maybe raise
@@ -308,7 +351,12 @@ class FunSearchManager:
         """Evaluates the initial program loaded from the spec file."""
         logger.info("Evaluating initial program from spec file...")
         try:
-            score, success = self.sandbox.run(initial_code_str)
+            # Pass the raw function code, island_id=None, and NO abstraction content
+            score, success = self.sandbox.run(
+                main_function_code=initial_code_str, 
+                island_id=None, 
+                iteration=0 # Mark as iteration 0
+            )
             if success:
                 logger.info(f"Initial program evaluation successful. Score: {score}")
                 # Register the initial program in all islands (island_id=None)
@@ -318,7 +366,7 @@ class FunSearchManager:
                     scores_per_test={'eval_score': score} # Use a dict format
                 )
             else:
-                logger.error("Initial program evaluation failed. FunSearch might not work correctly.")
+                logger.error("Initial program evaluation failed.")
         except Exception as e:
              logger.error(f"Exception during initial program evaluation: {e}", exc_info=True)
     
@@ -348,12 +396,19 @@ class FunSearchManager:
         try:
             for i in range(iterations):
                 logger.info(f"Iteration {i+1}/{iterations}")
-                
-                # Run one round of sampling and evaluation
-                # The sampler now processes a single prompt and returns
-                logger.info("Running Sampler...")
-                self.sampler.sample(iteration=i)
-                
+
+                # --- Abstraction Step ---
+                if self.cfg.abstraction.enabled and (i + 1) % self.cfg.abstraction.frequency == 0 and i > 0:
+                     logger.info(f"--- Performing Abstraction Step (Iteration {i+1}) ---")
+                     self.perform_abstraction_step() # Calls the abstraction logic
+                     logger.info(f"--- Abstraction Step Complete ---")
+                # --- End Abstraction Step ---
+                     
+                # Run one round of sampling and evaluation (mutation)
+                logger.info("Running Mutation Sampler...")
+                # Sampler uses the latest state of the database (potentially updated by abstraction)
+                self.mutation_sampler.sample(iteration=i) 
+
                 # Save the database periodically
                 self.save_database()
                 
@@ -377,6 +432,8 @@ class FunSearchManager:
             # Show the best program found overall
             logger.info("Displaying best program found during the FunSearch Experiment:")
             self.show_best_program()
+            # Log final abstraction summary
+            self._log_final_abstraction_summary()
     
     def show_best_program(self):
         """Print the best program found so far."""
@@ -431,6 +488,162 @@ class FunSearchManager:
                 f.write(f"Best reward so far: {best_overall_reward}\n")
             else:
                 f.write("No evaluated programs recorded yet\n")
+
+    def setup_abstraction(self):
+        """Initializes abstraction-related configurations and prompts."""
+        self.abstraction_enabled = self.cfg.get('abstraction', {}).get('enabled', False)
+        if not self.abstraction_enabled:
+            logger.info("Abstraction feature is disabled in configuration.")
+            return
+        
+        logger.info("Abstraction feature is enabled.")
+        # Store other abstraction config values
+        self.abstraction_frequency = self.cfg.abstraction.get('frequency', 10) # Default to 10
+        self.abstraction_programs_to_sample = self.cfg.abstraction.get('programs_to_sample', 5) # Default to 5
+        self.abstraction_max_abstractions = self.cfg.abstraction.get('max_abstractions_per_step', 3) # Default to 3
+        self.abstraction_prompt_path = self.cfg.abstraction.get('prompt_yaml_path')
+        
+        if not self.abstraction_prompt_path:
+            logger.error("Abstraction prompt_yaml_path is not configured. Disabling abstraction.")
+            self.abstraction_enabled = False
+            return
+
+        # Load abstraction prompt YAML
+        try:
+            with open(self.abstraction_prompt_path, 'r') as f:
+                self.abstraction_prompts_config = yaml.safe_load(f) 
+                # Assuming YAML structure has these keys
+                self.abstraction_system_prompt = self.abstraction_prompts_config['abstraction_system_prompt']
+                self.abstraction_user_prompt_template = self.abstraction_prompts_config['abstraction_user_prompt_template']
+                logger.info(f"Loaded abstraction prompts from {self.abstraction_prompt_path}")
+        except FileNotFoundError:
+            logger.error(f"Abstraction prompt file not found: {self.abstraction_prompt_path}. Disabling abstraction.")
+            self.abstraction_enabled = False
+        except KeyError as e:
+            logger.error(f"Missing key {e} in abstraction prompt file {self.abstraction_prompt_path}. Disabling abstraction.")
+            self.abstraction_enabled = False
+        except Exception as e:
+            logger.error(f"Failed to load or parse abstraction prompts from {self.abstraction_prompt_path}: {e}. Disabling abstraction.", exc_info=True)
+            self.abstraction_enabled = False
+           
+    def _log_final_abstraction_summary(self):
+        """Logs a summary of the learned abstractions per island at the end of the run."""
+        if not self.cfg.abstraction.enabled:
+            return # Don't log if abstraction was never enabled
+        
+        logger.info("--- Final Abstraction Library Summary ---")
+        if not hasattr(self, 'programs_db') or not hasattr(self.programs_db, '_abstraction_libraries'):
+            logger.warning("ProgramsDatabase or abstraction libraries not initialized. Cannot log summary.")
+            logger.info("--- End Summary --- ")
+            return
+        
+        num_islands = self.cfg.programs_database.num_islands
+        total_abstractions = 0
+        for island_id in range(num_islands):
+            library = self.programs_db._abstraction_libraries.get(island_id)
+            if library and len(library) > 0:
+                logger.info(f"Island {island_id}: Found {len(library)} abstractions:")
+                sorted_abs = sorted(library.get_abstractions(), key=lambda x: x.name)
+                for abs_obj in sorted_abs:
+                    logger.info(f"  - {abs_obj.name}{abs_obj.signature}: {abs_obj.description}")
+                total_abstractions += len(library)
+            else:
+                logger.info(f"Island {island_id}: Found 0 abstractions.")
+                
+        logger.info(f"Total abstractions found across all islands: {total_abstractions}")
+        logger.info("--- End Summary --- ")
+
+    #Note(George; 4/16): Could be moved to a different file
+    def perform_abstraction_step(self):
+        """Orchestrates the abstraction process, including updating files."""
+        if not self.abstraction_enabled:
+            logger.warning("perform_abstraction_step called but abstraction is disabled.")
+            return
+        if not self.abstraction_sampler or not self.abstractions_dir:
+             logger.error("Abstraction enabled, but sampler or abstractions_dir not initialized.")
+             return
+            
+        num_islands = self.cfg.programs_database.num_islands
+        num_to_sample = self.abstraction_programs_to_sample
+
+        async def run_abstraction_for_island_task(island_id: int):
+            """Runs the abstraction generation task and UPDATES the file."""
+            logger.info(f"[Island {island_id}] Starting abstraction task...")
+            try:
+                # 1. Get top programs
+                top_programs = self.programs_db.get_top_programs_for_island(island_id, num_to_sample)
+                if not top_programs:
+                    logger.warning(f"[Island {island_id}] No programs found for abstraction. Skipping.")
+                    return
+
+                # 2. Get current library state for context
+                if not hasattr(self.programs_db, '_abstraction_libraries') or not isinstance(self.programs_db._abstraction_libraries, dict):
+                     logger.error(f"[Island {island_id}] programs_db._abstraction_libraries is missing or not a dict!")
+                     current_library = None
+                else:
+                     logger.info(f"[Island {island_id}] Checking library. Keys available: {list(self.programs_db._abstraction_libraries.keys())}")
+                     current_library = self.programs_db._abstraction_libraries.get(island_id)
+                     # --- More Debugging --- 
+                     logger.info(f"[Island {island_id}] Library object retrieved: type={type(current_library)}, value='{current_library}'")
+                     # --- End More Debugging ---
+
+                current_abstractions_str = "(None)"
+                if current_library is not None:
+                    # We now rely on __len__ which was added to AbstractionLibrary
+                    current_abstractions_str = current_library.format_for_sampler_prompt() if len(current_library) > 0 else "(None)"
+                else:
+                    # This warning should now only trigger if the .get() truly failed
+                    logger.warning(f"[Island {island_id}] Could not find abstraction library object for this island ID in database.")
+
+                # 3. Call the Abstraction Sampler
+                new_abstractions = await self.abstraction_sampler.generate_abstractions(
+                    top_programs=top_programs,
+                    island_id=island_id,
+                    current_abstractions_str=current_abstractions_str
+                )
+                
+                # 4. Update the Database AND the abstraction file
+                if new_abstractions:
+                    logger.info(f"[Island {island_id}] Found {len(new_abstractions)} new abstractions.")
+                    # Update DB library first
+                    self.programs_db.update_abstraction_library(island_id, new_abstractions)
+                    
+                    # Get updated file content from DB library
+                    # Pass include_imports=True to ensure the file is self-contained
+                    updated_content = self.programs_db.get_abstraction_library_content(island_id, include_imports=True)
+                    
+                    if updated_content is not None:
+                        # Overwrite the stable file
+                        file_path = self.abstractions_dir / f'island_{island_id}_abstractions.py'
+                        try:
+                             with open(file_path, 'w') as f:
+                                 f.write(updated_content)
+                             logger.info(f"[Island {island_id}] Updated abstraction file: {file_path}")
+                        except Exception as write_e:
+                             logger.error(f"[Island {island_id}] Failed to write updated abstraction file {file_path}: {write_e}")
+                    else:
+                         logger.error(f"[Island {island_id}] Failed to get updated content from library after update.")
+                else:
+                    logger.info(f"[Island {island_id}] No valid new abstractions found.")
+
+            except Exception as e:
+                 logger.error(f"[Island {island_id}] Error during abstraction task: {e}", exc_info=True)
+            finally:
+                 logger.info(f"[Island {island_id}] Abstraction task finished.")
+
+        async def run_all_tasks():
+             tasks = [run_abstraction_for_island_task(island_id) for island_id in range(num_islands)]
+             await asyncio.gather(*tasks)
+
+        logger.info(f"Starting concurrent abstraction step for {num_islands} islands...")
+        start_time = time.time()
+        try:
+             asyncio.run(run_all_tasks())
+        except Exception as e:
+             # Catch errors related to asyncio itself or task gathering
+            logger.error(f"Error running concurrent abstraction tasks: {e}", exc_info=True)
+        end_time = time.time()
+        logger.info(f"Concurrent abstraction step finished in {end_time - start_time:.2f} seconds.")
 
 @hydra.main(config_path="../configs/funsearch", config_name="funsearch_low")
 def main(cfg: DictConfig):

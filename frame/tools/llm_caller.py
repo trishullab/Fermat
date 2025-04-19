@@ -1,10 +1,11 @@
 import os
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Union
 from dataclasses import dataclass
 from omegaconf import DictConfig
 import logging
 import asyncio
 import time
+from omegaconf import OmegaConf
 
 @dataclass
 class Message:
@@ -114,36 +115,67 @@ class LLMCaller:
         self,
         conversation_id: str,
         prompt: str,
-        model: str = None,
-        temperature: float = 0.7,
+        model: Optional[str] = None,
+        temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        top_p: Optional[float] = None,
         system_prompt: Optional[str] = None,
-        **kwargs
+        model_config_override: Optional[Union[DictConfig, Dict]] = None
     ) -> Dict[str, Any]:
-        """Generic method to call OpenAI model"""
-        # Use model from config if not provided
-        if model is None and hasattr(self, "model_config") and hasattr(self.model_config, "name"):
-            model = self.model_config.name
-        
-        # Use system_prompt from config if not provided
-        if system_prompt is None and hasattr(self, "model_config") and hasattr(self.model_config, "system_prompt"):
-            system_prompt = self.model_config.system_prompt
-        
-        # Use max_tokens from config if not provided
-        if max_tokens is None and hasattr(self, "model_config") and hasattr(self.model_config, "max_tokens"):
-            max_tokens = self.model_config.max_tokens
-        
-        # Call OpenAI
+        """Generic method to call OpenAI model, handling config and overrides."""
+        # Determine final parameters, layering: defaults -> self.model_config -> model_config_override
+        final_params = {}
+
+        # Start with base defaults or passed arguments
+        final_params['model'] = model if model is not None else "gpt-4o-mini" # Default model
+        final_params['temperature'] = temperature if temperature is not None else 0.7 # Default temp
+        final_params['max_tokens'] = max_tokens # Can be None
+        final_params['top_p'] = top_p # Can be None
+        final_system_prompt = system_prompt # Can be None
+
+        # Layer 1: Apply self.model_config if present
+        base_config = getattr(self, 'model_config', None)
+        if base_config:
+            final_params['model'] = getattr(base_config, 'name', final_params['model']) # Note: 'name' in config
+            final_params['temperature'] = getattr(base_config, 'temperature', final_params['temperature'])
+            final_params['max_tokens'] = getattr(base_config, 'max_tokens', final_params['max_tokens'])
+            final_params['top_p'] = getattr(base_config, 'top_p', final_params['top_p'])
+            final_system_prompt = getattr(base_config, 'system_prompt', final_system_prompt)
+            
+        # Layer 2: Apply model_config_override if present
+        if model_config_override:
+            # Convert to dict if it's a DictConfig for easier access
+            override_dict = model_config_override
+            if isinstance(model_config_override, DictConfig):
+                 override_dict = OmegaConf.to_container(model_config_override, resolve=True)
+            
+            # Ensure override_dict is actually a dictionary before proceeding
+            if isinstance(override_dict, dict):
+                # Override specific parameters if they exist in the override dict
+                final_params['model'] = override_dict.get('name', override_dict.get('model', final_params['model'])) # Allow 'name' or 'model' key
+                final_params['temperature'] = override_dict.get('temperature', final_params['temperature'])
+                final_params['max_tokens'] = override_dict.get('max_tokens', final_params['max_tokens'])
+                final_params['top_p'] = override_dict.get('top_p', final_params['top_p'])
+                # Note: system_prompt override is usually handled by passing it directly, but could be added here if needed
+                # final_system_prompt = override_dict.get('system_prompt', final_system_prompt)
+            else:
+                self.logger.warning(f"Could not convert model_config_override to dict. Type: {type(override_dict)}. Ignoring override.")
+
+        # Filter out None values for optional parameters before passing to call_openai
+        call_openai_args = {k: v for k, v in final_params.items() if v is not None}
+        # Ensure essential keys like 'model' are present
+        if 'model' not in call_openai_args:
+             raise ValueError("LLM model name could not be determined.")
+         
+        # Call OpenAI with resolved parameters
+        # Pass positional args first, then unpack the keywords dict
         response = await self.call_openai(
             conversation_id=conversation_id,
             prompt=prompt,
-            model=model,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            system_prompt=system_prompt,
-            **kwargs
+            system_prompt=final_system_prompt, 
+            **call_openai_args 
         )
-        
+         
         return response
 
 async def test_llm_api():

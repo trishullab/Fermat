@@ -69,7 +69,9 @@ funsearch_system_prompt: |
   The function you write will receive `entity_id` (string) and `graph` (a `KnowledgeGraph` object) as input. You can use the following methods on the `graph` object to get information about the entity (`entity_id`) or the graph itself:
   {primitives_section}
 
-  You also have access to standard Python libraries like `math`.
+  {abstraction_section}
+
+  You also have access to standard Python libraries like `math`. Do not use notation like `graph.METHOD_NAME(args)`, only `METHOD_NAME(args)` will work.
 
   The goal is to create a function that receives a higher score when evaluated, indicating it better captures mathematical interestingness.
 
@@ -84,6 +86,10 @@ funsearch_system_prompt: |
       # ... implementation ...
       return score
   ```
+
+funsearch_abstraction_prompt_addon: |
+  There is also a list of available abstractions that you can use to help you generate the new function, use them if you think they would be helpful.
+  {abstraction_list}
 
 # Data describing available DSL primitives
 primitive_categories:
