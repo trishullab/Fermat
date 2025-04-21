@@ -32,28 +32,28 @@ CALCULATIONS = {
         entity_type=EntityType.CONCEPT,
         description="Multiplication of one",
         computational_implementation=lambda a: a * 1,
-        discovered_names={"compose_(double_with_add_one_output_to_input_map={0: 0})"}
+        discovered_names={"specialized_(multiply_at_0_to_one)", "specialized_(multiply_at_1_to_one)"}
     ),
     "double_add_one": GroundTruthEntity(
         canonical_name="double_add_one",
         entity_type=EntityType.CONCEPT,
         description="Double and add one",
         computational_implementation=lambda a: 2*a + 1,
-        discovered_names={"specialized_(add_at_0_to_one)", "specialized_(add_at_1_to_one)"}
+        discovered_names={"compose_(double_with_add_one_output_to_input_map={0: 0})"}
     ),
     "power_zero": GroundTruthEntity(
         canonical_name="power_zero",
         entity_type=EntityType.CONCEPT,
         description="Power of zero",
         computational_implementation=lambda a: a ** 0,
-        discovered_names={"specialized_(power_at_0_to_zero)"}
+        discovered_names={"specialized_(power_at_1_to_zero)"}
     ),
     "power_one": GroundTruthEntity(
         canonical_name="power_one",
         entity_type=EntityType.CONCEPT,
         description="Power of one",
         computational_implementation=lambda a: a ** 1,
-        discovered_names={"specialized_(power_at_0_to_one)"}
+        discovered_names={"specialized_(power_at_1_to_one)"}
     ),
 }
 
@@ -80,7 +80,7 @@ PREDICATE_CALCULATIONS = {
         discovered_names={"specialized_(leq_than_at_0_to_two)"}
     ),
     "gt_zero": GroundTruthEntity(
-        canonical_name="gt_one",
+        canonical_name="gt_zero",
         entity_type=EntityType.CONCEPT,
         description="Greater than one predicate",
         computational_implementation=lambda a: a > 0,
@@ -91,7 +91,7 @@ PREDICATE_CALCULATIONS = {
         entity_type=EntityType.CONCEPT,
         description="Greater than one predicate",
         computational_implementation=lambda a: a > 1,
-        discovered_names={"specialized_(gt_than_at_0_to_one)"}
+        discovered_names={"specialized_(gt_than_at_1_to_one)"}
     ),
     "is_0_mod_3": GroundTruthEntity(
         canonical_name="is_0_mod_3",
@@ -105,6 +105,6 @@ PREDICATE_CALCULATIONS = {
         entity_type=EntityType.CONCEPT,
         description="n | 0",
         computational_implementation=lambda a: 0 % a == 0,
-        discovered_names={"specialized_(divides_at_0_to_zero)"}
+        discovered_names={"specialized_(divides_at_1_to_zero)"}
     )
 }

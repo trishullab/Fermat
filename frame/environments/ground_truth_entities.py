@@ -234,7 +234,8 @@ def update_entity_implementation(entity: Any, name: str, update_implementation: 
         )
 
         purged_examples = entity.remove_invalid_examples()
-        if purged_examples:
+        #TODO(Sabrina;4/21): Could reassign examples and nonexamples
+        if purged_examples[0] or purged_examples[1]:
             print(f"Removed examples: {', '.join(str(f.value) for f in purged_examples[0])}")
             print(f"Removed nonexamples: {', '.join(str(f.value) for f in purged_examples[1])}")
         

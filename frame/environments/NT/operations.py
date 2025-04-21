@@ -56,7 +56,14 @@ FUNCTIONS: Dict[str, GroundTruthEntity] = {
         description="Triple of a natural number",
         computational_implementation=lambda a: a * 3,
         discovered_names={"specialized_(multiply_at_0_to_three)", "specialized_(multiply_at_1_to_three)"}
-    )
+    ),
+    "ternary_power": GroundTruthEntity(
+        canonical_name="ternary_power",
+        entity_type=EntityType.CONCEPT,
+        description="Ternary power of a natural number",
+        computational_implementation=lambda a: 3 ** a,
+        discovered_names={"specialized_(power_at_0_to_three)"}
+    ),
 }
 
 PREDICATES:  Dict[str, GroundTruthEntity] = {
@@ -102,7 +109,6 @@ PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, b: a != 0 and b % a == 0,
         discovered_names={"exists_(multiply_indices_[0])", "exists_(multiply_indices_[1])"} # Note(George; 3/22): Duplication occurs because multiplication commutes.
     ), 
-    
     "is_not_divisor_of": GroundTruthEntity( # Note(George; 3/25): This is a ground truth concept, but its name does not differ. I think it is important we indicate that the model finds this.
         canonical_name="is_not_divisor_of", # Note(Sabrina; 4/16): Changed canonical name from discovered name
         entity_type=EntityType.CONCEPT,
@@ -137,13 +143,6 @@ PREDICATES:  Dict[str, GroundTruthEntity] = {
         description="Tau of tau",
         computational_implementation=lambda n: len([d for d in range(1, len([k for k in range(1, n+1) if n % k == 0]) + 1) if len([k for k in range(1, n+1) if n % k== 0]) % d == 0]),
         discovered_names={"compose_(tau_with_tau_output_to_input_map={0: 0})"}
-    ),
-    "ternary_power": GroundTruthEntity(
-        canonical_name="ternary_power",
-        entity_type=EntityType.CONCEPT,
-        description="Ternary power of a natural number",
-        computational_implementation=lambda a: 3 ** a,
-        discovered_names={"specialized_(power_at_0_to_three)"}
     ),
 
 }
