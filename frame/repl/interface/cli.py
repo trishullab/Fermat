@@ -60,7 +60,7 @@ class MathREPLShell(RichCmd):
             ClearCommand, VisualizeCommand, ExitCommand,
             SaveCommand
         )
-        from frame.repl.commands.math import ApplyRuleCommand, InspectCommand
+        from frame.repl.commands.math import ApplyRuleCommand, InspectCommand, ComputeCommand
         
         self.repl.registry.register(HelpCommand())
         self.repl.registry.register(ListCommand())
@@ -71,9 +71,11 @@ class MathREPLShell(RichCmd):
         self.repl.registry.register(ExitCommand())
         self.repl.registry.register(InspectCommand())
         self.repl.registry.register(SaveCommand())
+        self.repl.registry.register(ComputeCommand())
 
         # Cache commonly used commands
         self._inspect_cmd = self.repl.registry.get_command('inspect')
+        self._compute_cmd = self.repl.registry.get_command('compute')
         if not self._inspect_cmd:
             raise RuntimeError("Failed to initialize inspect command")
         
@@ -283,6 +285,7 @@ class MathREPLShell(RichCmd):
                 "list": "List available concepts, rules, or conjectures",
                 "apply": "Apply a production rule to create new concepts/conjectures",
                 "inspect": "Show detailed information about an entity",
+                "compute": "Test computational implementation with args",
                 "rename": "Rename an entity",
                 "visualize": "Create a visualization of the current knowledge graph",
                 "clear": "Clear the screen",
@@ -798,4 +801,34 @@ class MathREPLShell(RichCmd):
     def on_entity_created(self, name: str, entity_id: str) -> None:
         """Handle entity creation event."""
         # No need to print here since the command result will already show the message
-        pass 
+        pass
+
+    def do_compute(self, arg: str) -> bool:
+        """Compute the result of a concept with given arguments.
+        
+        Usage: compute <concept_name> <arg1> <arg2> ...
+        
+        Examples:
+            compute successor 5
+            compute addition 3 4
+        """
+        # Parse arguments
+        args = arg.split()
+        if not args:
+            self.console.print("[red]Error: Concept name and arguments are required[/red]")
+            return False
+            
+        # Get the current REPL state
+        state = self.repl.get_state()
+        
+        # Execute the command
+        result = self._compute_cmd.safe_execute(state, *args)
+        
+        if not result.success:
+            self.console.print(f"[red]Error: {result.message}[/red]")
+            return False
+            
+        # Display the result
+        if result.message:
+            self.console.print(f"[green]{result.message}[/green]")
+        return False 
