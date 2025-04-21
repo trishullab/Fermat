@@ -58,7 +58,7 @@ class MathREPLShell(RichCmd):
         from frame.repl.commands.basic import (
             HelpCommand, ListCommand, RenameCommand,
             ClearCommand, VisualizeCommand, ExitCommand,
-            SaveCommand
+            SaveCommand, RemoveCommand
         )
         from frame.repl.commands.math import ApplyRuleCommand, InspectCommand, ComputeCommand
         
@@ -72,6 +72,7 @@ class MathREPLShell(RichCmd):
         self.repl.registry.register(InspectCommand())
         self.repl.registry.register(SaveCommand())
         self.repl.registry.register(ComputeCommand())
+        self.repl.registry.register(RemoveCommand())
 
         # Cache commonly used commands
         self._inspect_cmd = self.repl.registry.get_command('inspect')
@@ -287,6 +288,7 @@ class MathREPLShell(RichCmd):
                 "inspect": "Show detailed information about an entity",
                 "compute": "Test computational implementation with args",
                 "rename": "Rename an entity",
+                "remove": "Remove an entity",
                 "visualize": "Create a visualization of the current knowledge graph",
                 "clear": "Clear the screen",
                 "save": "Save knowledge graph state to file in data/graphs",
@@ -749,6 +751,19 @@ class MathREPLShell(RichCmd):
         If no filename is provided, defaults to 'repl_state.dill'
         """
         result = self.repl.execute_command(f"save {arg}")
+        if result.success:
+            self.console.print(f"[green]{result.message}[/green]")
+        else:
+            self.console.print(f"[red]{result.message}[/red]")
+
+    def do_remove(self, arg: str) -> None:
+        """Remove a concept or conjecture from the knowledge graph.
+        
+        Usage: remove <entity_name_or_id>
+        
+        You can use either the entity's name or its ID (e.g., 'concept_0', 'conjecture_1')
+        """
+        result = self.repl.execute_command(f"remove {arg}")
         if result.success:
             self.console.print(f"[green]{result.message}[/green]")
         else:
