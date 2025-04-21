@@ -13,6 +13,13 @@ CALCULATIONS = {
         computational_implementation=lambda a: a + 0,
         discovered_names={"specialized_(add_at_0_to_zero)", "specialized_(add_at_1_to_zero)"}
     ),
+    "add_one": GroundTruthEntity(
+        canonical_name="add_one",
+        entity_type=EntityType.CONCEPT,
+        description="Addition of one",
+        computational_implementation=lambda a: a + 1,
+        discovered_names={"specialized_(add_at_0_to_one)", "specialized_(add_at_1_to_one)"}
+    ),
     "multiply_zero": GroundTruthEntity(
         canonical_name="multiply_zero",
         entity_type=EntityType.CONCEPT,
@@ -25,7 +32,14 @@ CALCULATIONS = {
         entity_type=EntityType.CONCEPT,
         description="Multiplication of one",
         computational_implementation=lambda a: a * 1,
-        discovered_names={"specialized_(multiply_at_0_to_one)", "specialized_(multiply_at_1_to_one)"}
+        discovered_names={"compose_(double_with_add_one_output_to_input_map={0: 0})"}
+    ),
+    "double_add_one": GroundTruthEntity(
+        canonical_name="double_add_one",
+        entity_type=EntityType.CONCEPT,
+        description="Double and add one",
+        computational_implementation=lambda a: 2*a + 1,
+        discovered_names={"specialized_(add_at_0_to_one)", "specialized_(add_at_1_to_one)"}
     ),
     "power_zero": GroundTruthEntity(
         canonical_name="power_zero",
@@ -86,4 +100,11 @@ PREDICATE_CALCULATIONS = {
         computational_implementation=lambda a: a % 3 == 0,
         discovered_names={"specialized_(divides_at_0_to_three)"}
     ),
+    "is_divisor_of_0": GroundTruthEntity(
+        canonical_name="is_divisor_of_0",
+        entity_type=EntityType.CONCEPT,
+        description="n | 0",
+        computational_implementation=lambda a: 0 % a == 0,
+        discovered_names={"specialized_(divides_at_0_to_zero)"}
+    )
 }

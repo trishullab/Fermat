@@ -43,13 +43,6 @@ FUNCTIONS: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, n: a ** n,
         discovered_names={"iterate_(multiply_with_one)"}
     ),
-    "divides": GroundTruthEntity(
-        canonical_name="divides",
-        entity_type=EntityType.CONCEPT,
-        description="Divisibility relation",
-        computational_implementation=lambda a, b: b != 0 and a % b == 0,
-        discovered_names={"exists_(multiply_indices_[0])", "exists_(multiply_indices_[1])"} # Note(George; 3/22): Duplication occurs because multiplication commutes.
-    ),
     "cube": GroundTruthEntity(
         canonical_name="cube",
         entity_type=EntityType.CONCEPT,
@@ -102,11 +95,19 @@ PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, b: a > b,
         discovered_names={"not_(leq_than)"} 
     ),
+    "divides": GroundTruthEntity(
+        canonical_name="divides",
+        entity_type=EntityType.CONCEPT,
+        description="Divisibility relation",
+        computational_implementation=lambda a, b: a != 0 and b % a == 0,
+        discovered_names={"exists_(multiply_indices_[0])", "exists_(multiply_indices_[1])"} # Note(George; 3/22): Duplication occurs because multiplication commutes.
+    ), 
+    
     "is_not_divisor_of": GroundTruthEntity( # Note(George; 3/25): This is a ground truth concept, but its name does not differ. I think it is important we indicate that the model finds this.
         canonical_name="is_not_divisor_of", # Note(Sabrina; 4/16): Changed canonical name from discovered name
         entity_type=EntityType.CONCEPT,
         description="Not divides predicate",
-        computational_implementation=lambda a, b: not b % a == 0,
+        computational_implementation=lambda a, b: not b % a == 0 ,
         discovered_names={"not_(divides)"}
     ),
     "is_nonunit_divisor_of": GroundTruthEntity(
