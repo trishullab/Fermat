@@ -232,6 +232,11 @@ def update_entity_implementation(entity: Any, name: str, update_implementation: 
             can_add_examples=True,
             can_add_nonexamples=True
         )
+
+        purged_examples = entity.remove_invalid_examples()
+        if purged_examples:
+            print(f"Removed examples: {', '.join(str(f.value) for f in purged_examples[0])}")
+            print(f"Removed nonexamples: {', '.join(str(f.value) for f in purged_examples[1])}")
         
     return True
 
