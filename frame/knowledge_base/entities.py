@@ -1892,7 +1892,6 @@ class Entity:
                 for args in test_values:
                     self_expr = self.symbolic(*args)
                     other_expr = other.symbolic(*args)
-                    print(f"test equality {args}")
                     if self_expr != other_expr:
                         return False
                     

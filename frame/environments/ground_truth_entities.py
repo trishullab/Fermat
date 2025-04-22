@@ -84,7 +84,7 @@ def substitute_concept_name(name: str, name_mapping: Dict[str, str]) -> str:
         innermost = rule + "(" + inside_paren + ")" # revert "[]" to "()"
         proc_innermost = name_mapping.get(innermost, innermost)
 
-        print(f"base | i {innermost} | p {proc_innermost}")
+        # print(f"base | i {innermost} | p {proc_innermost}")
         return expr[:rule_idx] + proc_innermost + expr[end_paren_idx+1:]
 
     def _process_level(expr, name_mapping):
@@ -103,14 +103,14 @@ def substitute_concept_name(name: str, name_mapping: Dict[str, str]) -> str:
         
         # Process the inner content recursively
         processed_inner = _process_level(inner_content, name_mapping)
-        print(f"i {inner_content} | p {processed_inner}")
+        # print(f"i {inner_content} | p {processed_inner}")
 
         # Replace innermost with processed content
         new_expr = expr[:start_idx] + "(" + processed_inner + ")" 
 
-        print(f"new expr {new_expr}")
+        # print(f"new expr {new_expr}")
         result = name_mapping.get(new_expr, new_expr) + expr[end_idx+1:]
-        print(f"result {result}")
+        # print(f"result {result}")
         return result
 
     return _process_level(expr, name_mapping)
