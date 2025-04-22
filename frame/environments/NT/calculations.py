@@ -5,7 +5,7 @@ import re
 
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
 
-CALCULATIONS = {
+NT_CALCULATIONS = {
     "add_zero": GroundTruthEntity(
         canonical_name="add_zero",
         entity_type=EntityType.CONCEPT,
@@ -57,7 +57,7 @@ CALCULATIONS = {
     ),
 }
 
-PREDICATE_CALCULATIONS = {
+NT_PREDICATE_CALCULATIONS = {
     "geq_one": GroundTruthEntity(
         canonical_name="geq_one",
         entity_type=EntityType.CONCEPT,

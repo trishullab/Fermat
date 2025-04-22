@@ -291,7 +291,7 @@ class MathREPLShell(RichCmd):
                 "remove": "Remove an entity",
                 "visualize": "Create a visualization of the current knowledge graph",
                 "clear": "Clear the screen",
-                "save": "Save knowledge graph state to file in data/graphs",
+                "save": "Save knowledge graph to file in data/graphs; use --load arg of frame.repl to restore",
                 "exit": "Exit the REPL",
             }
             

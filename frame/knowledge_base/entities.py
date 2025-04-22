@@ -1883,12 +1883,20 @@ class Entity:
                     return False
 
                 # Create dummy arguments for testing symbolic equality
-                dummy_args = tuple(0 for _ in range(self_sig))
-
-                # Compare symbolic expressions with dummy arguments
-                self_expr = self.symbolic(*dummy_args)
-                other_expr = other.symbolic(*dummy_args)
-                return self_expr == other_expr
+                test_values = [
+                    tuple(0 for _ in range(self_sig)),
+                    tuple(1 for _ in range(self_sig)),
+                    tuple(i for i in range(self_sig))
+                ]
+                
+                for args in test_values:
+                    self_expr = self.symbolic(*args)
+                    other_expr = other.symbolic(*args)
+                    print(f"test equality {args}")
+                    if self_expr != other_expr:
+                        return False
+                    
+                return True 
             except Exception:
                 # If any error occurs during comparison, consider entities different
                 return False

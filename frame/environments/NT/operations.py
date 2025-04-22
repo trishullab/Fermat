@@ -6,7 +6,7 @@ import re
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
 
 
-FUNCTIONS: Dict[str, GroundTruthEntity] = {
+NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
     # Arithmetic concepts
     "add": GroundTruthEntity(
         canonical_name="add",
@@ -66,7 +66,7 @@ FUNCTIONS: Dict[str, GroundTruthEntity] = {
     ),
 }
 
-PREDICATES:  Dict[str, GroundTruthEntity] = {
+NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
     "is_square": GroundTruthEntity(
         canonical_name="is_square",
         entity_type=EntityType.CONCEPT,
@@ -79,14 +79,14 @@ PREDICATES:  Dict[str, GroundTruthEntity] = {
         entity_type=EntityType.CONCEPT,
         description="Evenness predicate",
         computational_implementation=lambda n: n % 2 == 0,
-        discovered_names={"exists_(double_indices_[0])", "specialized_(divides_at_0_to_two)"}
+        discovered_names={"exists_(double_indices_[0])", "specialized_(divides_at_0_to_two)", "not_(is_odd)"}
     ),
     "is_odd": GroundTruthEntity(
         canonical_name="is_odd",
         entity_type=EntityType.CONCEPT,
         description="Oddness predicate",
         computational_implementation=lambda n: n % 2 == 1,
-        discovered_names={"not_(is_even)"}
+        discovered_names={"not_(is_even)", "exists_(double_add_one_indices_[0])"}
     ),
     "leq_than": GroundTruthEntity(
         canonical_name="leq_than",
@@ -147,7 +147,7 @@ PREDICATES:  Dict[str, GroundTruthEntity] = {
 
 }
 
-NUMBERS: Dict[str, GroundTruthEntity] = {
+NT_NUMBERS: Dict[str, GroundTruthEntity] = {
     "one": GroundTruthEntity(
         canonical_name="one",
         entity_type=EntityType.CONCEPT,

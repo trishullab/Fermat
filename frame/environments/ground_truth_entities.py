@@ -20,9 +20,9 @@ from enum import Enum
 import re
 
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
-from frame.environments.NT.operations import FUNCTIONS, PREDICATES, NUMBERS
-from frame.environments.NT.calculations import CALCULATIONS, PREDICATE_CALCULATIONS
-from frame.environments.NT.conjectures import CONJECTURES
+from frame.environments.NT.operations import NT_FUNCTIONS, NT_PREDICATES, NT_NUMBERS
+from frame.environments.NT.calculations import NT_CALCULATIONS, NT_PREDICATE_CALCULATIONS
+from frame.environments.NT.conjectures import NT_CONJECTURES
 
 def extract_concept_parts(name: str) -> List[str]:
     """
@@ -165,12 +165,12 @@ def normalize_name(name: str) -> str:
 
 # Dictionary mapping normalized names to ground truth entities
 GROUND_TRUTH_ENTITIES: Dict[str, GroundTruthEntity] = {
-    **FUNCTIONS,
-    **PREDICATES,
-    **NUMBERS,
-    **CALCULATIONS,
-    **PREDICATE_CALCULATIONS,
-    **CONJECTURES
+    **NT_FUNCTIONS,
+    **NT_PREDICATES,
+    **NT_NUMBERS,
+    **NT_CALCULATIONS,
+    **NT_PREDICATE_CALCULATIONS,
+    **NT_CONJECTURES
 }
 
 def get_ground_truth_entity(name: str) -> Optional[GroundTruthEntity]:
