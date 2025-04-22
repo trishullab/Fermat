@@ -196,4 +196,82 @@ class ExitCommand(BaseCommand):
         
     def get_completions(self, state: REPLContext, partial: str) -> List[str]:
         """No completions needed for exit command."""
-        return [] 
+        return []
+
+class SaveCommand(BaseCommand):
+    """Save the current REPL state to a file.
+    
+    Usage: save [filename]
+    
+    If no filename is provided, defaults to 'repl_state.dill'
+    """
+    
+    def execute(self, state: REPLContext, *args) -> CommandResult:
+        """Execute the save command."""
+        # Get output file path
+        output_file = args[0] if args else "repl_state.dill"
+        
+        try:
+            # Create data/saves directory if it doesn't exist
+            os.makedirs("data/graphs", exist_ok=True)
+            
+            # Save the graph
+            state.graph.save(f"data/graphs/{output_file}")
+            
+            return CommandResult(True, f"State saved to data/graphs/{output_file}")
+        except Exception as e:
+            return CommandResult(False, f"Error saving state: {str(e)}")
+            
+    def get_completions(self, state: REPLContext, partial: str) -> List[str]:
+        """Get completions for output file names."""
+        if not partial:
+            return ["repl_state.dill"]
+        return [f for f in ["repl_state.dill"] if f.startswith(partial)]
+
+class RemoveCommand(BaseCommand):
+    """Remove a concept or conjecture from the knowledge graph.
+    
+    Usage: remove <entity_name_or_id>
+    
+    You can use either the entity's name or its ID (e.g., 'concept_0', 'conjecture_1')
+    """
+    
+    def execute(self, state: REPLContext, *args) -> CommandResult:
+        """Execute the remove command."""
+        if not args:
+            return CommandResult(False, "Usage: remove <entity_name_or_id>")
+            
+        entity_name_or_id = args[0]
+        entity = state.get_entity_by_name(entity_name_or_id)
+        
+        if not entity:
+            return CommandResult(False, f"Entity '{entity_name_or_id}' not found")
+            
+        # Get the entity ID
+        entity_id = state.get_entity_id(entity_name_or_id)
+        if not entity_id:
+            return CommandResult(False, f"Could not find ID for entity '{entity_name_or_id}'")
+            
+        # Remove based on entity type
+        try:
+            if entity_id.startswith('concept_'):
+                removed_nodes, removed_steps = state.graph.remove_concept(entity_id)
+            elif entity_id.startswith('conjecture_'):
+                removed_nodes, removed_steps = state.graph.remove_conjecture(entity_id)
+            else:
+                return CommandResult(False, f"Cannot remove entity of type '{entity_id.split('_')[0]}'")
+                
+            return CommandResult(True, f"Removed entity '{entity_name_or_id}' and {len(removed_nodes)-1} dependent entities")
+        except Exception as e:
+            return CommandResult(False, f"Error removing entity: {str(e)}")
+            
+    def get_completions(self, state: REPLContext, partial: str) -> List[str]:
+        """Get completions for entity names."""
+        entities = []
+        for concept in state.get_concepts():
+            if hasattr(concept, 'name'):
+                entities.append(concept.name)
+        for conjecture in state.get_conjectures():
+            if hasattr(conjecture, 'name'):
+                entities.append(conjecture.name)
+        return [e for e in entities if e.startswith(partial)]

@@ -257,4 +257,71 @@ class InspectCommand(BaseCommand):
         """Format an example in a human-readable way."""
         if hasattr(example, 'value'):
             return str(example.value)
-        return str(example) 
+        return str(example)
+
+class ComputeCommand(BaseCommand):
+    """Compute the result of a concept with given arguments.
+    
+    Usage: compute <concept_name> <arg1> <arg2> ...
+    
+    Examples:
+        compute successor 5
+        compute addition 3 4
+    """
+    
+    @property
+    def name(self) -> str:
+        """Get the command name."""
+        return "compute"
+    
+    def execute(self, state: REPLContext, *args) -> CommandResult:
+        """Execute the compute command."""
+        if not args:
+            return CommandResult(False, "Usage: compute <concept_name> <arg1> <arg2> ...")
+            
+        concept_name = args[0]
+        concept = state.get_entity_by_name(concept_name)
+        
+        if not concept:
+            state.emit_event(Event(
+                type=EventType.ERROR,
+                data={'message': f"Unknown concept: {concept_name}"}
+            ))
+            return CommandResult(False, f"Unknown concept: {concept_name}")
+            
+        if not concept.has_computational_implementation():
+            return CommandResult(False, f"No computational implementation available for {concept_name}")
+            
+        try:
+            # Convert arguments to appropriate types
+            compute_args = []
+            for arg in args[1:]:
+                try:
+                    # Try to convert to int
+                    compute_args.append(int(arg))
+                except ValueError:
+                    # If not an int, keep as string
+                    compute_args.append(arg)
+            
+            result = concept.compute(*compute_args)
+            return CommandResult(True, f"Result: {result}")
+            
+        except Exception as e:
+            return CommandResult(False, f"Error computing result: {str(e)}")
+            
+    def get_completions(self, state: REPLContext, partial: str) -> List[str]:
+        """Get completions for concept names."""
+        parts = partial.strip().split()
+        
+        if len(parts) <= 1:
+            # Complete concept names
+            concepts = []
+            for concept in state.get_concepts():
+                if hasattr(concept, 'name') and concept.has_computational_implementation():
+                    concepts.append(concept.name)
+                    
+            if not partial:
+                return concepts
+            return [c for c in concepts if c.startswith(partial)]
+            
+        return []  # No completions for arguments 

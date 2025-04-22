@@ -1578,6 +1578,26 @@ class ExampleCollection:
         # Add to appropriate set
         target_set.add(example)
 
+    def remove(self, example: Example) -> bool:
+        """
+        Remove an example or nonexample from the collection.
+        
+        Args:
+            example: The example to remove
+            
+        Returns:
+            True if the example was found and removed, False otherwise
+        """
+        if example.is_example:
+            if example in self._examples:
+                self._examples.remove(example)
+                return True
+        else:  # Non-example
+            if example in self._nonexamples:
+                self._nonexamples.remove(example)
+                return True
+        return False
+
     def get_smallest_examples(self, n: int) -> "List[Example]":
         """Return the n smallest examples"""
         return sorted(self._examples)[:n]
@@ -1709,6 +1729,47 @@ class Entity:
         except Exception as e:
             return False
 
+    def remove_invalid_examples(self) -> Tuple[List[Example], List[Example]]:
+        """
+        Verify all examples and nonexamples in an entity using its computational implementation.
+        Remove any that fail verification.
+        
+        Returns:
+            Tuple of (removed_examples, removed_nonexamples) - lists of examples that were removed
+        """
+        if not self.has_computational_implementation():
+            return ([], [])  # Can't verify without a computational implementation
+        
+        # Track removed examples
+        removed_examples = []
+        removed_nonexamples = []
+        
+        # Verify examples
+        if self.can_add_examples:
+            examples_to_verify = list(self.examples.get_examples())  # Create a copy to avoid modification during iteration
+            for example in examples_to_verify:
+                try:
+                    if not self.verify_example(example.value):
+                        if self.examples.remove(example):
+                            removed_examples.append(example)
+                except Exception as e:
+                    # If verification raises an exception, remove the example
+                    if self.examples.remove(example):
+                        removed_examples.append(example)
+        
+        # Verify nonexamples
+        if self.can_add_nonexamples:
+            nonexamples_to_verify = list(self.examples.get_nonexamples())  # Create a copy to avoid modification during iteration
+            for nonexample in nonexamples_to_verify:
+                try:
+                    if self.verify_example(nonexample.value):
+                        if self.examples.remove(nonexample):
+                            removed_nonexamples.append(nonexample)
+                except Exception as e: # keep nonexample if verification fails
+                    pass
+        
+        return (removed_examples, removed_nonexamples)
+
     def symbolic(self, *args) -> Expression:
         """Returns the raw symbolic mathematical definition"""
         return self._symbolic(*args)
@@ -1822,12 +1883,19 @@ class Entity:
                     return False
 
                 # Create dummy arguments for testing symbolic equality
-                dummy_args = tuple(0 for _ in range(self_sig))
-
-                # Compare symbolic expressions with dummy arguments
-                self_expr = self.symbolic(*dummy_args)
-                other_expr = other.symbolic(*dummy_args)
-                return self_expr == other_expr
+                test_values = [
+                    tuple(0 for _ in range(self_sig)),
+                    tuple(1 for _ in range(self_sig)),
+                    tuple(i for i in range(self_sig))
+                ]
+                
+                for args in test_values:
+                    self_expr = self.symbolic(*args)
+                    other_expr = other.symbolic(*args)
+                    if self_expr != other_expr:
+                        return False
+                    
+                return True 
             except Exception:
                 # If any error occurs during comparison, consider entities different
                 return False
