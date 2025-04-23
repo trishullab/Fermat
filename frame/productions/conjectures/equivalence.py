@@ -226,7 +226,7 @@ class EquivalenceRule(ProductionRule):
         
         # Create the conjecture with the same example structure as the input concepts
         conjecture = Conjecture(
-            name=f"equiv_{concept1.name}_{concept2.name}",
+            name=f"equiv_({concept1.name}_{concept2.name})",
             description=f"Conjecture that {concept1.name} and {concept2.name} are equivalent",
             symbolic_definition=lambda: expr,
             example_structure=concept1.examples.example_structure,

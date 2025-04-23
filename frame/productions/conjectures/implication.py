@@ -171,7 +171,7 @@ class ImplicationRule(ProductionRule):
         if not examples1.intersection(examples2):
             if verbose:
                 print("❌ Failed: No examples where both concepts are true")
-            logging.warning(f"Implication from {concept1.name} to {concept2.name} would be vacuously true")
+                logging.warning(f"Implication from {concept1.name} to {concept2.name} would be vacuously true")
             return False
         
         # Check for non-equivalence (must have Q true, P false cases)
@@ -180,10 +180,10 @@ class ImplicationRule(ProductionRule):
         if not examples2.intersection(nonexamples1):
             if verbose:
                 print("❌ Failed: No examples showing non-equivalence")
-            logging.warning(
+                logging.warning(
                 f"No examples found where {concept2.name} is true but {concept1.name} is false. "
                 f"Consider using EquivalenceRule instead for {concept1.name} and {concept2.name}."
-            )
+                )
             return False
                 
         if verbose:
