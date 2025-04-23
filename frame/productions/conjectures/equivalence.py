@@ -165,10 +165,11 @@ class EquivalenceRule(ProductionRule):
             return False
             
         # Ensure there are some shared examples or nonexamples
-        if not (common_examples or common_nonexamples):
-            if verbose:
-                print("❌ Failed: Concepts have no common examples or nonexamples")
-            return False
+        # TODO(Sabrina; 4/22): We can't keep this rn, filling out (non)examples is not robust over many PR applications
+        # if not (common_examples or common_nonexamples):
+        #     if verbose:
+        #         print("❌ Failed: Concepts have no common examples or nonexamples")
+        #     return False
                 
         if verbose:
             print("✓ Valid concepts for equivalence")

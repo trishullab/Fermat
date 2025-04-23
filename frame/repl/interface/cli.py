@@ -5,6 +5,7 @@ This module provides an interactive shell for mathematical discovery.
 
 import cmd
 import os
+import traceback
 import sys
 from typing import List, Dict, Any, Optional
 from rich.console import Console
@@ -446,6 +447,8 @@ class MathREPLShell(RichCmd):
         
         # Get rule name
         rule_name = parts[0]
+        if rule_name == "iter":
+            rule_name = "map_iteration" # add map_iteration shortcut
         selected_rule = next((r for r in rules if r.name == rule_name), None)
         if not selected_rule:
             self.console.print(f"[red]Invalid rule: '{rule_name}'[/red]")

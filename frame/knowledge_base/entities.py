@@ -1876,28 +1876,60 @@ class Entity:
         if hasattr(self, "_symbolic") and hasattr(other, "_symbolic"):
             try:
                 # Get function signatures
-                self_sig = self._symbolic.__code__.co_argcount
-                other_sig = other._symbolic.__code__.co_argcount
+                if isinstance(self, Concept):
+                    self_sig = self.get_input_arity()
+                    other_sig = other.get_input_arity()
+                else:
+                    # Fallback to co_argcount for non-Concept entities
+                    self_sig = self._symbolic.__code__.co_argcount
+                    other_sig = other._symbolic.__code__.co_argcount
 
                 if self_sig != other_sig:
                     return False
 
                 # Create dummy arguments for testing symbolic equality
-                test_values = [
-                    tuple(0 for _ in range(self_sig)),
-                    tuple(1 for _ in range(self_sig)),
-                    tuple(i for i in range(self_sig))
+                # Test with varied inputs to catch differences
+                test_cases = [
+                    tuple(1 for _ in range(self_sig)),  # All 1s
+                    tuple(i+1 for i in range(self_sig)), # Sequential numbers
+                    # tuple(2**i for i in range(self_sig)),  # Powers of 2
                 ]
                 
-                for args in test_values:
-                    self_expr = self.symbolic(*args)
-                    other_expr = other.symbolic(*args)
+                for test_idx, test_args in enumerate(test_cases):
+                    
+                    try:
+                        self_expr = self.symbolic(*test_args)
+                    except Exception as e:
+                        continue  # Try next test case instead of failing
+                    
+                    try:
+                        other_expr = other.symbolic(*test_args)
+                    except Exception as e:
+                        continue  # Try next test case instead of failing
+                    
+                    # Only compare if both evaluations succeeded
                     if self_expr != other_expr:
                         return False
-                    
-                return True 
-            except Exception:
-                # If any error occurs during comparison, consider entities different
+                
+                # If we reached here, consider them equal
+                # Additional safety check: ensure at least one test succeeded
+                successful_tests = 0
+                for test_args in test_cases:
+                    try:
+                        self_expr = self.symbolic(*test_args)
+                        other_expr = other.symbolic(*test_args)
+                        if self_expr == other_expr:
+                            successful_tests += 1
+                    except Exception:
+                        continue
+                
+                # Only consider equal if at least one test passed
+                return successful_tests > 0
+                
+            except Exception as e:
+                print(f"Unexpected error in equality check: {e}")
+                import traceback
+                traceback.print_exc()
                 return False
 
         return False
