@@ -64,6 +64,80 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a: 3 ** a,
         discovered_names={"specialized_(power_at_0_to_three)"}
     ),
+    "tau": GroundTruthEntity( # TODO(George; 3/23): In general this should probably not have a computational implementation because we cannot just use the examples known in the universe to compute it.
+        canonical_name="tau",
+        entity_type=EntityType.CONCEPT,
+        description="Number of divisors function",
+        computational_implementation=lambda n: len([d for d in range(1, n+1) if n % d == 0]),
+        discovered_names={"size_of_(divides_indices_[0])"}
+    ),
+    "tau_of_tau": GroundTruthEntity( # Note(George; 3/23): HR discovered concept
+        canonical_name="tau_of_tau",
+        entity_type=EntityType.CONCEPT,
+        description="Tau of tau",
+        computational_implementation=lambda n: len([d for d in range(1, len([k for k in range(1, n+1) if n % k == 0]) + 1) if len([k for k in range(1, n+1) if n % k== 0]) % d == 0]),
+        discovered_names={"compose_(tau_with_tau_output_to_input_map={0: 0})"}
+    ),
+    "add_with_doubled_summand1": GroundTruthEntity(
+        canonical_name='add_with_doubled_summand1',
+        entity_type=EntityType.CONCEPT,
+        description='Add with first summand doubled',
+        computational_implementation=lambda a, b: a*2 + b,
+        discovered_names={'compose_(double_with_add_output_to_input_map={0: 0})'}
+    ),
+    "add_with_doubled_summand2": GroundTruthEntity(
+        canonical_name='add_with_doubled_summand2',
+        entity_type=EntityType.CONCEPT,
+        description='Add with second summand doubled',
+        computational_implementation=lambda a, b: a*2 + b,
+        discovered_names={'compose_(double_with_add_output_to_input_map={0: 1})'}
+    ),
+    "sum_of_doubles": GroundTruthEntity(
+        canonical_name='sum_of_doubles',
+        entity_type=EntityType.CONCEPT,
+        description='Add with both summands doubled',
+        computational_implementation=lambda a, b: a*2 + b*2,
+        discovered_names={'compose_(double_with_add_with_doubled_summand1_output_to_input_map={0: 1})',
+                          'compose_(double_with_add_with_doubled_summand2_output_to_input_map={0: 0})'}
+    ),
+    "add_with_doubled_incr_summand1": GroundTruthEntity(
+        canonical_name='add_with_doubled_incr_summand1',
+        entity_type=EntityType.CONCEPT,
+        description='Add with first summand doubled + 1',
+        computational_implementation=lambda a, b: a*2 + 1 + b,
+        discovered_names={'compose_(double_add_one_with_add_output_to_input_map={0: 0})'}
+    ),
+    "add_with_doubled_incr_summand2": GroundTruthEntity(
+        canonical_name='add_with_doubled_incr_summand2',
+        entity_type=EntityType.CONCEPT,
+        description='Add with second summand doubled + 1',
+        computational_implementation=lambda a, b: a + 2*b + 1,
+        discovered_names={'compose_(double_add_one_with_add_output_to_input_map={0: 1})'}
+    ),
+    "sum_of_doubles_incr": GroundTruthEntity(
+        canonical_name='sum_of_doubles_incr',
+        entity_type=EntityType.CONCEPT,
+        description='Add with both summands doubled + 1',
+        computational_implementation=lambda a, b: a*2 + b*2 + 2,
+        discovered_names={'compose_(double_add_one_with_add_with_doubled_incr_summand1_output_to_input_map={0: 1})',
+                          'compose_(double_add_one_with_add_with_doubled_incr_summand2_output_to_input_map={0: 0})'}
+    ),
+    "sum_of_odd_even": GroundTruthEntity(
+        canonical_name='sum_of_odd_even',
+        entity_type=EntityType.CONCEPT,
+        description='Add with first summand doubled, second summand doubled + 1',
+        computational_implementation=lambda a, b: a*2 + 1 + b*2 ,
+        discovered_names={'compose_(double_add_one_with_doubled_summand2_output_to_input_map={0: 0})',
+                          'compose_(double_with_doubled_incr_summand1_output_to_input_map={0: 1})'}
+    ),
+    "sum_of_even_odd": GroundTruthEntity(
+        canonical_name='sum_of_even_odd',
+        entity_type=EntityType.CONCEPT,
+        description='Add with first summand doubled + 1, second summand doubled',
+        computational_implementation=lambda a, b: a*2 + 1 + b*2 ,
+        discovered_names={'compose_(double_add_one_with_doubled_summand2_output_to_input_map={0: 0})',
+                          'compose_(double_with_doubled_incr_summand1_output_to_input_map={0: 1})'}
+    ),      
 }
 
 NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
@@ -130,20 +204,29 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, b: b % a == 0 and a > 1 and a != b,
         discovered_names={"compose_(divides_with_gt_than_shared_vars={0:1,1:0})"}
     ),
-    "tau": GroundTruthEntity( # TODO(George; 3/23): In general this should probably not have a computational implementation because we cannot just use the examples known in the universe to compute it.
-        canonical_name="tau",
+    "is_sum_of_evens": GroundTruthEntity(
+        canonical_name='is_sum_of_evens',
         entity_type=EntityType.CONCEPT,
-        description="Number of divisors function",
-        computational_implementation=lambda n: len([d for d in range(1, n+1) if n % d == 0]),
-        discovered_names={"size_of_(divides_indices_[0])"}
+        description='Can be written as sum of two evens',
+        computational_implementation=lambda a: a % 2 == 0, #Note(Sabrina; 4/22): using thm already
+        discovered_names={'exists_(sum_of_doubles_indices_[0, 1])'}
     ),
-    "tau_of_tau": GroundTruthEntity( # Note(George; 3/23): HR discovered concept
-        canonical_name="tau_of_tau",
+    "is_sum_of_odds": GroundTruthEntity(
+        canonical_name='is_sum_of_odds',
         entity_type=EntityType.CONCEPT,
-        description="Tau of tau",
-        computational_implementation=lambda n: len([d for d in range(1, len([k for k in range(1, n+1) if n % k == 0]) + 1) if len([k for k in range(1, n+1) if n % k== 0]) % d == 0]),
-        discovered_names={"compose_(tau_with_tau_output_to_input_map={0: 0})"}
+        description='Can be written as sum of two odds',
+        computational_implementation=lambda a: a % 2 == 0, #Note(Sabrina; 4/22): using thm already
+        discovered_names={'exists_(sum_of_doubles_incr_indices_[0, 1])'}
     ),
+    "is_sum_of_even_odd": GroundTruthEntity(
+        canonical_name='is_sum_of_odds',
+        entity_type=EntityType.CONCEPT,
+        description='Can be written as sum of an even and an odd',
+        computational_implementation=lambda a: a % 2 == 0, #Note(Sabrina; 4/22): using thm already
+        discovered_names={'exists_(sum_of_even_odd_indices_[0, 1])',
+                          'exists_(sum_of_odd_even_indices_[0, 1])'}
+    )
+
 
 }
 
