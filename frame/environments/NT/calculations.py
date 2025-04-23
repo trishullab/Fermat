@@ -58,40 +58,40 @@ NT_CALCULATIONS = {
 }
 
 NT_PREDICATE_CALCULATIONS = {
+    "leq_one": GroundTruthEntity(
+        canonical_name='leq_one',
+        entity_type=EntityType.CONCEPT,
+        description='Less than or equal to one',
+        computational_implementation=lambda a: a <= 1,
+        discovered_names={"specialized_(leq_at_1_to_one)"}
+    ),
     "geq_one": GroundTruthEntity(
         canonical_name="geq_one",
         entity_type=EntityType.CONCEPT,
         description="Greater than or equal to one predicate",
         computational_implementation=lambda a: a >= 1,
-        discovered_names={"specialized_(leq_than_at_0_to_one)"}
+        discovered_names={"specialized_(leq_at_0_to_one)"}
     ),
     "geq_zero": GroundTruthEntity(
         canonical_name="geq_zero",
         entity_type=EntityType.CONCEPT,
         description="Greater than or equal to zero predicate",
         computational_implementation=lambda a: a >= 0,
-        discovered_names={"specialized_(leq_than_at_0_to_zero)"}
+        discovered_names={"specialized_(leq_at_0_to_zero)"}
     ),
     "geq_two": GroundTruthEntity(
         canonical_name="geq_two",
         entity_type=EntityType.CONCEPT,
         description="Greater than or equal to two predicate",
         computational_implementation=lambda a: a >= 2,
-        discovered_names={"specialized_(leq_than_at_0_to_two)"}
-    ),
-    "gt_zero": GroundTruthEntity(
-        canonical_name="gt_zero",
-        entity_type=EntityType.CONCEPT,
-        description="Greater than one predicate",
-        computational_implementation=lambda a: a > 0,
-        discovered_names={"specialized_(gt_than_at_1_to_zero)"}
+        discovered_names={"specialized_(leq_at_0_to_two)"}
     ),
     "gt_one": GroundTruthEntity(
         canonical_name="gt_one",
         entity_type=EntityType.CONCEPT,
         description="Greater than one predicate",
         computational_implementation=lambda a: a > 1,
-        discovered_names={"specialized_(gt_than_at_1_to_one)"}
+        discovered_names={"specialized_(gt_at_1_to_one)"}
     ),
     "is_0_mod_3": GroundTruthEntity(
         canonical_name="is_0_mod_3",
@@ -100,11 +100,4 @@ NT_PREDICATE_CALCULATIONS = {
         computational_implementation=lambda a: a % 3 == 0,
         discovered_names={"specialized_(divides_at_0_to_three)"}
     ),
-    "is_divisor_of_0": GroundTruthEntity(
-        canonical_name="is_divisor_of_0",
-        entity_type=EntityType.CONCEPT,
-        description="n | 0",
-        computational_implementation=lambda a: 0 % a == 0,
-        discovered_names={"specialized_(divides_at_1_to_zero)"}
-    )
 }

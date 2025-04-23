@@ -122,21 +122,21 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         discovered_names={'compose_(double_add_one_with_add_with_doubled_incr_summand1_output_to_input_map={0: 1})',
                           'compose_(double_add_one_with_add_with_doubled_incr_summand2_output_to_input_map={0: 0})'}
     ),
-    "sum_of_odd_even": GroundTruthEntity(
-        canonical_name='sum_of_odd_even',
-        entity_type=EntityType.CONCEPT,
-        description='Add with first summand doubled, second summand doubled + 1',
-        computational_implementation=lambda a, b: a*2 + 1 + b*2 ,
-        discovered_names={'compose_(double_add_one_with_doubled_summand2_output_to_input_map={0: 0})',
-                          'compose_(double_with_doubled_incr_summand1_output_to_input_map={0: 1})'}
-    ),
     "sum_of_even_odd": GroundTruthEntity(
         canonical_name='sum_of_even_odd',
         entity_type=EntityType.CONCEPT,
+        description='Add with first summand doubled, second summand doubled + 1',
+        computational_implementation=lambda a, b: a*2 + 1 + b*2 ,
+        discovered_names={'compose_(double_add_one_with_add_with_doubled_incr_summand2_output_to_input_map={0: 1})',
+                          'compose_(double_with_add_with_doubled_incr_summand1_output_to_input_map={0: 0})'}
+    ),
+    "sum_of_odd_even": GroundTruthEntity(
+        canonical_name='sum_of_odd_even',
+        entity_type=EntityType.CONCEPT,
         description='Add with first summand doubled + 1, second summand doubled',
         computational_implementation=lambda a, b: a*2 + 1 + b*2 ,
-        discovered_names={'compose_(double_add_one_with_doubled_summand2_output_to_input_map={0: 0})',
-                          'compose_(double_with_doubled_incr_summand1_output_to_input_map={0: 1})'}
+        discovered_names={'compose_(double_add_one_with_add_with_doubled_summand2_output_to_input_map={0: 0})',
+                          'compose_(double_with_add_with_doubled_incr_summand1_output_to_input_map={0: 1})'}
     ),      
 }
 
@@ -162,19 +162,19 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda n: n % 2 == 1,
         discovered_names={"not_(is_even)", "exists_(double_add_one_indices_[0])"}
     ),
-    "leq_than": GroundTruthEntity(
-        canonical_name="leq_than",
+    "leq": GroundTruthEntity(
+        canonical_name="leq",
         entity_type=EntityType.CONCEPT,
         description="Less than or equal to predicate",
         computational_implementation=lambda a, b: a <= b,
         discovered_names={"exists_(add_indices_[0])", "exists_(add_indices_[1])"} # Note(George; 3/22): Duplication occurs because addition commutes.
     ),
-    "gt_than": GroundTruthEntity(
-        canonical_name="gt_than",
+    "gt": GroundTruthEntity(
+        canonical_name="gt",
         entity_type=EntityType.CONCEPT,
         description="Greater than predicate",
         computational_implementation=lambda a, b: a > b,
-        discovered_names={"not_(leq_than)"} 
+        discovered_names={"not_(leq)"} 
     ),
     "divides": GroundTruthEntity(
         canonical_name="divides",
@@ -202,7 +202,7 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         entity_type=EntityType.CONCEPT,
         description="Is proper divisor of predicate",
         computational_implementation=lambda a, b: b % a == 0 and a > 1 and a != b,
-        discovered_names={"compose_(divides_with_gt_than_shared_vars={0:1,1:0})"}
+        discovered_names={"compose_(divides_with_gt_shared_vars={0:1,1:0})"}
     ),
     "is_sum_of_evens": GroundTruthEntity(
         canonical_name='is_sum_of_evens',
@@ -215,28 +215,58 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         canonical_name='is_sum_of_odds',
         entity_type=EntityType.CONCEPT,
         description='Can be written as sum of two odds',
-        computational_implementation=lambda a: a % 2 == 0, #Note(Sabrina; 4/22): using thm already
+        computational_implementation=lambda a: a % 2 == 0,
         discovered_names={'exists_(sum_of_doubles_incr_indices_[0, 1])'}
     ),
     "is_sum_of_even_odd": GroundTruthEntity(
         canonical_name='is_sum_of_odds',
         entity_type=EntityType.CONCEPT,
         description='Can be written as sum of an even and an odd',
-        computational_implementation=lambda a: a % 2 == 0, #Note(Sabrina; 4/22): using thm already
+        computational_implementation=lambda a: a % 2 == 0, 
         discovered_names={'exists_(sum_of_even_odd_indices_[0, 1])',
                           'exists_(sum_of_odd_even_indices_[0, 1])'}
+    ),
+    "divides_and_multiple_ne_zero": GroundTruthEntity(
+        canonical_name='divides_and_multiple_ne_zero',
+        entity_type=EntityType.CONCEPT,
+        description='n | m and m != 0',
+        computational_implementation=lambda a, b: a!=0 and b!=0 and b%a==0,
+        discovered_names={"compose_(divides_with_ne_zero_shared_vars={1: 0})"}
     )
 
 
 }
 
 NT_NUMBERS: Dict[str, GroundTruthEntity] = {
+    "eq_zero": GroundTruthEntity(
+        canonical_name='eq_zero',
+        entity_type=EntityType.CONCEPT,
+        description='Is equal to 0',
+        computational_implementation=lambda a: a == 0,
+        discovered_names={"specialized_(leq_at_1_to_zero)"}
+    ),
+    "ne_zero": GroundTruthEntity(
+        canonical_name="gt_zero",
+        entity_type=EntityType.CONCEPT,
+        description="Greater than zero predicate",
+        computational_implementation=lambda a: a > 0,
+        discovered_names={"specialized_(gt_at_1_to_zero)",
+                          "not_(eq_zero)"}
+    ),
     "one": GroundTruthEntity(
         canonical_name="one",
         entity_type=EntityType.CONCEPT,
         description="The natural number 1",
         computational_implementation=lambda: 1,
         discovered_names={"specialized_(successor_at_0_to_zero)"}
+    ),
+    "eq_one": GroundTruthEntity(
+        canonical_name='eq_one',
+        entity_type=EntityType.CONCEPT,
+        description='Is equal to 1',
+        computational_implementation=lambda a: a == 1,
+        discovered_names={"compose_(leq_one_with_gt_zero_shared_vars={0: 0})",
+                          "compose_(gt_zero_with_leq_one_shared_vars={0: 0})"}
     ),
     "two": GroundTruthEntity(
         canonical_name="two",
