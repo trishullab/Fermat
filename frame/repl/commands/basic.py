@@ -246,12 +246,16 @@ class RemoveCommand(BaseCommand):
         
         if not entity:
             return CommandResult(False, f"Entity '{entity_name_or_id}' not found")
-            
-        # Get the entity ID
-        entity_id = state.get_entity_id(entity_name_or_id)
-        if not entity_id:
-            return CommandResult(False, f"Could not find ID for entity '{entity_name_or_id}'")
-            
+        
+        if entity_name_or_id.startswith("concept_") or entity_name_or_id.startswith("conjecture_"):
+            # If the input already looks like an ID, use it directly
+            entity_id = entity_name_or_id
+        else:
+            # Otherwise, get the entity ID
+            entity_id = state.get_entity_id(entity)
+            if not entity_id:
+                return CommandResult(False, f"Could not find ID for entity '{entity.name}'")
+        
         # Remove based on entity type
         try:
             if entity_id.startswith('concept_'):
