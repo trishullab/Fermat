@@ -329,14 +329,19 @@ class FunSearchManager:
             loaded_base_cfg = omegaconf.OmegaConf.load(base_config_path)
             logger.info("Successfully loaded base TheoryBuilder config.")
 
-            # Instantiate the sandbox, passing the abstractions dir path
+            # Read the visualization flag from the main config
+            save_visualizations_flag = self.cfg.frame.get('save_eval_visualizations', False)
+            logger.info(f"Sandbox will be configured with save_visualizations={save_visualizations_flag}")
+
+            # Instantiate the sandbox, passing the abstractions dir path and visualization flag
             self.sandbox = TheoryBuilderSandbox(
                 base_cfg_fragment=loaded_base_cfg, 
                 episodes=self.cfg.frame.evaluation_episodes_M,
                 evals_base_dir=self.output_dir / "evaluations", # Place evaluations inside Hydra run dir
                 main_run_output_dir=self.output_dir, # Pass the Hydra run dir
                 prompt_yaml_path=self.cfg.prompt_yaml_path,
-                abstractions_dir_path=abstractions_dir_path # Pass the path
+                abstractions_dir_path=abstractions_dir_path, # Pass the path
+                save_visualizations=save_visualizations_flag # Pass the flag
             )
             logger.info("TheoryBuilder sandbox initialized.")
         except FileNotFoundError as fnf:

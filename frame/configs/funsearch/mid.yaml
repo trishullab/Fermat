@@ -8,8 +8,8 @@ programs_database:
   cluster_sampling_temperature_init: 0.1
   cluster_sampling_temperature_period: 30000
 samples_per_prompt: 2
-num_samplers: 1 # Single-threaded setup
-num_evaluators: 1 # Single-threaded setup
+num_samplers: 2 # Single-threaded setup
+num_evaluators: 2 # Single-threaded setup
 
 # LLM Config (For frame.tools.llm_caller)
 llm:
@@ -27,8 +27,9 @@ prompt_yaml_path: ${hydra:runtime.cwd}/frame/configs/prompts/interestingness_pro
 # tb_config_path: ??? # REQUIRED: Set via command line: python -m frame.funsearch.main tb_config_path=/path/to/your/tb_config.yaml
 tb_config_path: "${hydra:runtime.cwd}/frame/configs/succ_zero_generated_interestingness_experiment.yaml" # Provide the default (which is the generate_interestingness exp)
 frame: 
-  evaluation_episodes_M: 1 # Reduced episodes count (M)
+  evaluation_episodes_M: 2 # Reduced episodes count (M)
   evaluation_timeout_seconds: 300 # Reduced timeout to 5 minutes
+  save_eval_visualizations: true # Flag to enable visualizations during evaluation
 
 # Template/Specification File
 spec_path: "${hydra:runtime.cwd}/frame/funsearch/interestingness_spec.py"
