@@ -135,6 +135,7 @@ class InterestingnessGuidedPolicy(Policy):
             interestingness_function_path: Path to a Python file containing an interestingness 
                                            function. If provided, will load the function from 
                                            this file and use it as the interestingness scorer.
+                                           If relative, it's resolved relative to the project root.
             top_k_concepts: Number of top concepts to consider as inputs.
             
             # Action selection parameters
@@ -153,6 +154,12 @@ class InterestingnessGuidedPolicy(Policy):
         Raises:
             ValueError: If required parameters for the chosen strategies are missing or invalid
         """
+        # Determine project root based on the location of this file
+        policy_file_path = os.path.abspath(__file__)
+        # Assumes structure: PROJECT_ROOT/frame/policies/interestingness_guided_policy.py
+        project_root = os.path.dirname(os.path.dirname(os.path.dirname(policy_file_path)))
+        logger.debug(f"Determined project root for resolving paths: {project_root}")
+
         # Handle params from Hydra config if provided
         if params is not None:
             # Override with values from params dict if provided
@@ -214,8 +221,22 @@ class InterestingnessGuidedPolicy(Policy):
         if concept_selection == ConceptSelectionStrategy.INTERESTINGNESS:
             # Load interestingness function from file if path is provided
             if interestingness_function_path:
-                logger.info(f"Loading interestingness function from {interestingness_function_path}")
-                self._score_function = self._load_function_from_file(interestingness_function_path)
+                # Check if the provided path is already absolute
+                if os.path.isabs(interestingness_function_path):
+                    absolute_function_path = interestingness_function_path
+                    logger.info(f"Loading interestingness function from provided absolute path: {absolute_function_path}")
+                else:
+                    # Resolve the relative path based on the project root
+                    absolute_function_path = os.path.join(project_root, interestingness_function_path)
+                    # Normalize the path (e.g., handle .. components, ensures consistent format)
+                    absolute_function_path = os.path.normpath(absolute_function_path)
+                    logger.info(f"Resolved relative path '{interestingness_function_path}' to absolute path: {absolute_function_path} (relative to project root: {project_root})")
+
+                # Ensure the resolved path exists before loading
+                if not os.path.exists(absolute_function_path):
+                    raise FileNotFoundError(f"Resolved interestingness function file not found: {absolute_function_path} (original path: {interestingness_function_path}, project root: {project_root})")
+
+                self._score_function = self._load_function_from_file(absolute_function_path)
             # Otherwise check for direct interestingness_scorer parameter
             elif interestingness_scorer is None:
                 raise ValueError("For INTERESTINGNESS strategy, either interestingness_scorer or interestingness_function_path must be provided")
