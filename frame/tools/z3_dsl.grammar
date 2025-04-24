@@ -70,7 +70,8 @@ ArithExprOp:
 |   ArithExpr '-' ArithExpr {left, 1}
 |   ArithExpr '*' ArithExpr {left, 2}
 |   ArithExpr '/' ArithExpr {left, 2}
-|   ArithExpr '%' ArithExpr {left, 3};
+|   ArithExpr '%' ArithExpr {left, 3}
+|   ArithExpr '^' ArithExpr {left, 4};
 
 ArithExprCompound:
 '(' ArithExpr ')';
@@ -125,21 +126,15 @@ LogicalSeq:
 
 
 terminals
-Param: "Param";
 NatSet: "NatSet";
 NatVar: "NatVar";
+Nat: "Nat";
 EndLine: ";";
-Call: "Call";
 True: "True";
 False: "False";
-Dot: ".";
-Nat: "Nat";
-Exec: "Exec";
-Quote: "'";
 ReturnPred: "ReturnPred";
 ReturnExpr: "ReturnExpr";
 None: "None";
-Bounded: "Bounded";
 This: "This";
 Pred: "Pred";
 Func: "Func";
