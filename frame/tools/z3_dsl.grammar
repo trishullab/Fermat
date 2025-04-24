@@ -8,10 +8,10 @@ Prog:
     ReturnPred PredExpr EndLine;
 
 UnboundedParams:
-  params pos_num;
+  params nat_num;
 
 BoundedParams:
-   bounded params pos_num;
+   bounded params nat_num;
 
 Expr:
     ArithExpr
@@ -141,7 +141,7 @@ Func: "Func";
 num: /[-]*[0-9]+/;
 params: "params";
 bounded: "bounded";
-pos_num: /[0-9]+/;
+nat_num: /[0-9]+/;
 inp_var: /x_[0-9_]+/;
 pred_var: /p_[0-9_]+/;
 fun_var: /f_[0-9_]+/;
