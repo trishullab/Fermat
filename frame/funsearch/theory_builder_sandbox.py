@@ -82,7 +82,8 @@ class TheoryBuilderSandbox:
         evals_base_dir: Optional[Union[str, Path]] = None,
         main_run_output_dir: Optional[Union[str, Path]] = None,
         prompt_yaml_path: Optional[str] = None,
-        abstractions_dir_path: Optional[Path] = None
+        abstractions_dir_path: Optional[Path] = None,
+        save_visualizations: bool = False
     ):
         """
         Initialize the TheoryBuilder sandbox.
@@ -94,6 +95,7 @@ class TheoryBuilderSandbox:
             main_run_output_dir: The output directory of the main FunSearch run.
             prompt_yaml_path: Path to the interestingness prompt YAML file.
             abstractions_dir_path: Absolute path to the directory containing island abstraction files.
+            save_visualizations: Flag to enable/disable visualizations during evaluation runs.
         """
         # Store the received config fragment directly
         # Ensure we store a DictConfig
@@ -103,6 +105,9 @@ class TheoryBuilderSandbox:
             self.base_cfg = base_cfg_fragment
         self.episodes = episodes
         self.main_run_output_dir = Path(main_run_output_dir) if main_run_output_dir else None
+        
+        # Store the visualization flag
+        self.save_visualizations = save_visualizations
         
         # Output directory for TB logs/results
         if evals_base_dir is None:
@@ -259,6 +264,13 @@ class TheoryBuilderSandbox:
             if isinstance(cfg.output, dict): cfg.output = OmegaConf.create(cfg.output)
             OmegaConf.set_struct(cfg.output, False)
             cfg.output.mark_best_episode = False # Disable marking for FunSearch runs
+            OmegaConf.set_struct(cfg.output, True)
+
+            # 5. Set visualization flag based on sandbox setting
+            if 'output' not in cfg: cfg.output = {}
+            if isinstance(cfg.output, dict): cfg.output = OmegaConf.create(cfg.output)
+            OmegaConf.set_struct(cfg.output, False)
+            cfg.output.save_visualizations = self.save_visualizations # Use the flag passed to sandbox
             OmegaConf.set_struct(cfg.output, True)
 
             # Re-enable struct mode
