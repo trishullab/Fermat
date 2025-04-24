@@ -252,11 +252,6 @@ class SpecializeRule(ProductionRule):
             print("✓ Valid concept to specialize")
         return True
 
-
-    # f(a,b,c)
-    # f(a,2,c)
-
-    # f(a,b,c) = 2
     def determine_verification_capabilities(
         self, *inputs: Entity, index_to_specialize: int
     ) -> Tuple[bool, bool]:
