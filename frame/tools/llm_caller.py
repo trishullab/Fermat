@@ -66,6 +66,7 @@ class LLMCaller:
         temperature: float = 0.7,
         max_tokens: Optional[int] = None,
         system_prompt: Optional[str] = None,
+        n: int = 1,
         **kwargs
     ) -> Dict[str, Any]:
         """Call OpenAI API with conversation history"""
@@ -92,6 +93,7 @@ class LLMCaller:
                 "model": model,
                 "messages": messages,
                 "temperature": temperature,
+                "n": n,
                 **kwargs
             }
             
@@ -101,7 +103,10 @@ class LLMCaller:
             
             response = await client.chat.completions.create(**api_params)
             
-            conv.add_message("assistant", response.choices[0].message.content)
+            # Add only the first response to conversation history if n > 1
+            if response.choices:
+                 conv.add_message("assistant", response.choices[0].message.content)
+            
             if self.logger:
                 self.logger.info(f"Successfully called OpenAI API with model {model}")
             
@@ -120,7 +125,8 @@ class LLMCaller:
         max_tokens: Optional[int] = None,
         top_p: Optional[float] = None,
         system_prompt: Optional[str] = None,
-        model_config_override: Optional[Union[DictConfig, Dict]] = None
+        model_config_override: Optional[Union[DictConfig, Dict]] = None,
+        n: int = 1
     ) -> Dict[str, Any]:
         """Generic method to call OpenAI model, handling config and overrides."""
         # Determine final parameters, layering: defaults -> self.model_config -> model_config_override
@@ -132,6 +138,7 @@ class LLMCaller:
         final_params['max_tokens'] = max_tokens # Can be None
         final_params['top_p'] = top_p # Can be None
         final_system_prompt = system_prompt # Can be None
+        final_params['n'] = n # Add n to final params
 
         # Layer 1: Apply self.model_config if present
         base_config = getattr(self, 'model_config', None)
@@ -141,6 +148,7 @@ class LLMCaller:
             final_params['max_tokens'] = getattr(base_config, 'max_tokens', final_params['max_tokens'])
             final_params['top_p'] = getattr(base_config, 'top_p', final_params['top_p'])
             final_system_prompt = getattr(base_config, 'system_prompt', final_system_prompt)
+            final_params['n'] = getattr(base_config, 'n', final_params['n']) # Apply n from base config
             
         # Layer 2: Apply model_config_override if present
         if model_config_override:
@@ -158,6 +166,7 @@ class LLMCaller:
                 final_params['top_p'] = override_dict.get('top_p', final_params['top_p'])
                 # Note: system_prompt override is usually handled by passing it directly, but could be added here if needed
                 # final_system_prompt = override_dict.get('system_prompt', final_system_prompt)
+                final_params['n'] = override_dict.get('n', final_params['n']) # Apply n from override
             else:
                 self.logger.warning(f"Could not convert model_config_override to dict. Type: {type(override_dict)}. Ignoring override.")
 
