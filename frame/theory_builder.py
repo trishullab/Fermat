@@ -965,20 +965,23 @@ class TheoryBuilder:
             generation_failures = 0
             best_overall_avg_reward = float('-inf')
             best_function_index = -1
+            avg_rewards_per_function = [] # To calculate std dev of averages
 
             for res in overall_results:
                 status = res.get("status", "unknown")
                 avg_rew = res.get("avg_reward", 0.0)
+                std_dev = res.get("reward_std_dev", 0.0) # Get std dev
                 num_completed = res.get("completed_episodes", 0)
                 num_failed = res.get("failed_episodes", 0)
                 num_timeout = res.get("timeout_episodes", 0)
                 
-                logging.info(f"Function {res['function_index'] + 1}: Status={status}, Avg Reward={avg_rew:.4f}, Completed={num_completed}, Failed={num_failed}, Timeout={num_timeout}")
+                logging.info(f"Function {res['function_index'] + 1}: Status={status}, Avg Reward={avg_rew:.4f}, Std Dev={std_dev:.4f}, Completed={num_completed}, Failed={num_failed}, Timeout={num_timeout}")
                 
                 if status == "evaluation_completed":
                     total_completed += num_completed
                     # Use the total reward for the function to calculate overall average correctly
                     total_reward_across_all += res.get("total_reward", 0.0) 
+                    avg_rewards_per_function.append(avg_rew) # Collect average reward
                     if avg_rew > best_overall_avg_reward:
                          best_overall_avg_reward = avg_rew
                          best_function_index = res['function_index']
@@ -986,9 +989,12 @@ class TheoryBuilder:
                      generation_failures += 1
 
             overall_avg_reward = total_reward_across_all / total_completed if total_completed > 0 else 0.0
+            std_dev_of_avg_rewards = np.std(avg_rewards_per_function) if len(avg_rewards_per_function) > 0 else 0.0 # Calculate std dev of averages
+            
             logging.info(f"Total Functions Generated: {self.config.num_interestingness_to_generate - generation_failures}/{self.config.num_interestingness_to_generate}")
             logging.info(f"Total Completed Episodes (across all successful evaluations): {total_completed}")
             logging.info(f"Overall Average Reward (across all completed episodes): {overall_avg_reward:.4f}")
+            logging.info(f"Std Dev of Average Rewards (across functions): {std_dev_of_avg_rewards:.4f}") # Log std dev of averages
             if best_function_index != -1:
                  logging.info(f"Best Performing Function Index: {best_function_index + 1} (Avg Reward: {best_overall_avg_reward:.4f})")
             
@@ -1015,6 +1021,7 @@ class TheoryBuilder:
             end_time = time.time()
             logging.info(f"Standard run completed in {end_time - start_time:.2f} seconds")
             logging.info(f"Average reward: {standard_results['avg_reward']:.4f}")
+            logging.info(f"Reward std dev: {standard_results['reward_std_dev']:.4f}") # Log std dev
             logging.info(f"Completed: {standard_results['completed_episodes']}, Failed: {standard_results['failed_episodes']}, Timeout: {standard_results['timeout_episodes']}")
             
             # Also mark the best episode globally in standard mode, ONLY IF more than one episode was run AND marking is enabled
@@ -1084,6 +1091,9 @@ class TheoryBuilder:
         pool_size = min(self.config.num_workers, num_episodes_to_run) 
         logging.info(f"(Eval Func {function_index+1}) Using {pool_size} workers for {num_episodes_to_run} episodes.")
 
+        # List to store rewards from completed episodes
+        completed_episode_rewards = []
+
         # Ensure the pool context manager is used correctly
         try:
             with multiprocessing.Pool(processes=pool_size) as pool:
@@ -1098,7 +1108,12 @@ class TheoryBuilder:
                         results.append(result)
                         # Check status from result dict
                         status = result.get("status", "unknown")
-                        logging.info(f"(Eval Func {function_index+1}) Episode {local_episode_index + 1}/{num_episodes_to_run} (Global: {global_ep_num}) finished with status: {status}.")
+                        # Modify log message based on status
+                        log_message = f"(Eval Func {function_index+1}) Episode {local_episode_index + 1}/{num_episodes_to_run} (Global: {global_ep_num}) finished with status: {status}"
+                        if status == "completed":
+                            reward = result.get("reward", 0.0)
+                            log_message += f" and reward: {reward:.4f}"
+                        logging.info(log_message + '.') # Add period at the end
 
                     except multiprocessing.TimeoutError:
                         logging.error(f"(Eval Func {function_index+1}) Episode {local_episode_index + 1} (Global: {global_ep_num}) timed out after {self.config.episode_timeout_seconds} seconds")
@@ -1251,6 +1266,7 @@ class TheoryBuilder:
                 reward = result.get("reward", 0.0)
                 total_reward_for_func += reward
                 episode_stats.append(result)
+                completed_episode_rewards.append(reward) # Store reward
                 
                 # Check if this is the best episode *for this function run*
                 if reward > best_episode_reward:
@@ -1280,11 +1296,15 @@ class TheoryBuilder:
         # Calculate average reward for this function run
         avg_reward = total_reward_for_func / completed_episodes if completed_episodes > 0 else 0.0
         
+        # Calculate standard deviation of rewards
+        reward_std_dev = np.std(completed_episode_rewards) if completed_episodes > 0 else 0.0
+        
         # --- Log summary for this specific function evaluation ---
         logging.info(f"--- Evaluation Summary for Function {function_index + 1} ---")
         logging.info(f"Base Directory: {base_output_dir}")
         logging.info(f"Policy Config Used: {policy_config}") # Log the config used for this eval
         logging.info(f"Average Reward: {avg_reward:.4f}")
+        logging.info(f"Reward Std Dev: {reward_std_dev:.4f}") # Log std dev
         logging.info(f"Total Reward: {total_reward_for_func:.4f}")
         logging.info(f"Completed Episodes: {completed_episodes}")
         logging.info(f"Failed Episodes: {failed_episodes}")
@@ -1307,6 +1327,7 @@ class TheoryBuilder:
             "completed_episodes": completed_episodes,
             "failed_episodes": failed_episodes,
             "timeout_episodes": timeout_episodes,
+            "reward_std_dev": reward_std_dev, # Add std dev to results
             "best_episode_reward": best_episode_reward if best_episode_result_local else float('-inf'),
             "best_episode_details": best_episode_result_local, # Contains paths updated by _mark_best_episode_local
             "individual_results": episode_stats # List of dicts for completed episodes
