@@ -181,6 +181,14 @@ result2 := Exec(n := 1;
 return n < 2);
 return And(result1, result2)"""
         self.run_program(program, is_logical=True, proved=True)
+    
+    def test_bug4(self):
+        program = """
+x := NatVar();
+return ForAll(x, x > 1)"""
+        self.run_program(program, is_logical=True, proved=False)
 
 if __name__ == '__main__':
-    unittest.main()
+    t = TestZ3TranslationGrammar()
+    t.setUp()
+    t.test_bug4()
