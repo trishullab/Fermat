@@ -143,7 +143,6 @@ class TestREPLCommands(unittest.TestCase):
         # Check command executed event
         command_events = [e for e in self.events 
                          if e.type == EventType.COMMAND_EXECUTED]
-        print(f"command_events: {command_events}") # TODO(George; 3/25): Remove this.
         self.assertEqual(len(command_events), 2) # auto_rename adds an extra command event.
         self.assertEqual(command_events[0].data['command'], 'auto_rename')
         self.assertEqual(command_events[1].data['command'], 'apply')

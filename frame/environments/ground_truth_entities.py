@@ -215,7 +215,7 @@ GROUND_TRUTH_ENTITIES: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda: 4,
         discovered_names={"specialized_(successor_at_0_to_three)"} 
     ),
-    "is_even": GroundTruthEntity( # TODO(George; 3/22): Failure in specialize for some reason, fix this. (when using two obtained via specialize on successor)
+    "is_even": GroundTruthEntity(
         canonical_name="is_even",
         entity_type=EntityType.CONCEPT,
         description="Evenness predicate",

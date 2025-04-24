@@ -304,7 +304,6 @@ def create_odd_perfect_concept():
 
 def create_prime_square_concept():
     """Helper to create a concept for prime square numbers"""
-    # TODO(George; 2/18): Use concept production rules (And) to create this concept
     # For now, create it directly for testing
     concept = Concept(
         name="is_prime_square",

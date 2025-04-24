@@ -56,7 +56,6 @@ class InterestingnessSpec:
 """
         return header + implementation
     
-    # TODO(George; 4/11): Figure out a way to not hardcode this.
     @staticmethod
     def get_imports() -> str:
         """
