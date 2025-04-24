@@ -19,7 +19,7 @@ from frame.repl.core.state import StateSnapshot
 from frame.repl.interface.protocols import CommandResult
 from frame.repl.core.events import EventType
 from frame.knowledge_base.entities import Concept, Conjecture
-from frame.knowledge_base.knowledge_graph import NodeType
+from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType
 from frame.productions.base import ProductionRule
 from frame.repl.core.exceptions import EntityNotFoundError, InvalidArgumentError
 
@@ -45,10 +45,10 @@ class RichCmd(cmd.Cmd):
 class MathREPLShell(RichCmd):
     """Interactive shell for mathematical discovery."""
     
-    def __init__(self):
+    def __init__(self, initial_graph: Optional[KnowledgeGraph] = None):
         """Initialize the REPL shell."""
         super().__init__()
-        self.repl = MathREPLCore()
+        self.repl = MathREPLCore(initial_graph = initial_graph)
         
         # Set up event handlers
         self.repl.subscribe(EventType.NEW_ENTITY, self._handle_new_entity)
@@ -57,9 +57,10 @@ class MathREPLShell(RichCmd):
         # Register built-in commands
         from frame.repl.commands.basic import (
             HelpCommand, ListCommand, RenameCommand,
-            ClearCommand, VisualizeCommand, ExitCommand
+            ClearCommand, VisualizeCommand, ExitCommand,
+            SaveCommand, RemoveCommand
         )
-        from frame.repl.commands.math import ApplyRuleCommand, InspectCommand
+        from frame.repl.commands.math import ApplyRuleCommand, InspectCommand, ComputeCommand
         
         self.repl.registry.register(HelpCommand())
         self.repl.registry.register(ListCommand())
@@ -69,9 +70,13 @@ class MathREPLShell(RichCmd):
         self.repl.registry.register(VisualizeCommand())
         self.repl.registry.register(ExitCommand())
         self.repl.registry.register(InspectCommand())
-        
+        self.repl.registry.register(SaveCommand())
+        self.repl.registry.register(ComputeCommand())
+        self.repl.registry.register(RemoveCommand())
+
         # Cache commonly used commands
         self._inspect_cmd = self.repl.registry.get_command('inspect')
+        self._compute_cmd = self.repl.registry.get_command('compute')
         if not self._inspect_cmd:
             raise RuntimeError("Failed to initialize inspect command")
         
@@ -281,9 +286,12 @@ class MathREPLShell(RichCmd):
                 "list": "List available concepts, rules, or conjectures",
                 "apply": "Apply a production rule to create new concepts/conjectures",
                 "inspect": "Show detailed information about an entity",
+                "compute": "Test computational implementation with args",
                 "rename": "Rename an entity",
+                "remove": "Remove an entity",
                 "visualize": "Create a visualization of the current knowledge graph",
                 "clear": "Clear the screen",
+                "save": "Save knowledge graph to file in data/graphs; use --load arg of frame.repl to restore",
                 "exit": "Exit the REPL",
             }
             
@@ -737,6 +745,30 @@ class MathREPLShell(RichCmd):
             import traceback
             self.print_error(traceback.format_exc())
 
+    def do_save(self, arg: str) -> None:
+        """Save the current REPL state to a file.
+        Usage: save [filename]
+        If no filename is provided, defaults to 'repl_state.dill'
+        """
+        result = self.repl.execute_command(f"save {arg}")
+        if result.success:
+            self.console.print(f"[green]{result.message}[/green]")
+        else:
+            self.console.print(f"[red]{result.message}[/red]")
+
+    def do_remove(self, arg: str) -> None:
+        """Remove a concept or conjecture from the knowledge graph.
+        
+        Usage: remove <entity_name_or_id>
+        
+        You can use either the entity's name or its ID (e.g., 'concept_0', 'conjecture_1')
+        """
+        result = self.repl.execute_command(f"remove {arg}")
+        if result.success:
+            self.console.print(f"[green]{result.message}[/green]")
+        else:
+            self.console.print(f"[red]{result.message}[/red]")
+
     def do_exit(self, arg: str) -> bool:
         """Exit the REPL."""
         print("Goodbye!")
@@ -784,4 +816,34 @@ class MathREPLShell(RichCmd):
     def on_entity_created(self, name: str, entity_id: str) -> None:
         """Handle entity creation event."""
         # No need to print here since the command result will already show the message
-        pass 
+        pass
+
+    def do_compute(self, arg: str) -> bool:
+        """Compute the result of a concept with given arguments.
+        
+        Usage: compute <concept_name> <arg1> <arg2> ...
+        
+        Examples:
+            compute successor 5
+            compute addition 3 4
+        """
+        # Parse arguments
+        args = arg.split()
+        if not args:
+            self.console.print("[red]Error: Concept name and arguments are required[/red]")
+            return False
+            
+        # Get the current REPL state
+        state = self.repl.get_state()
+        
+        # Execute the command
+        result = self._compute_cmd.safe_execute(state, *args)
+        
+        if not result.success:
+            self.console.print(f"[red]Error: {result.message}[/red]")
+            return False
+            
+        # Display the result
+        if result.message:
+            self.console.print(f"[green]{result.message}[/green]")
+        return False 
