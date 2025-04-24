@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 python -m frame.theory_builder \
   --config-name succ_zero_standard_experiment \
   experiment.num_episodes=100 \
-  +policy.params.interestingness_function_path=""
+  ++policy.params.interestingness_function_path=""
 
 
 echo "Experiment completed!" 
