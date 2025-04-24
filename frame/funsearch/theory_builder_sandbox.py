@@ -248,7 +248,11 @@ class TheoryBuilderSandbox:
                  cfg.policy.concept_selection = "INTERESTINGNESS"
 
             # 3. Update Hydra config for output directory
+            # Ensure TheoryBuilder uses this specific directory for its internal logging and output
             cfg.hydra.run.dir = str(eval_output_dir)
+            # Also try setting experiment.log_dir if TheoryBuilder uses that as a fallback or primary
+            # Adjust this based on how TheoryBuilder actually determines episode log paths
+            cfg.experiment.log_dir = str(eval_output_dir) # Explicitly set experiment log dir
 
             # 4. Set FunSearch-specific evaluation settings
             if 'output' not in cfg: cfg.output = {}
@@ -269,17 +273,20 @@ class TheoryBuilderSandbox:
             logger.info(f"Creating TheoryBuilder with final configuration:")
             logger.info(f"Function path: {function_path}")
             logger.info(f"Episodes: {self.episodes}")
-            logger.info(f"Output directory: {eval_output_dir}")
-            logger.debug(f"Type of cfg passed to TheoryBuilder: {type(cfg)}")
-            try:
-                 cfg_content_str = OmegaConf.to_yaml(cfg)
-                 logger.debug(f"Content of cfg passed to TheoryBuilder:\n{cfg_content_str}")
-            except Exception as log_e:
-                 logger.error(f"Could not serialize cfg for logging: {log_e}")
+            # Log the intended output directory for THIS evaluation
+            logger.info(f"TheoryBuilder internal output directory will be forced to: {eval_output_dir}") 
 
             # Create the TheoryBuilder with the modified config
             theory_builder = TheoryBuilder(cfg=cfg)
             logger.info("TheoryBuilder instance created successfully")
+            
+            # --- CRITICAL OVERRIDE --- 
+            # Force the TheoryBuilder instance to use the specific output directory for this evaluation run.
+            # This overrides the output_dir set during TheoryBuilder.__init__ based on global Hydra config.
+            theory_builder.output_dir = str(eval_output_dir)
+            logger.info(f"Successfully overrode theory_builder.output_dir to: {theory_builder.output_dir}")
+            # --- END OVERRIDE ---
+            
             return theory_builder
 
         except Exception as e:
@@ -306,12 +313,26 @@ class TheoryBuilderSandbox:
         eval_id = f"eval_{abs(hash(main_function_code))}_{os.getpid()}_{int(time.time()*1000)}"
         
         # Determine Output Directory for Logs (Candidate file written here too)
-        if iteration is not None:
-             iteration_dir = self.evals_dir / f"iteration_{iteration}"
-             os.makedirs(iteration_dir, exist_ok=True) 
-             eval_dir = iteration_dir / eval_id
+        # Structure: evals_dir / island_X / iteration_Y / eval_id
+        
+        # Determine island part of the path
+        if island_id is not None:
+            island_id_str = f"island_{island_id}"
         else:
-             eval_dir = self.evals_dir / eval_id
+            # Use a specific name for the initial evaluation before islands are assigned
+            island_id_str = "island_initial" 
+        
+        # Determine iteration part of the path
+        if iteration is not None:
+            iteration_str = f"iteration_{iteration}"
+        else:
+            # Should generally have an iteration number, but handle None defensively
+            iteration_str = "iteration_unknown" 
+            
+        # Construct the final evaluation directory path
+        eval_dir = self.evals_dir / island_id_str / iteration_str / eval_id
+
+        # Create the directory structure if it doesn't exist
         os.makedirs(eval_dir, exist_ok=True)
         logger.info(f"Evaluation files and output for this run will be in: {eval_dir}")
         eval_dir_abs_path = str(eval_dir.resolve()) # Absolute path for sys.path
