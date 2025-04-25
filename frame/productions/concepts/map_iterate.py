@@ -10,9 +10,6 @@ from frame.knowledge_base.entities import (
     Var,
     ConceptApplication,
     Fold,
-    Nat,
-    Succ,
-    Zero,
     Entity,
     Concept,
     Example,
@@ -351,60 +348,3 @@ class MapIterateRule(ProductionRule):
                     new_concept.add_example((input_val, n, result))
                 except (ValueError, TypeError):
                     continue
-
-
-def create_successor_concept():
-    """Helper to create a successor concept with examples"""
-    succ = Concept(
-        name="successor",
-        description="The successor function n -> n+1",
-        symbolic_definition=lambda n: Succ(n),
-        computational_implementation=lambda n: n + 1,
-        example_structure=ExampleStructure(
-            concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=1,
-        ),
-    )
-
-    # Add examples - each example is (input, output)
-    succ.add_example((0, 1))  # 0 -> 1
-    succ.add_example((1, 2))  # 1 -> 2
-    succ.add_example((2, 3))  # 2 -> 3
-    succ.add_example((3, 4))  # 3 -> 4
-    succ.add_example((4, 5))  # 4 -> 5
-    succ.add_example((5, 6))  # 5 -> 6
-    succ.add_example((6, 7))  # 6 -> 7
-    succ.add_example((7, 8))  # 7 -> 8
-    succ.add_example((8, 9))  # 8 -> 9
-    succ.add_example((9, 10))  # 9 -> 10
-
-    return succ
-
-
-# Zero and One concepts for use as accumulators in tests
-zero_concept = Concept(
-    name="zero",
-    description="The constant zero",
-    symbolic_definition=lambda: Zero(),
-    computational_implementation=lambda: 0,
-    example_structure=ExampleStructure(
-        concept_type=ConceptType.CONSTANT,
-        component_types=(ExampleType.NUMERIC,),
-        input_arity=0,
-    ),
-)
-zero_concept.add_example((0,))  # Add example with the constant's value
-
-one_concept = Concept(
-    name="one",
-    description="The constant one",
-    symbolic_definition=lambda: Nat(1),
-    computational_implementation=lambda: 1,
-    example_structure=ExampleStructure(
-        concept_type=ConceptType.CONSTANT,
-        component_types=(ExampleType.NUMERIC,),
-        input_arity=0,
-    ),
-)
-one_concept.add_example((1,))  # Add example with the constant's value
