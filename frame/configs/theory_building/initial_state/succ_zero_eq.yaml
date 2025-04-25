@@ -1,0 +1,12 @@
+# Initial state: Successor, Zero, and Equality
+
+_target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
+name: "succ_zero_eq_initial"
+description: "Initial knowledge graph with Zero, Successor, and Equality"
+
+# Import settings
+import_from: "frame.knowledge_base.initial_concepts"
+concepts:
+  - "create_zero_concept"
+  - "create_successor_concept"
+  - "create_equality_concept" 
