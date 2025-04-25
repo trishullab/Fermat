@@ -26,16 +26,6 @@ policy:
       simulation_limit: 20
     # The interestingness_function_path is provided as a command line argument
 
-# Initial state configuration
-initial_state:
-  _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
-  name: "succ_zero_initial"
-  description: "Initial knowledge graph with just Zero and Successor function"
-  import_from: "frame.productions.concepts.map_iterate"
-  concepts:
-    - "zero_concept"
-    - "create_successor_concept"
-
 # Environment variables
 env:
   INTERESTINGNESS_DEBUG: 1  # Enable interestingness debugging

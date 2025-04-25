@@ -25,16 +25,6 @@ policy:
     action_selection: RULE_BASED_RANDOM
     interestingness_function_path: "" #"/home/gtsoukal/Projects/FRAME/frame/interestingness/learning/generated_programs/all_zero.py"
 
-# Initial state configuration
-initial_state:
-  _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
-  name: "succ_zero_initial"
-  description: "Initial knowledge graph with just Zero and Successor function"
-  import_from: "frame.productions.concepts.map_iterate"
-  concepts:
-    - "zero_concept"
-    - "create_successor_concept"
-
 # Logging configuration
 logging:
   level: INFO
