@@ -6,12 +6,8 @@ and the knowledge graph's ability to track relationships between entities.
 """
 
 from datetime import datetime
-from frame.productions.concepts.map_iterate import (
-    MapIterateRule,
-    zero_concept,
-    one_concept,
-    create_successor_concept,
-)
+from frame.productions.concepts.map_iterate import MapIterateRule
+from frame.knowledge_base.initial_concepts import zero_concept, one_concept, create_successor_concept
 from frame.productions.concepts.compose import ComposeRule
 from frame.productions.concepts.negate import NegateRule
 from frame.productions.concepts.exists import ExistsRule
