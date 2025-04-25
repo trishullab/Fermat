@@ -14,7 +14,7 @@ from frame.repl.commands.base import BaseCommand, BaseCommandRegistry
 from frame.repl.commands.math import ApplyRuleCommand
 from frame.repl.core.events import EventType, Event
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph
-from frame.productions.concepts.map_iterate import create_successor_concept, zero_concept
+from frame.knowledge_base.initial_concepts import create_successor_concept, zero_concept
 from frame.productions.concepts import (
     MapIterateRule, ComposeRule, NegateRule, ExistsRule,
     MatchRule, SpecializeRule, SizeRule, ConstantRule, ForallRule

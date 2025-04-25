@@ -110,8 +110,9 @@ def create_simple_test_graph():
         tuple: A tuple containing (graph, concept_ids_dict)
     """
     from frame.knowledge_base.knowledge_graph import KnowledgeGraph, ConstructionStep
-    from frame.productions.concepts.map_iterate import MapIterateRule, zero_concept, create_successor_concept
+    from frame.productions.concepts.map_iterate import MapIterateRule
     from frame.productions.concepts.match import MatchRule
+    from frame.knowledge_base.initial_concepts import zero_concept, create_successor_concept
     from frame.knowledge_base.entities import (
         Concept, ConceptType, ExampleStructure, ExampleType,
         Exists, Var, NatDomain, Equals, Zero, Nat
