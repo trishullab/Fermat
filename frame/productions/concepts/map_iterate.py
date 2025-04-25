@@ -13,6 +13,7 @@ from frame.knowledge_base.entities import (
     Nat,
     Succ,
     Zero,
+    Equals,
     Entity,
     Concept,
     Example,
@@ -408,3 +409,27 @@ one_concept = Concept(
     ),
 )
 one_concept.add_example((1,))  # Add example with the constant's value
+
+def create_equals_concept():
+    """Helper to create a successor concept with examples"""
+    eq = Concept(
+        name="eq",
+        description="The equals predicate n == n",
+        symbolic_definition=lambda m, n: Equals(m, n),
+        computational_implementation=lambda m, n: m == n,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=2,
+        ),
+    )
+
+    # Add examples - each example is (input, input)
+    eq.add_example((0, 0))  
+    eq.add_example((1, 1))  
+    eq.add_example((2, 2))  
+    eq.add_example((3, 3))  
+    eq.add_example((4, 4))  
+    eq.add_example((5, 5))  
+
+    return eq
