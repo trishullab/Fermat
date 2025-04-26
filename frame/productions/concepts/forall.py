@@ -14,6 +14,7 @@ from frame.knowledge_base.entities import (
     Forall,
     Entity,
     Concept,
+    Conjecture,
     ExampleType,
     ExampleStructure,
     ConceptType,
@@ -38,13 +39,13 @@ class ForallRule(ProductionRule):
     """
     Production rule that creates a new concept by imposing a forall quantifier over arguments of one or two predicates.
 
-    Case 1 (two predicates): Given P(x₁,...,xₙ), Q(y₁,...,yₘ), and indices i₁,...,iₘ:
-      R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢₘ ∈ Dₘ, P(x₁,...,xₙ) ⇒ Q(xᵢ₁,...,xᵢₘ)
+    Case 1 (two predicates): Given P(x₁,...,xₙ), Q(y₁,...,yₘ), and indices i₁,...,ik:
+      R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢk ∈ Dk, P(x₁,...,xₙ) ⇒ Q(xᵢ₁,...,xᵢk) (k <= m)
 
     Case 2 (single predicate): Given P(x₁,...,xₙ) and indices i₁,...,iₘ:
-      R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢₘ ∈ Dₘ, P(x₁,...,xₙ)
+      R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢₘ ∈ Dₘ, P(x₁,...,xₙ) (m <= n)
 
-    Domains D₁, ..., Dₘ are inferred from the types.
+    Domains D₁, ..., Dₘ are inferred from the types. Note(Sabrina; 4/25: Right now, only conjecture support)
     """
 
     def __init__(self, verbose=False):
@@ -151,10 +152,10 @@ class ForallRule(ProductionRule):
             arity = concept.get_input_arity()
 
             # Generate all possible combinations of indices to quantify
-            # We can quantify over any subset of indices except all of them
+            # We can quantify over any subset of indices
             valid_parameterizations = [
-                {"indices": list(indices)}
-                for size in range(1, arity)  # Can't quantify over all indices
+                {"indices_to_quantify": list(indices)}
+                for size in range(1, arity+1)  
                 for indices in itertools.combinations(range(arity), size)
             ]
 
@@ -164,21 +165,96 @@ class ForallRule(ProductionRule):
             primary_arity = primary.get_input_arity()
             secondary_arity = secondary.get_input_arity()
 
-            # For two predicates, number of indices must match secondary arity
-            # and indices must be valid for primary concept
-            valid_parameterizations = [
-                {"indices": list(indices)}
-                for indices in itertools.combinations(
-                    range(primary_arity), secondary_arity
+            # Generate all possible shared_vars dictionaries
+            # We'll try all possible ways to share variables between the predicates
+
+            # For simplicity, we'll generate mappings where each variable is shared at most once
+            # This is a recursive function to build all valid mappings
+            def generate_mappings(var1_idx, current_map, used_vars2):
+                if var1_idx == primary_arity:
+                    # We've mapped all variables from primary
+                    return [{"indices_to_map": current_map.copy()}]
+
+                # Option 1: Don't share this variable
+                results = generate_mappings(
+                    var1_idx + 1, current_map.copy(), used_vars2.copy()
                 )
-            ]
+
+                # Option 2: Share with an unused variable from secondary
+                for var2_idx in range(secondary_arity):
+                    if var2_idx not in used_vars2:
+                        new_map = current_map.copy()
+                        new_map[var1_idx] = var2_idx
+                        new_used = used_vars2.copy()
+                        new_used.add(var2_idx)
+                        results.extend(
+                            generate_mappings(var1_idx + 1, new_map, new_used)
+                        )
+
+                return results
+
+            # Start the recursive generation with empty map and no used variables
+            all_mappings = generate_mappings(0, {}, set())
+
+            # Filter out empty mappings (must share at least one variable)
+            all_mappings = [m for m in all_mappings if m["indices_to_map"]]
+
+            # Add all valid mappings
+            valid_parameterizations.extend(all_mappings)
 
         return valid_parameterizations
 
+    def _validate_mapping(
+        indices_to_map: Dict[int, int], 
+        primary_concept: Concept, 
+        secondary_concept: Concept,
+        verbose: bool = False
+    ) -> bool:
+        """
+        Validate that a mapping for composition is valid.
+
+        Args:
+            output_to_input_map: Maps output indices of inner_concept to input indices of outer_concept
+            inner_concept: The inner concept in the composition
+            outer_concept: The outer concept in the composition
+
+        Returns:
+            bool: True if the mapping is valid, False otherwise
+        """
+        primary_arity = primary_concept.get_input_arity()
+        secondary_arity = secondary_concept.get_input_arity()
+
+        # Check that mapped indices are valid
+        if any(i >= secondary_arity for i in indices_to_map.values()) or  any(
+            i >= primary_arity for i in indices_to_map.keys()):
+            if verbose:
+                print("❌ Failed: Invalid variable map indices")
+            return False
+
+        # Calculate parameter indices (inputs not mapped from outputs)
+        param_inputs = set(
+            i for i in range(secondary_arity) if i not in indices_to_map.values()
+        )
+
+        # Check that each input is used exactly once
+        used_inputs = set(indices_to_map.values()).union(param_inputs)
+        if len(used_inputs) != secondary_arity:
+            if verbose:
+                print("❌ Failed: Invalid variable map indices")
+            return False
+
+        # Check type compatibility for mapped outputs to inputs
+        # TODO(Sabrina; 4/25): Fix
+        primary_types = primary_concept.get_component_types()
+        secondary_types = secondary_concept.get_component_types()
+
+        return True
+    
     def can_apply(
         self,
         *inputs: Entity,
-        indices: List[int],
+        indices_to_quantify: Optional[List[int]] = None,
+        indices_to_map: Optional[Dict[int, int]] = None,
         verbose: bool = True,
     ) -> bool:
         """
@@ -201,7 +277,10 @@ class ForallRule(ProductionRule):
         if verbose:
             print("\nChecking if ForallRule can be applied:")
             print(f"Number of inputs: {len(inputs)}")
-            print(f"Indices to quantify: {indices}")
+            if indices_to_quantify:
+                print(f"Indices to quantify: {indices_to_quantify}")
+            else:
+                print(f"Indices to map: {indices_to_map}")
 
         # Validate input types
         if len(inputs) == 1:
@@ -240,20 +319,14 @@ class ForallRule(ProductionRule):
                 return False
 
             # Need at least one index to quantify
-            if not indices:
+            if not indices_to_quantify:
                 if verbose:
                     print("❌ Must specify at least one index to quantify.")
                 return False
 
-            # Not all indices can be quantified
-            if len(indices) >= n:
-                if verbose:
-                    print("❌ Cannot quantify over all arguments.")
-                return False
-
             # Check each index is valid
-            for idx in indices:
-                if idx < 0 or idx >= n:
+            for idx in indices_to_quantify:
+                if idx < 0 or idx > n:
                     if verbose:
                         print(
                             f"❌ Index {idx} is out of range for concept with arity {n}."
@@ -279,29 +352,19 @@ class ForallRule(ProductionRule):
                     print("❌ Secondary concept must have arity at least 1.")
                 return False
 
-            # Number of indices must equal m
-            if len(indices) != m:
-                if verbose:
-                    print(
-                        "❌ The number of indices must equal the arity of the secondary concept."
-                    )
-                return False
-
             # Check that each index is valid for the primary concept
-            for idx in indices:
-                if idx < 0 or idx >= n:
-                    if verbose:
-                        print(
-                            f"❌ Index {idx} is out of range for primary concept with arity {n}."
-                        )
-                    return False
+            if not self._validate_mapping(
+                indices_to_map, primary, secondary, verbose
+            ):
+                return False
 
             return True
 
     def apply(
         self,
         *inputs: Entity,
-        indices: List[int],
+        indices_to_quantify: List[int] = None,
+        indices_to_map: Dict[int, int] = None,
     ) -> Entity:
         """
         Apply the forall rule to create a new concept.
@@ -312,15 +375,16 @@ class ForallRule(ProductionRule):
         Case 2 (single predicate):
           R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢₘ ∈ Dₘ, P(x₁,...,xₙ)
         """
-        if not self.can_apply(*inputs, indices=indices):
+        if not self.can_apply(*inputs, indices_to_quantify=indices_to_quantify,
+                              indices_to_map=indices_to_map):
             raise ValueError("Cannot apply ForallRule to these inputs")
 
         if len(inputs) == 1:
             # Case 2: Single predicate
-            return self._apply_single_predicate(inputs[0], indices)
+            return self._apply_single_predicate(inputs[0], indices_to_quantify)
         else:
             # Case 1: Two predicates
-            return self._apply_two_predicates(inputs[0], inputs[1], indices)
+            return self._apply_two_predicates(inputs[0], inputs[1], indices_to_map)
 
     def _apply_single_predicate(
         self,
@@ -330,107 +394,139 @@ class ForallRule(ProductionRule):
         """Apply the forall rule to a single predicate."""
         concept_arity = concept.get_input_arity()
 
-        # Determine which indices to keep (not quantified)
-        kept_indices = [i for i in range(concept_arity) if i not in indices]
+        #TODO(Sabrina; 4/25): do we keep this concept?
+        if len(indices) < concept_arity:
+            # Determine which indices to keep (not quantified)
+            kept_indices = [i for i in range(concept_arity) if i not in indices]
 
-        # Infer domains
-        domains = self._infer_domains(concept, indices)
+            # Infer domains
+            domains = self._infer_domains(concept, indices)
 
-        # Create a new concept with reduced arity
-        concept_types = concept.get_component_types()
-        new_types = tuple(concept_types[i] for i in kept_indices)
+            # Create a new concept with reduced arity
+            concept_types = concept.get_component_types()
+            new_types = tuple(concept_types[i] for i in kept_indices)
 
-        # Get verification capabilities from the rule
-        can_add_examples, can_add_nonexamples = (
-            self.determine_verification_capabilities(concept)
-        )
+            # Get verification capabilities from the rule
+            can_add_examples, can_add_nonexamples = (
+                self.determine_verification_capabilities(concept)
+            )
 
-        new_concept = Concept(
-            name=f"forall_({concept.name}_indices_{indices})",
-            description=f"Universal quantification over {concept.name}",
-            symbolic_definition=lambda *args: self._build_single_forall_expr(
-                concept, args, indices, kept_indices, domains
-            ),
-            computational_implementation=self._build_computational_impl(
-                concept,
-                indices=indices,
-                kept_indices=kept_indices,
-                domains=domains,
-            ),
-            example_structure=ExampleStructure(
-                concept_type=ConceptType.PREDICATE,
-                component_types=new_types,
-                input_arity=len(kept_indices),
-            ),
-            can_add_examples=can_add_examples,
-            can_add_nonexamples=can_add_nonexamples,
-        )
+            new_concept = Concept(
+                name=f"forall_({concept.name}_indices_{indices})",
+                description=f"Universal quantification over {concept.name}",
+                symbolic_definition=lambda *args: self._build_single_forall_expr(
+                    concept, args, indices, kept_indices, domains
+                ),
+                computational_implementation=self._build_computational_impl(
+                    concept,
+                    indices=indices,
+                    kept_indices=kept_indices,
+                    domains=domains,
+                ),
+                example_structure=ExampleStructure(
+                    concept_type=ConceptType.PREDICATE,
+                    component_types=new_types,
+                    input_arity=len(kept_indices),
+                ),
+                can_add_examples=can_add_examples,
+                can_add_nonexamples=can_add_nonexamples,
+            )
 
-        # Store metadata for use in transform_examples
-        new_concept._indices = indices
-        new_concept._kept_indices = kept_indices
-        new_concept._is_implication = False
+            # Store metadata for use in transform_examples
+            new_concept._indices = indices
+            new_concept._kept_indices = kept_indices
+            new_concept._is_implication = False
 
-        # Transform examples
-        self._transform_examples(new_concept, concept, None)
+            # Transform examples
+            self._transform_examples(new_concept, concept, None)
 
-        return new_concept
+            return new_concept
+        
+        else: #quantifying over every arg, create a conjecture
+            # Infer domains
+            domains = self._infer_domains(concept, indices)
+
+            # Get verification capabilities from the rule
+            can_add_examples, can_add_nonexamples = (
+                self.determine_verification_capabilities(concept)
+            )
+
+            # Create variables for quantification
+            vars = [Var(f"x{i}") for i in range(concept_arity)]
+            
+            # Wrap with universal quantifiers
+            expr = ConceptApplication(concept, vars)
+            for i in reversed(range(concept_arity)):
+                # expr = Forall(f"x{i}", NatDomain(), expr)
+                expr = Forall(f"x{i}", domains, expr)
+        
+            new_conjecture = Conjecture(
+                name=f"forall_({concept.name}_indices_{indices})",
+                description=f"Universal quantification conjecture over {concept.name}",
+                symbolic_definition=lambda: expr,
+                example_structure=concept.examples.example_structure, #TODO(Sabrina; 4/25): check
+                can_add_examples=can_add_examples,
+                can_add_nonexamples=can_add_nonexamples
+            )
+            return new_conjecture
 
     def _apply_two_predicates(
         self,
         primary: Entity,
         secondary: Entity,
-        indices: List[int],
+        indices_to_map: Dict[int, int],
     ) -> Entity:
         """Apply the forall rule to two predicates (P => Q)."""
         primary_arity = primary.get_input_arity()
+        secondary_arity = secondary.get_input_arity()
+        num_shared_vars = len(indices_to_map)
+        num_quantified_vars = secondary_arity - num_shared_vars
+                
+        # Create variables for quantification
+        primary_vars = [Var(f"x{i}") for i in range(primary_arity)]
+        secondary_vars = [None] * secondary_arity
 
-        # Determine which indices to keep (not quantified)
-        kept_indices = [i for i in range(primary_arity) if i not in indices]
+        # Perform mapping
+        for primary_idx, secondary_idx in indices_to_map.items():
+            secondary_vars[secondary_idx] = primary_vars[primary_idx]
+        quantified_var_idx = 0
+        for idx, s in enumerate(secondary_vars):
+            if s is None:
+                secondary_vars[idx] = Var(f"a{quantified_var_idx}")
+                quantified_var_idx += 1
+
+        # Build the implication expression
+        impl_expr = Implies(
+            ConceptApplication(primary, *primary_vars),
+            ConceptApplication(secondary, *secondary_vars)
+        )
 
         # Infer domains if not provided
-        domains = self._infer_domains(primary, indices)
+        domains = self._infer_domains(secondary, indices_to_map.values())
 
-        # Create a new concept with reduced arity
-        primary_types = primary.get_component_types()
-        new_types = tuple(primary_types[i] for i in kept_indices)
+        # Wrap with universal quantifiers
+        expr = impl_expr
+        for i in reversed(range(primary_arity)):
+            expr = Forall(f"x{i}", NatDomain(), expr)
+        # Wrap with quantifiers for non-shared variables
+        for i in reversed(range(num_quantified_vars)):
+            expr = Forall(f"a{i}", NatDomain(), expr)
 
         # Get verification capabilities from the rule
         can_add_examples, can_add_nonexamples = (
             self.determine_verification_capabilities(primary, secondary)
         )
 
-        new_concept = Concept(
-            name=f"forall_({primary.name}_with_{secondary.name}_indices_{indices})",
+        new_conjecture = Conjecture(
+            name=f"forall_({primary.name}_with_{secondary.name}_indices_map_{indices_to_map})",
             description=f"Universal quantification over {primary.name} implying {secondary.name}",
-            symbolic_definition=lambda *args: self._build_impl_forall_expr(
-                primary, secondary, args, indices, kept_indices, domains
-            ),
-            computational_implementation=self._build_computational_impl(
-                primary,
-                secondary,
-                indices=indices,
-                kept_indices=kept_indices,
-                domains=domains,
-            ),
-            example_structure=ExampleStructure(
-                concept_type=ConceptType.PREDICATE,
-                component_types=new_types,
-                input_arity=len(kept_indices),
-            ),
+            symbolic_definition=lambda *args: expr,
+            example_structure=primary.examples.example_structure,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
         )
 
-        # Store metadata for use in transform_examples
-        new_concept._indices = indices
-        new_concept._kept_indices = kept_indices
-        new_concept._is_implication = True
-
-        # Transform examples
-        self._transform_examples(new_concept, primary, secondary)
-
-        return new_concept
+        return new_conjecture
 
     def _infer_domains(self, concept: Concept, indices: List[int]) -> List[Entity]:
         """Infer domains for the given indices based on the concept's types."""
