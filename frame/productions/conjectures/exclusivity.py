@@ -91,14 +91,16 @@ class ExclusivityRule(ProductionRule):
                     - A function concept, target value concept, and a set of valid tuples
             
         Returns:
-            List of valid parameter dictionaries (empty dict for this rule as it requires no additional parameters)
         """
         # Check if the rule can be applied to these inputs
         if not self.can_apply(*inputs, verbose=False):
             return [] # Invalid inputs
+        
+        concept = inputs[0]
         return [{}]
     
-    def can_apply(self, *inputs: Entity, valid_set: Set[Tuple], target_value: Optional[Any] = None) -> bool:
+    def can_apply(self, *inputs: Entity, valid_set: Set[Tuple], target_value: Optional[Any] = None, 
+                  verbose: bool) -> bool:
         """
         Check if this rule can be applied to the inputs.
         

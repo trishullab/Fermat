@@ -35,6 +35,52 @@ MAX_SEARCH_LIMIT = 100  # Maximum number of combinations to try
 MAX_VALUE_PER_VAR = 5  # Maximum value for each variable
 
 
+def _validate_mapping(
+    indices_to_map: Dict[int, int], 
+    primary_concept: Concept, 
+    secondary_concept: Concept,
+    verbose: bool = False
+) -> bool:
+    """
+    Validate that a mapping for composition is valid.
+
+    Args:
+        output_to_input_map: Maps output indices of inner_concept to input indices of outer_concept
+        inner_concept: The inner concept in the composition
+        outer_concept: The outer concept in the composition
+
+    Returns:
+        bool: True if the mapping is valid, False otherwise
+    """
+    primary_arity = primary_concept.get_input_arity()
+    secondary_arity = secondary_concept.get_input_arity()
+
+    # Check that mapped indices are valid
+    if any(i >= secondary_arity for i in indices_to_map.values()) or  any(
+        i >= primary_arity for i in indices_to_map.keys()):
+        if verbose:
+            print("❌ Failed: Invalid variable map indices")
+        return False
+
+    # Calculate parameter indices (inputs not mapped from outputs)
+    param_inputs = set(
+        i for i in range(secondary_arity) if i not in indices_to_map.values()
+    )
+
+    # Check that each input is used exactly once
+    used_inputs = set(indices_to_map.values()).union(param_inputs)
+    if len(used_inputs) != secondary_arity:
+        if verbose:
+            print("❌ Failed: Invalid variable map indices")
+        return False
+
+    # Check type compatibility for mapped outputs to inputs
+    # TODO(Sabrina; 4/25): Fix
+    primary_types = primary_concept.get_component_types()
+    secondary_types = secondary_concept.get_component_types()
+
+    return True
+
 class ForallRule(ProductionRule):
     """
     Production rule that creates a new concept by imposing a forall quantifier over arguments of one or two predicates.
@@ -203,52 +249,6 @@ class ForallRule(ProductionRule):
             valid_parameterizations.extend(all_mappings)
 
         return valid_parameterizations
-
-    def _validate_mapping(
-        indices_to_map: Dict[int, int], 
-        primary_concept: Concept, 
-        secondary_concept: Concept,
-        verbose: bool = False
-    ) -> bool:
-        """
-        Validate that a mapping for composition is valid.
-
-        Args:
-            output_to_input_map: Maps output indices of inner_concept to input indices of outer_concept
-            inner_concept: The inner concept in the composition
-            outer_concept: The outer concept in the composition
-
-        Returns:
-            bool: True if the mapping is valid, False otherwise
-        """
-        primary_arity = primary_concept.get_input_arity()
-        secondary_arity = secondary_concept.get_input_arity()
-
-        # Check that mapped indices are valid
-        if any(i >= secondary_arity for i in indices_to_map.values()) or  any(
-            i >= primary_arity for i in indices_to_map.keys()):
-            if verbose:
-                print("❌ Failed: Invalid variable map indices")
-            return False
-
-        # Calculate parameter indices (inputs not mapped from outputs)
-        param_inputs = set(
-            i for i in range(secondary_arity) if i not in indices_to_map.values()
-        )
-
-        # Check that each input is used exactly once
-        used_inputs = set(indices_to_map.values()).union(param_inputs)
-        if len(used_inputs) != secondary_arity:
-            if verbose:
-                print("❌ Failed: Invalid variable map indices")
-            return False
-
-        # Check type compatibility for mapped outputs to inputs
-        # TODO(Sabrina; 4/25): Fix
-        primary_types = primary_concept.get_component_types()
-        secondary_types = secondary_concept.get_component_types()
-
-        return True
     
     def can_apply(
         self,
@@ -353,7 +353,7 @@ class ForallRule(ProductionRule):
                 return False
 
             # Check that each index is valid for the primary concept
-            if not self._validate_mapping(
+            if not _validate_mapping(
                 indices_to_map, primary, secondary, verbose
             ):
                 return False
@@ -518,7 +518,7 @@ class ForallRule(ProductionRule):
         )
 
         new_conjecture = Conjecture(
-            name=f"forall_({primary.name}_with_{secondary.name}_indices_map_{indices_to_map})",
+            name=f"forall_({primary.name}_then_{secondary.name}_indices_to_map_{indices_to_map})",
             description=f"Universal quantification over {primary.name} implying {secondary.name}",
             symbolic_definition=lambda *args: expr,
             example_structure=primary.examples.example_structure,
