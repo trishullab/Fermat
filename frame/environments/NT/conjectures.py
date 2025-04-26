@@ -31,11 +31,35 @@ NT_CONJECTURES = {
         description='Equivalence conjecture that sum of even and odd is odd',
         discovered_names={"equiv_(is_sum_of_even_odd_is_odd)"}
     ),
+    "forall_divides_reflexivity": GroundTruthEntity(
+        canonical_name='forall_divides_reflexivity',
+        entity_type=EntityType.CONJECTURE,
+        description='Divides is reflexive for all n!=0',
+        discovered_names={"forall_(divides_reflexivity_indices_[0])"}
+    ),
     "divisor_leq_multiple": GroundTruthEntity(
         canonical_name="divisor_leq_multiple",
         entity_type=EntityType.CONJECTURE,
         description='If x|y and y != 0, then x <= y',
         discovered_names={"implies_(divides_and_multiple_ne_zero_leq)"}
+    ),
+    "common_divisor_two_numbers": GroundTruthEntity(
+        canonical_name="common_divisor_two_numbers",
+        entity_type=EntityType.CONJECTURE,
+        description='if x | y and x | z then x | ay + bz for all ints a and b',
+        discovered_names={"forall_(divides_both_numbers_then_divides_sum_two_products_indices_to_map_{0: 4, 1: 1, 2: 3})"}
+    ),
+    "no_prime_square": GroundTruthEntity(
+        canonical_name="no_prime_square",
+        entity_type=EntityType.CONJECTURE,
+        description='There is no prime square',
+        discovered_names={"no_(is_prime_square)"}
+    ),
+    "divides_each_other_equals": GroundTruthEntity(
+        canonical_name="divides_each_other_equals",
+        entity_type=EntityType.CONJECTURE,
+        description='If two numbers divide each other then they are equal',
+        discovered_names={"implies_(divides_each_other_eq) "}
     )
 }
 

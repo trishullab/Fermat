@@ -78,69 +78,30 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda n: len([d for d in range(1, len([k for k in range(1, n+1) if n % k == 0]) + 1) if len([k for k in range(1, n+1) if n % k== 0]) % d == 0]),
         discovered_names={"compose_(tau_with_tau_output_to_input_map={0: 0})"}
     ),
-    "add_with_doubled_summand1": GroundTruthEntity(
-        canonical_name='add_with_doubled_summand1',
+    "product_add": GroundTruthEntity(
+        canonical_name="product_add",
         entity_type=EntityType.CONCEPT,
-        description='Add with first summand doubled',
-        computational_implementation=lambda a, b: a*2 + b,
-        discovered_names={'compose_(double_with_add_output_to_input_map={0: 0})'}
+        description='Take product then add',
+        computational_implementation=lambda a, b, c: a*b + c,
+        discovered_names={"compose_(multiply_with_add_output_to_input_map={0: 0})", "compose_(multiply_with_add_output_to_input_map={0: 1})"}
     ),
-    "add_with_doubled_summand2": GroundTruthEntity(
-        canonical_name='add_with_doubled_summand2',
+    "sum_two_products": GroundTruthEntity(
+        canonical_name="sum_two_products",
         entity_type=EntityType.CONCEPT,
-        description='Add with second summand doubled',
-        computational_implementation=lambda a, b: a*2 + b,
-        discovered_names={'compose_(double_with_add_output_to_input_map={0: 1})'}
-    ),
-    "sum_of_doubles": GroundTruthEntity(
-        canonical_name='sum_of_doubles',
-        entity_type=EntityType.CONCEPT,
-        description='Add with both summands doubled',
-        computational_implementation=lambda a, b: a*2 + b*2,
-        discovered_names={'compose_(double_with_add_with_doubled_summand1_output_to_input_map={0: 1})',
-                          'compose_(double_with_add_with_doubled_summand2_output_to_input_map={0: 0})'}
-    ),
-    "add_with_doubled_incr_summand1": GroundTruthEntity(
-        canonical_name='add_with_doubled_incr_summand1',
-        entity_type=EntityType.CONCEPT,
-        description='Add with first summand doubled + 1',
-        computational_implementation=lambda a, b: a*2 + 1 + b,
-        discovered_names={'compose_(double_add_one_with_add_output_to_input_map={0: 0})'}
-    ),
-    "add_with_doubled_incr_summand2": GroundTruthEntity(
-        canonical_name='add_with_doubled_incr_summand2',
-        entity_type=EntityType.CONCEPT,
-        description='Add with second summand doubled + 1',
-        computational_implementation=lambda a, b: a + 2*b + 1,
-        discovered_names={'compose_(double_add_one_with_add_output_to_input_map={0: 1})'}
-    ),
-    "sum_of_doubles_incr": GroundTruthEntity(
-        canonical_name='sum_of_doubles_incr',
-        entity_type=EntityType.CONCEPT,
-        description='Add with both summands doubled + 1',
-        computational_implementation=lambda a, b: a*2 + b*2 + 2,
-        discovered_names={'compose_(double_add_one_with_add_with_doubled_incr_summand1_output_to_input_map={0: 1})',
-                          'compose_(double_add_one_with_add_with_doubled_incr_summand2_output_to_input_map={0: 0})'}
-    ),
-    "sum_of_even_odd": GroundTruthEntity(
-        canonical_name='sum_of_even_odd',
-        entity_type=EntityType.CONCEPT,
-        description='Add with first summand doubled, second summand doubled + 1',
-        computational_implementation=lambda a, b: a*2 + 1 + b*2 ,
-        discovered_names={'compose_(double_add_one_with_add_with_doubled_incr_summand2_output_to_input_map={0: 1})',
-                          'compose_(double_with_add_with_doubled_incr_summand1_output_to_input_map={0: 0})'}
-    ),
-    "sum_of_odd_even": GroundTruthEntity(
-        canonical_name='sum_of_odd_even',
-        entity_type=EntityType.CONCEPT,
-        description='Add with first summand doubled + 1, second summand doubled',
-        computational_implementation=lambda a, b: a*2 + 1 + b*2 ,
-        discovered_names={'compose_(double_add_one_with_add_with_doubled_summand2_output_to_input_map={0: 0})',
-                          'compose_(double_with_add_with_doubled_incr_summand1_output_to_input_map={0: 1})'}
-    ),      
+        description='Sum the products of two pairs of numbers',
+        computational_implementation=lambda a,b,c,d: a*b + c*d,
+        discovered_names={"compose_(multiply_with_product_add_output_to_input_map={0: 2})"}
+    )
 }
 
 NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
+    "divides": GroundTruthEntity(
+        canonical_name="divides",
+        entity_type=EntityType.CONCEPT,
+        description="Divisibility relation",
+        computational_implementation=lambda a, b: a != 0 and b % a == 0,
+        discovered_names={"exists_(multiply_indices_[0])", "exists_(multiply_indices_[1])"} # Note(George; 3/22): Duplication occurs because multiplication commutes.
+    ), 
     "is_square": GroundTruthEntity(
         canonical_name="is_square",
         entity_type=EntityType.CONCEPT,
@@ -149,7 +110,7 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         discovered_names={"exists_(square_indices_[0])"}
     ),
     "is_even": GroundTruthEntity( # TODO(George; 3/22): Failure in specialize for some reason, fix this. (when using two obtained via specialize on successor)
-        canonical_name="is_even",
+        canonical_name="is_even", # NOTE(Sabrina; 4/25): Specialize works,
         entity_type=EntityType.CONCEPT,
         description="Evenness predicate",
         computational_implementation=lambda n: n % 2 == 0,
@@ -176,15 +137,31 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, b: a > b,
         discovered_names={"not_(leq)"} 
     ),
-    "divides": GroundTruthEntity(
-        canonical_name="divides",
+    "ne": GroundTruthEntity(
+        canonical_name="ne",
         entity_type=EntityType.CONCEPT,
-        description="Divisibility relation",
-        computational_implementation=lambda a, b: a != 0 and b % a == 0,
-        discovered_names={"exists_(multiply_indices_[0])", "exists_(multiply_indices_[1])"} # Note(George; 3/22): Duplication occurs because multiplication commutes.
-    ), 
-    "is_not_divisor_of": GroundTruthEntity( # Note(George; 3/25): This is a ground truth concept, but its name does not differ. I think it is important we indicate that the model finds this.
-        canonical_name="is_not_divisor_of", # Note(Sabrina; 4/16): Changed canonical name from discovered name
+        description="Not equal predicate",
+        computational_implementation=lambda a, b: a != b,
+        discovered_names={"not_(eq)"} 
+    ),
+    "lt": GroundTruthEntity(
+        canonical_name="lt",
+        entity_type=EntityType.CONCEPT,
+        description="Less than predicate",
+        computational_implementation=lambda a, b: a < b,
+        discovered_names={"compose_(ne_with_leq_shared_vars={0: 0, 1: 1})",
+                          "compose_(leq_with_ne_shared_vars={0: 0, 1: 1})",
+                          "compose_(leq_with_ne_shared_vars={0: 1, 1: 0})"} 
+    ),
+    "geq": GroundTruthEntity(
+        canonical_name="geq",
+        entity_type=EntityType.CONCEPT,
+        description="Greater than or equal to predicate",
+        computational_implementation=lambda a, b: a < b,
+        discovered_names={"not_(lt)"} 
+    ),
+    "not_divides": GroundTruthEntity( # Note(George; 3/25): This is a ground truth concept, but its name does not differ. I think it is important we indicate that the model finds this.
+        canonical_name="not_divides", 
         entity_type=EntityType.CONCEPT,
         description="Not divides predicate",
         computational_implementation=lambda a, b: not b % a == 0 ,
@@ -232,6 +209,65 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         description='n | m and m != 0',
         computational_implementation=lambda a, b: a!=0 and b!=0 and b%a==0,
         discovered_names={"compose_(divides_with_ne_zero_shared_vars={1: 0})"}
+    ),
+    "divides_both_numbers": GroundTruthEntity(
+        canonical_name="divides_both_numbers",
+        entity_type=EntityType.CONCEPT,
+        description='first arg divides both second and third arg',
+        computational_implementation=lambda a, b, c: a != 0 and b%a==0 and c%a==0,
+        discovered_names={"compose_(divides_with_divides_shared_vars={0: 0})"}
+    ),
+    "divides_sum_two_products": GroundTruthEntity(
+        canonical_name="divides_sum_two_products",
+        entity_type=EntityType.CONCEPT,
+        description='Sum the products of two pairs of numbers',
+        computational_implementation=lambda a,b,c,d,m: m != 0 and (a*b + c*d) % m == 0,
+        discovered_names={"compose_(sum_two_products_with_divides_output_to_input_map={0: 1})"}
+    ),
+    "divides_each_other": GroundTruthEntity(
+        canonical_name="divides_each_other",
+        entity_type=EntityType.CONCEPT,
+        description='a | b ^ b | a',
+        computational_implementation=lambda a, b: a == b,
+        discovered_names={"compose_(divides_with_divides_shared_vars={0: 1, 1: 0})"}
+    ),
+    "is_prime": GroundTruthEntity(
+        canonical_name="is_prime",
+        entity_type=EntityType.CONCEPT,
+        description='Only divisors are itself and one',
+        computational_implementation=lambda n: len([d for d in range(1, n+1) if n % d == 0]) == 2,
+        discovered_names={"specialized_(tau_output_eq_two)"}
+    ),
+    "is_prime_square": GroundTruthEntity(
+        canonical_name="is_prime_square",
+        entity_type=EntityType.CONCEPT,
+        description='Is prime and square',
+        computational_implementation=lambda n: False,
+        discovered_names={"compose_(is_prime_with_is_square_shared_vars={0: 0})",
+                          "compose_(is_square_with_is_prime_shared_vars={0: 0})"}
+    ),
+    "is_even_prime": GroundTruthEntity(
+        canonical_name="is_even_prime",
+        entity_type=EntityType.CONCEPT,
+        description='Is prime and even',
+        computational_implementation=lambda n: n == 2,
+        discovered_names={"compose_(is_even_with_is_prime_shared_vars={0: 0})",
+                          "compose_(is_prime_with_is_even_shared_vars={0: 0})"}
+    ),
+    "is_product_add": GroundTruthEntity(
+        canonical_name="is_product_add",
+        entity_type=EntityType.CONCEPT,
+        description='a*q + r == b',
+        computational_implementation=lambda a, q, r, b: a*q + r ==b,
+        discovered_names={"compose_(product_add_with_eq_output_to_input_map={0: 0})",
+                          "compose_(product_add_with_eq_output_to_input_map={0: 1})"}
+    ),
+    "division_algo_condition": GroundTruthEntity(
+        canonical_name="division_algo_condition",
+        entity_type=EntityType.CONCEPT,
+        description='aq +r = b ^ r < a',
+        computational_implementation=lambda a, q,r, b: a*q + r == b and r <a,
+        discovered_names={"compose_(is_product_add_with_lt_shared_vars={0: 1, 2: 0})"}
     )
 
 
@@ -243,15 +279,17 @@ NT_NUMBERS: Dict[str, GroundTruthEntity] = {
         entity_type=EntityType.CONCEPT,
         description='Is equal to 0',
         computational_implementation=lambda a: a == 0,
-        discovered_names={"specialized_(leq_at_1_to_zero)"}
+        discovered_names={"specialized_(leq_at_1_to_zero)", "specialized_(eq_at_0_to_zero)",
+                          "specialized_(eq_at_1_to_zero)"}
     ),
     "ne_zero": GroundTruthEntity(
-        canonical_name="gt_zero",
+        canonical_name="ne_zero",
         entity_type=EntityType.CONCEPT,
         description="Greater than zero predicate",
         computational_implementation=lambda a: a > 0,
         discovered_names={"specialized_(gt_at_1_to_zero)",
-                          "not_(eq_zero)"}
+                          "not_(eq_zero)", "specialized_(ne_at_0_to_zero)",
+                          "specialized_(ne_at_1_to_zero)"}
     ),
     "one": GroundTruthEntity(
         canonical_name="one",
