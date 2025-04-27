@@ -14,7 +14,7 @@ from frame.repl.commands.base import BaseCommand, BaseCommandRegistry
 from frame.repl.commands.math import ApplyRuleCommand
 from frame.repl.core.events import EventType, Event
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph
-from frame.productions.concepts.map_iterate import create_successor_concept, zero_concept
+from frame.knowledge_base.initial_concepts import create_successor_concept, zero_concept
 from frame.productions.concepts import (
     MapIterateRule, ComposeRule, NegateRule, ExistsRule,
     MatchRule, SpecializeRule, SizeRule, ConstantRule, ForallRule
@@ -143,7 +143,6 @@ class TestREPLCommands(unittest.TestCase):
         # Check command executed event
         command_events = [e for e in self.events 
                          if e.type == EventType.COMMAND_EXECUTED]
-        print(f"command_events: {command_events}") # TODO(George; 3/25): Remove this.
         self.assertEqual(len(command_events), 2) # auto_rename adds an extra command event.
         self.assertEqual(command_events[0].data['command'], 'auto_rename')
         self.assertEqual(command_events[1].data['command'], 'apply')

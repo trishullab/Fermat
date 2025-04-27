@@ -58,6 +58,8 @@ import sys
 import functools  # Added import for functools
 import traceback
 import copy  # Add import for deepcopy
+import concurrent.futures
+import time
 
 from frame.policies.base import Policy
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType
@@ -135,6 +137,7 @@ class InterestingnessGuidedPolicy(Policy):
             interestingness_function_path: Path to a Python file containing an interestingness 
                                            function. If provided, will load the function from 
                                            this file and use it as the interestingness scorer.
+                                           If relative, it's resolved relative to the project root.
             top_k_concepts: Number of top concepts to consider as inputs.
             
             # Action selection parameters
@@ -153,6 +156,12 @@ class InterestingnessGuidedPolicy(Policy):
         Raises:
             ValueError: If required parameters for the chosen strategies are missing or invalid
         """
+        # Determine project root based on the location of this file
+        policy_file_path = os.path.abspath(__file__)
+        # Assumes structure: PROJECT_ROOT/frame/policies/interestingness_guided_policy.py
+        project_root = os.path.dirname(os.path.dirname(os.path.dirname(policy_file_path)))
+        logger.debug(f"Determined project root for resolving paths: {project_root}")
+
         # Handle params from Hydra config if provided
         if params is not None:
             # Override with values from params dict if provided
@@ -214,8 +223,22 @@ class InterestingnessGuidedPolicy(Policy):
         if concept_selection == ConceptSelectionStrategy.INTERESTINGNESS:
             # Load interestingness function from file if path is provided
             if interestingness_function_path:
-                logger.info(f"Loading interestingness function from {interestingness_function_path}")
-                self._score_function = self._load_function_from_file(interestingness_function_path)
+                # Check if the provided path is already absolute
+                if os.path.isabs(interestingness_function_path):
+                    absolute_function_path = interestingness_function_path
+                    logger.info(f"Loading interestingness function from provided absolute path: {absolute_function_path}")
+                else:
+                    # Resolve the relative path based on the project root
+                    absolute_function_path = os.path.join(project_root, interestingness_function_path)
+                    # Normalize the path (e.g., handle .. components, ensures consistent format)
+                    absolute_function_path = os.path.normpath(absolute_function_path)
+                    logger.info(f"Resolved relative path '{interestingness_function_path}' to absolute path: {absolute_function_path} (relative to project root: {project_root})")
+
+                # Ensure the resolved path exists before loading
+                if not os.path.exists(absolute_function_path):
+                    raise FileNotFoundError(f"Resolved interestingness function file not found: {absolute_function_path} (original path: {interestingness_function_path}, project root: {project_root})")
+
+                self._score_function = self._load_function_from_file(absolute_function_path)
             # Otherwise check for direct interestingness_scorer parameter
             elif interestingness_scorer is None:
                 raise ValueError("For INTERESTINGNESS strategy, either interestingness_scorer or interestingness_function_path must be provided")
@@ -223,6 +246,7 @@ class InterestingnessGuidedPolicy(Policy):
                 self._score_function = interestingness_scorer
         else:
             # For RANDOM concept selection, still need a default function
+            logger.info("Using default interestingness scorer for RANDOM strategy")
             self._score_function = lambda entity_id, graph: 0.0  # Default to zero
         
         # This is the public scoring function that our internal code will call
@@ -415,10 +439,20 @@ class InterestingnessGuidedPolicy(Policy):
             logger.error(f"Error computing valid actions: {e}")
             return None
 
-        # 3. Filter out actions already applied
+        # 3. Filter out
+        # a) actions already applied
+        # b) actions whose extra parameters are too large (< 4 by default)
+        # c) actions that would create an entity with too large of input arity (< 5 by default)
+        # d) actions that are too deep in the rule tree (< 20 by default)
         candidate_actions = [action for action in candidate_actions 
                              if action not in env.applied_actions]
-        
+        candidate_actions = [action for action in candidate_actions 
+                             if all(len(action.params.get(key, [])) < 4 for key in action.params if not isinstance(action.params.get(key, []), int))]
+        candidate_actions = [action for action in candidate_actions 
+                             if all(env.graph.nodes[node_id]['entity'].get_input_arity() < 5 for node_id in action.input_nodes)]
+        candidate_actions = [action for action in candidate_actions 
+                             if all(env.graph.construction_depth(node_id) < 20 for node_id in action.input_nodes)]
+
         if not candidate_actions:
             logger.info("No new valid actions found from sampled concepts.")
             return None
@@ -546,179 +580,208 @@ class InterestingnessGuidedPolicy(Policy):
     def _select_action_by_simulation(self, env: MathEnv, candidate_actions: List[ValidAction]) -> Optional[ValidAction]:
         """
         Select an action by simulating outcomes and scoring resulting entities.
-        
+
         This strategy:
         1. Subsamples candidate actions if there are too many (based on simulation_limit)
-        2. Simulates each action by temporarily applying the rule to get a hypothetical entity
-        3. Scores each hypothetical entity using the configured interestingness approach
-        4. Samples an action probabilistically based on the scores
-        
+        2. Creates deep copies of the environment for each action to simulate.
+        3. Executes simulations in parallel using ThreadPoolExecutor.
+        4. In each simulation, calls env.step(action) on the copied environment.
+        5. Scores the resulting new entity using the configured interestingness approach.
+        6. Samples an action probabilistically based on the scores using temperature.
+
         Args:
             env: The math environment.
             candidate_actions: List of valid actions to consider.
-            
+
         Returns:
             Selected action or None if no action could be selected.
-            
-        Raises:
-            TypeError: If the interestingness function returns non-numeric values
-        """
 
-        raise NotImplementedError("Simulation not implemented yet.") # TODO(George; 4/7): Let's keep this unused for now.
-        graph = env.graph
-        
+        Raises:
+            TypeError: If the interestingness function returns non-numeric values consistently.
+        """
+        graph = env.graph # Keep original graph reference if needed elsewhere, but simulation uses copied env's graph
+
         # Randomly subsample candidates to keep computation manageable
         if len(candidate_actions) > self.simulation_limit:
             indices = self.rng.choice(
-                len(candidate_actions), 
-                size=self.simulation_limit, 
+                len(candidate_actions),
+                size=self.simulation_limit,
                 replace=False
             )
             actions_to_simulate = [candidate_actions[i] for i in indices]
             logger.debug(f"Randomly subsampled {self.simulation_limit} actions from {len(candidate_actions)} candidates.")
         else:
             actions_to_simulate = candidate_actions
-            logger.debug(f"Using all {len(candidate_actions)} candidate actions.")
+            logger.debug(f"Using all {len(candidate_actions)} candidate actions for simulation.")
 
-        # Simulate actions and score hypothetical outcomes
         simulated_results = []  # List of (action, score)
         has_type_error = False  # Keep track of type errors during scoring
         type_error_message = ""
 
-        for action in actions_to_simulate:
+        # Inner function to perform simulation for a single action
+        def _simulate_single_action(action: ValidAction) -> Tuple[ValidAction, Optional[float]]:
+            nonlocal has_type_error, type_error_message # Allow modifying outer scope variables
             try:
-                # Create a deep copy of the graph for this simulation
-                hypothetical_graph = copy.deepcopy(graph)
-                rule = self.rules[action.rule_idx]
+                # Create a deep copy of the environment for this simulation
+                copied_env = copy.deepcopy(env)
+            except copy.Error as ce:
+                logger.warning(f"Could not deepcopy environment for action {action}: {ce}")
+                return action, None
+            except Exception as e: # Catch other potential deepcopy errors
+                logger.warning(f"Unexpected error during deepcopy for action {action}: {e}")
+                return action, None
 
-                # Skip if any input node no longer exists *in the copied graph*
-                # (Should be same as original graph at this point, but good practice)
-                if not all(node_id in hypothetical_graph.nodes for node_id in action.input_nodes):
-                    logger.debug(f"Skipping action due to missing input node(s) {action.input_nodes} in hypothetical graph.")
-                    continue
+            try:
+                # Step the copied environment
+                # The environment's step method should handle applying the action and updating its internal graph
+                obs, reward, done, truncated, info = copied_env.step(action)
 
-                # Get input entities from the *copied* graph
-                input_entities = [hypothetical_graph.nodes[node_id]['entity'] for node_id in action.input_nodes]
+                new_entity_ids = info.get("new_entities") # assuming only one new entity is made, which is true as of (4/26)
 
-                # Simulate rule application (creates the entity object)
-                hypothetical_entity_object = rule.apply(*input_entities, **action.params)
+                if new_entity_ids is None or len(info.get("new_entities")) == 0:
+                    # The action might not have produced a new entity (e.g., duplicate, rule failed)
+                    logger.debug(f"Simulated Action {action} did not produce a new entity ID.")
+                    return action, None # Cannot score if no new entity ID
 
-                if hypothetical_entity_object is None:
-                    logger.debug(f"Rule {rule.name} returned None for inputs {action.input_nodes}, skipping.")
-                    continue
-
-                # --- Add the hypothetical entity to the copied graph ---
-                # First, create the ConstructionStep data
-                construction_step_data = ConstructionStep(
-                    rule=rule,
-                    input_node_ids=list(action.input_nodes),
-                    parameters=action.params, # Field name is 'parameters'
-                    timestamp=None # Simulation doesn't need precise timestamp
-                )
-
-                # Add the entity to the graph using the appropriate method, which returns the ID
-                actual_entity_id = None
-                if isinstance(hypothetical_entity_object, Concept):
-                    actual_entity_id = hypothetical_graph.add_concept(
-                        concept=hypothetical_entity_object,
-                        construction_step=construction_step_data
-                    )
-                elif isinstance(hypothetical_entity_object, Conjecture):
-                    actual_entity_id = hypothetical_graph.add_conjecture(
-                        conjecture=hypothetical_entity_object,
-                        construction_step=construction_step_data
-                    )
-                elif isinstance(hypothetical_entity_object, Theorem):
-                    actual_entity_id = hypothetical_graph.add_theorem(
-                        theorem=hypothetical_entity_object,
-                        construction_step=construction_step_data
-                    )
-                else:
-                    logger.error(f"Unknown entity type returned by rule {rule.name}: {type(hypothetical_entity_object)}")
-                    continue # Skip this action if entity type is unknown
-                
-                # Check if ID generation failed (e.g., duplicate entity)
-                if actual_entity_id is None or actual_entity_id not in hypothetical_graph:
-                    # The add_* methods in KG already log warnings for duplicates.
-                    # We might get None or the ID of the existing duplicate.
-                    # If the entity wasn't actually added *newly*, we might skip scoring it 
-                    # depending on desired behavior. For now, let's try scoring anyway if ID exists.
-                    if actual_entity_id is None:
-                        logger.warning(f"Failed to add hypothetical entity from rule {rule.name} to graph, possibly duplicate.")
-                        continue
-                
-                # No need to manually add node or edges here, add_concept/conjecture/theorem handles it.
-                # --- End graph modification ---
-
-                # Score the hypothetical entity using its actual ID and the modified graph copy
+                # Score the new entity using the *copied* environment's graph state
                 try:
-                    # Use the actual entity ID and the *hypothetical* graph
-                    predicted_score = self._score_function(actual_entity_id, hypothetical_graph)
+                    # Use the actual entity ID and the *hypothetical* graph from the copied env
+                    new_entity_id = new_entity_ids[0] # assuming only one new entity is made, which is true as of (4/26)
+                    score = self._score_function(new_entity_id, copied_env.graph)
 
                     # Verify the score is a number
-                    if not isinstance(predicted_score, (int, float)):
+                    if not isinstance(score, (int, float)):
                          # Use the actual ID in the error message
-                        raise TypeError(f"Interestingness function returned non-numeric value for entity '{actual_entity_id}': {type(predicted_score).__name__}")
+                        raise TypeError(f"Interestingness function returned non-numeric value for entity '{new_entity_id}': {type(score).__name__}")
 
-                    simulated_results.append((action, predicted_score))
-                    logger.debug(f"Simulated action {action} -> entity '{actual_entity_id}', score: {predicted_score}")
+                    logger.debug(f"Simulated action {action} -> entity '{new_entity_id}', score: {score}")
+                    return action, float(score) # Ensure score is float
 
                 except TypeError as te:
+                    # Capture type errors specifically from the scoring function
                     has_type_error = True
                     type_error_message = str(te)
-                    logger.warning(f"Type error scoring hypothetical entity '{actual_entity_id}' (from action {action}): {te}")
-                    # Continue simulating other actions even if one fails scoring
-                    continue
+                    logger.warning(f"Type error scoring simulated entity '{new_entity_id}' (from action {action}): {te}")
+                    return action, None # Failed scoring due to type error
                 except Exception as e:
-                    logger.warning(f"Error scoring hypothetical entity '{actual_entity_id}' (from action {action}): {e}")
-                    # Continue simulating other actions
-                    continue
+                    logger.warning(f"Error scoring simulated entity '{new_entity_id}' (from action {action}): {e}")
+                    return action, None # Failed scoring due to other error
 
             except Exception as e:
-                # Catch errors during graph copying, rule application, or graph modification
-                logger.warning(f"Error simulating action {action}: {e}", exc_info=True) # Add stack trace for debugging
-                continue
+                # Catch errors during env.step
+                logger.warning(f"Error stepping environment during simulation for action {action}: {e}", exc_info=True)
+                return action, None # Failed simulation step
+            finally:
+                pass # Need at least finally or except
 
-        # If we've seen a type error and have no results, fail with the type error
+        # Use ThreadPoolExecutor for parallel simulation
+        # Use the simulation_limit strictly as the number of workers
+        num_workers = self.simulation_limit
+        
+        logger.debug(f"Starting parallel simulations with {num_workers} workers for {len(actions_to_simulate)} actions.")
+        
+        # --- Time the simulation phase ---
+        start_time = time.monotonic()
+        # --- End timing setup ---
+
+        futures = []
+        # Using ThreadPoolExecutor for I/O bound or tasks releasing GIL.
+        # Note: Deepcopying large environments might be CPU-intensive and affected by GIL.
+        # ProcessPoolExecutor could be faster if env is picklable, but adds overhead.
+        with concurrent.futures.ThreadPoolExecutor(max_workers=num_workers) as executor:
+            # Submit all simulation tasks
+            future_to_action = {executor.submit(_simulate_single_action, action): action for action in actions_to_simulate}
+
+            # Collect results as they complete
+            for future in concurrent.futures.as_completed(future_to_action):
+                action_key = future_to_action[future]
+                try:
+                    # Get the result tuple (action, score_or_none)
+                    result_action, score = future.result()
+                    # Ensure the result corresponds to the correct action and score is valid
+                    if result_action == action_key and score is not None:
+                         # Check score is finite
+                        if np.isfinite(score):
+                            simulated_results.append((action_key, score))
+                        else:
+                            logger.warning(f"Simulation for action {action_key} resulted in non-finite score: {score}. Excluding.")
+                except Exception as exc:
+                    # Log exceptions raised by the _simulate_single_action task itself
+                    logger.error(f'Action {action_key} generated an exception during simulation task execution: {exc}')
+                    # Optionally log traceback: logger.error(traceback.format_exc())
+
+        # --- Calculate and log duration ---
+        end_time = time.monotonic()
+        duration = end_time - start_time
+        logger.info(f"Simulated {len(actions_to_simulate)} actions in {duration:.2f} seconds.")
+        # --- End duration logging ---
+
+        logger.debug(f"Finished simulations. Collected {len(simulated_results)} successful finite results.")
+
+        # If we encountered type errors and have no valid results, raise the error
         if has_type_error and not simulated_results:
             raise TypeError(f"Interestingness function failed consistently with type errors: {type_error_message}")
-        
-        if not simulated_results:
-            logger.info("No actions could be successfully simulated and scored.")
-            # Fallback to random selection if simulation failed for all
-            if candidate_actions:
-                return candidate_actions[self.rng.randint(0, len(candidate_actions))]
-            return None
 
+        # Handle case where no actions could be successfully simulated and scored
+        if not simulated_results:
+            logger.info("No actions could be successfully simulated and scored with finite results.")
+            # Fallback to random selection among the original candidate actions
+            if candidate_actions:
+                logger.info("Falling back to random selection among all candidate actions.")
+                # Use self.rng for random choice
+                return candidate_actions[self.rng.randint(0, len(candidate_actions))]
+            logger.warning("No candidate actions available for fallback.")
+            return None # No actions simulated successfully and no candidates to fall back on
+        else:
+            logger.info(f"Simulated {len(simulated_results)} actions successfully.")
         # Sample an action probabilistically based on scores
         actions, scores = zip(*simulated_results)
-        scores = np.array(scores)
-        
-        # Handle case where all scores are identical (including all zeros)
-        if np.all(scores == scores[0]):
-            return actions[self.rng.randint(0, len(actions))]  # Uniform random choice
-            
-        # Apply temperature and convert to probabilities
-        scores = scores - np.min(scores)  # Make all scores non-negative
-        if np.sum(scores) == 0:
-            probs = np.ones(len(scores)) / len(scores)  # Uniform if all scores are 0
+        scores_np = np.array(scores, dtype=float) # Ensure float numpy array
+
+        # Handle case where all successful simulation scores are identical
+        # Use a tolerance for floating point comparison
+        if len(scores_np) > 0 and np.all(np.isclose(scores_np, scores_np[0])):
+            logger.info(f"All {len(scores_np)} successfully simulated actions resulted in approximately the same score ({scores_np[0]:.4f}). Choosing uniformly.")
+            # Use self.rng for random choice
+            return actions[self.rng.randint(0, len(actions))]
+
+        # Apply temperature and convert to probabilities using softmax
+        # Shift scores for numerical stability (subtracting max doesn't change softmax outcome)
+        scores_shifted = scores_np - np.max(scores_np)
+        exp_scores = np.exp(scores_shifted / self.temperature)
+
+        sum_exp_scores = np.sum(exp_scores)
+
+        # Check for invalid sum (e.g., all scores were -inf after shift, or resulted in NaN/inf)
+        if sum_exp_scores <= 0 or not np.isfinite(sum_exp_scores):
+             logger.warning(f"Sum of exponentiated scores ({sum_exp_scores}) is invalid. Falling back to uniform probabilities among successful simulations.")
+             probs = np.ones(len(actions)) / len(actions)
         else:
-            # Apply softmax with temperature
-            scores_temp = scores / self.temperature
-            exp_scores = np.exp(scores_temp - np.max(scores_temp))  # Numerical stability
-            probs = exp_scores / np.sum(exp_scores)
-        
-        # Ensure valid probability distribution
+             probs = exp_scores / sum_exp_scores
+             # Normalize probabilities to ensure they sum to 1, handling potential floating point inaccuracies
+             probs /= np.sum(probs)
+
+
+        # Ensure valid probability distribution before sampling
         if np.isnan(probs).any() or not np.isclose(np.sum(probs), 1.0):
-            logger.warning("Invalid probability distribution. Using uniform.")
+            logger.warning(f"Calculated probability distribution is invalid (sum={np.sum(probs)}). Using uniform.")
             probs = np.ones(len(actions)) / len(actions)
-            
-        # Sample an action based on probabilities
-        chosen_index = self.rng.choice(len(actions), p=probs)
-        selected_action = actions[chosen_index]
-        
+
+        # Sample an action based on probabilities using self.rng
+        try:
+            chosen_index = self.rng.choice(len(actions), p=probs)
+            selected_action = actions[chosen_index]
+            selected_score = scores[chosen_index] # Original score for logging
+        except ValueError as ve:
+             # This might happen if probs still don't sum exactly to 1 due to float issues
+             logger.warning(f"Error during weighted choice ({ve}). Falling back to uniform random choice among successful simulations.")
+             chosen_index = self.rng.randint(0, len(actions))
+             selected_action = actions[chosen_index]
+             selected_score = scores[chosen_index]
+
+
         rule_name = self.rules[selected_action.rule_idx].name
-        logger.info(f"Selected action with rule '{rule_name}' (score: {scores[chosen_index]:.4f})")
+        logger.info(f"Selected action (simulated) with rule '{rule_name}' (score: {selected_score:.4f}) using temperature {self.temperature}")
         return selected_action
     
     def _select_action_by_rule_random(self, env: MathEnv, candidate_actions: List[ValidAction]) -> Optional[ValidAction]:

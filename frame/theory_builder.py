@@ -557,8 +557,12 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
             module_logger.propagate = False
         
         try:
-            # Convert main_seed to int if it's a string to avoid type error
-            episode_logger.info(f"Episode {episode_num} worker started with seed {int(main_seed) + episode_num}")
+            # Record start time
+            start_time = time.time() 
+
+            # Get worker PID for logging
+            worker_pid = os.getpid()
+            episode_logger.info(f"Episode {episode_num} worker started (PID: {worker_pid}) with seed {int(main_seed) + episode_num}")
             
             # Setup RNG for this worker
             # Convert main_seed to int if it's a string to avoid type error
@@ -581,7 +585,11 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                     
                     # Set the global example verification timeout in entities module
                     from frame.knowledge_base.entities import set_example_verification_timeout
-                    set_example_verification_timeout(example_verification_timeout)
+                    # Increase timeout significantly from the default 0.01s
+                    # TODO: Make this configurable or tune based on typical verification time
+                    increased_verification_timeout = 0.2 
+                    set_example_verification_timeout(increased_verification_timeout)
+                    episode_logger.info(f"Set example verification timeout to {increased_verification_timeout} seconds (increased from config value {example_verification_timeout})")
             
             # Create components
             # 1. Create initial graph
@@ -746,6 +754,11 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
             # Close environment
             if hasattr(env, 'close'):
                 env.close()
+
+            # Calculate and log duration
+            end_time = time.time()
+            duration = end_time - start_time
+            episode_logger.info(f"Episode {episode_num} (PID: {worker_pid}) duration: {duration:.2f} seconds")
             
             # Extract top entity names for reporting
             try:
@@ -763,17 +776,28 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                 episode_logger.error(f"Error getting top entities: {e}")
                 top_entity_names = []
             
+            # --- Add timeout stats to results --- 
+            final_timeout_count = env.timeout_count if hasattr(env, 'timeout_count') else 0
+            final_total_steps = step # Total steps taken in the episode
+            # --- End Add timeout stats --- 
+            
             # Return results
             return {
                 "episode_num": episode_num,
                 "reward": episode_reward,
                 "status": "completed",
-                "total_steps": step,
+                "total_steps": final_total_steps, # Include total steps
+                "timeout_count": final_timeout_count, # Include timeout count
                 "successful_steps": successful_steps,
                 "failed_steps": failed_steps,
                 "no_new_entity_steps": no_new_entity_steps,
+                "duration_seconds": duration, # Add duration
                 "final_graph_path": final_graph_path,
                 "top_entity_names": top_entity_names,
+                "timeout_stats": {
+                    'total_timeouts': env.timeout_count, # Use value from env directly
+                    'timed_out_rules': env.timed_out_rules.copy() # Use value from env directly
+                },
                 "episode_dir": episode_dirs["episode_dir"],
                 "logs_dir": episode_dirs["logs_dir"],
                 "graphs_dir": episode_dirs["graphs_dir"],
@@ -789,7 +813,9 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
     except Exception as e:
         # Log error
         if 'episode_logger' in locals():
-            episode_logger.error(f"Episode {episode_num} failed: {e}\n{traceback.format_exc()}")
+            # Include PID in error log if possible
+            worker_pid = os.getpid() if 'worker_pid' not in locals() else worker_pid
+            episode_logger.error(f"Episode {episode_num} (PID: {worker_pid}) failed: {e}\n{traceback.format_exc()}")
         else:
             # Use logging.error here. It might go to a default root logger if episode logger failed.
             logging.error(f"Error in worker for episode {episode_num} before logger init: {e}")
@@ -819,7 +845,7 @@ class TheoryBuilderConfig:
     print_graph: bool = False
     check_duplicates: bool = False
     save_visualizations: bool = True
-    num_workers: int = 8
+    num_workers: int = 32
     episode_timeout_seconds: int = 10
     visualization_step_threshold: Optional[int] = None
     mark_best_episode: bool = True # Add new config flag
@@ -965,20 +991,23 @@ class TheoryBuilder:
             generation_failures = 0
             best_overall_avg_reward = float('-inf')
             best_function_index = -1
+            avg_rewards_per_function = [] # To calculate std dev of averages
 
             for res in overall_results:
                 status = res.get("status", "unknown")
                 avg_rew = res.get("avg_reward", 0.0)
+                std_dev = res.get("reward_std_dev", 0.0) # Get std dev
                 num_completed = res.get("completed_episodes", 0)
                 num_failed = res.get("failed_episodes", 0)
                 num_timeout = res.get("timeout_episodes", 0)
                 
-                logging.info(f"Function {res['function_index'] + 1}: Status={status}, Avg Reward={avg_rew:.4f}, Completed={num_completed}, Failed={num_failed}, Timeout={num_timeout}")
+                logging.info(f"Function {res['function_index'] + 1}: Status={status}, Avg Reward={avg_rew:.4f}, Std Dev={std_dev:.4f}, Completed={num_completed}, Failed={num_failed}, Timeout={num_timeout}")
                 
                 if status == "evaluation_completed":
                     total_completed += num_completed
                     # Use the total reward for the function to calculate overall average correctly
                     total_reward_across_all += res.get("total_reward", 0.0) 
+                    avg_rewards_per_function.append(avg_rew) # Collect average reward
                     if avg_rew > best_overall_avg_reward:
                          best_overall_avg_reward = avg_rew
                          best_function_index = res['function_index']
@@ -986,9 +1015,12 @@ class TheoryBuilder:
                      generation_failures += 1
 
             overall_avg_reward = total_reward_across_all / total_completed if total_completed > 0 else 0.0
+            std_dev_of_avg_rewards = np.std(avg_rewards_per_function) if len(avg_rewards_per_function) > 0 else 0.0 # Calculate std dev of averages
+            
             logging.info(f"Total Functions Generated: {self.config.num_interestingness_to_generate - generation_failures}/{self.config.num_interestingness_to_generate}")
             logging.info(f"Total Completed Episodes (across all successful evaluations): {total_completed}")
             logging.info(f"Overall Average Reward (across all completed episodes): {overall_avg_reward:.4f}")
+            logging.info(f"Std Dev of Average Rewards (across functions): {std_dev_of_avg_rewards:.4f}") # Log std dev of averages
             if best_function_index != -1:
                  logging.info(f"Best Performing Function Index: {best_function_index + 1} (Avg Reward: {best_overall_avg_reward:.4f})")
             
@@ -1015,11 +1047,13 @@ class TheoryBuilder:
             end_time = time.time()
             logging.info(f"Standard run completed in {end_time - start_time:.2f} seconds")
             logging.info(f"Average reward: {standard_results['avg_reward']:.4f}")
+            logging.info(f"Reward std dev: {standard_results['reward_std_dev']:.4f}") # Log std dev
             logging.info(f"Completed: {standard_results['completed_episodes']}, Failed: {standard_results['failed_episodes']}, Timeout: {standard_results['timeout_episodes']}")
             
             # Also mark the best episode globally in standard mode, ONLY IF more than one episode was run AND marking is enabled
             if self.config.mark_best_episode and self.config.num_episodes > 1 and standard_results.get("best_episode_details"):
-                self._mark_best_episode_global(standard_results["best_episode_details"])
+                pass # TODO(George; 4/24): This is buggy, I'm just leaving it out for now.
+                # self._mark_best_episode_global(standard_results["best_episode_details"])
             elif not self.config.mark_best_episode:
                 logging.info("Skipping global best episode marking as mark_best_episode is False.")
             elif self.config.num_episodes <= 1:
@@ -1048,10 +1082,11 @@ class TheoryBuilder:
             A dictionary containing aggregated results for this function's evaluation run.
         """
         total_reward_for_func = 0
-        
+                
         # Track best episode information *for this function evaluation*
         best_episode_reward = float('-inf')
         best_episode_result_local = None # Stores the full result dict of the best episode
+        
         
         # Prepare arguments for each worker process for this function
         worker_args_list = []
@@ -1084,6 +1119,9 @@ class TheoryBuilder:
         pool_size = min(self.config.num_workers, num_episodes_to_run) 
         logging.info(f"(Eval Func {function_index+1}) Using {pool_size} workers for {num_episodes_to_run} episodes.")
 
+        # List to store rewards from completed episodes
+        completed_episode_rewards = []
+
         # Ensure the pool context manager is used correctly
         try:
             with multiprocessing.Pool(processes=pool_size) as pool:
@@ -1098,7 +1136,24 @@ class TheoryBuilder:
                         results.append(result)
                         # Check status from result dict
                         status = result.get("status", "unknown")
-                        logging.info(f"(Eval Func {function_index+1}) Episode {local_episode_index + 1}/{num_episodes_to_run} (Global: {global_ep_num}) finished with status: {status}.")
+                        # Modify log message based on status
+                        log_message = f"(Eval Func {function_index+1}) Episode {local_episode_index + 1}/{num_episodes_to_run} (Global: {global_ep_num}) finished with status: {status}"
+                        if status == "completed":
+                            reward = result.get("reward", 0.0)
+                            duration = result.get("duration_seconds", -1.0) # Get duration, default to -1 if missing
+                            log_message += f" and reward: {reward:.4f} in {duration:.2f}s"
+                        # Log to the main process logger
+                        logging.info(log_message + '.') # Add period at the end
+                        
+                        # --- Check Timeout Threshold --- 
+                        if status == "completed":
+                            total_steps = result.get('total_steps', 0)
+                            timeout_count = result.get('timeout_count', 0)
+                            if total_steps > 0 and (timeout_count / total_steps) > 0.25:
+                                timeout_percentage = (timeout_count / total_steps) * 100
+                                # Use the main logger (logging.error) for top-level visibility
+                                logging.error(f"Episode {global_ep_num} exceeded timeout threshold: {timeout_count}/{total_steps} ({timeout_percentage:.1f}%) rules timed out. This is indicative of a problem somewhere.")
+                        # --- End Check Timeout Threshold --- 
 
                     except multiprocessing.TimeoutError:
                         logging.error(f"(Eval Func {function_index+1}) Episode {local_episode_index + 1} (Global: {global_ep_num}) timed out after {self.config.episode_timeout_seconds} seconds")
@@ -1251,6 +1306,7 @@ class TheoryBuilder:
                 reward = result.get("reward", 0.0)
                 total_reward_for_func += reward
                 episode_stats.append(result)
+                completed_episode_rewards.append(reward) # Store reward
                 
                 # Check if this is the best episode *for this function run*
                 if reward > best_episode_reward:
@@ -1280,11 +1336,15 @@ class TheoryBuilder:
         # Calculate average reward for this function run
         avg_reward = total_reward_for_func / completed_episodes if completed_episodes > 0 else 0.0
         
+        # Calculate standard deviation of rewards
+        reward_std_dev = np.std(completed_episode_rewards) if completed_episodes > 0 else 0.0
+        
         # --- Log summary for this specific function evaluation ---
         logging.info(f"--- Evaluation Summary for Function {function_index + 1} ---")
         logging.info(f"Base Directory: {base_output_dir}")
         logging.info(f"Policy Config Used: {policy_config}") # Log the config used for this eval
         logging.info(f"Average Reward: {avg_reward:.4f}")
+        logging.info(f"Reward Std Dev: {reward_std_dev:.4f}") # Log std dev
         logging.info(f"Total Reward: {total_reward_for_func:.4f}")
         logging.info(f"Completed Episodes: {completed_episodes}")
         logging.info(f"Failed Episodes: {failed_episodes}")
@@ -1307,6 +1367,7 @@ class TheoryBuilder:
             "completed_episodes": completed_episodes,
             "failed_episodes": failed_episodes,
             "timeout_episodes": timeout_episodes,
+            "reward_std_dev": reward_std_dev, # Add std dev to results
             "best_episode_reward": best_episode_reward if best_episode_result_local else float('-inf'),
             "best_episode_details": best_episode_result_local, # Contains paths updated by _mark_best_episode_local
             "individual_results": episode_stats # List of dicts for completed episodes
@@ -1436,7 +1497,7 @@ class TheoryBuilder:
         print_graph = False
         check_duplicates = False
         save_visualizations = True
-        num_workers = 8
+        num_workers = 32
         episode_timeout_seconds = 15
         visualization_step_threshold = None
         # Defaults for N x M mode

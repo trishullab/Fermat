@@ -17,6 +17,9 @@ echo "Using prompt template directory: $PROMPT_TEMPLATE_DIR"
 
 # Run the experiment with the generated interestingness config
 python -m frame.theory_builder \
-  --config-name succ_zero_generated_interestingness_experiment
+  --config-name succ_zero_generated_interestingness_experiment \
+  experiment.num_episodes=20 \
+  experiment.num_workers=8 \
+  experiment.num_interestingness_to_generate=2 
 
 echo "Experiment completed!" 

@@ -11,8 +11,8 @@ defaults:
 experiment:
   name: "succ_zero_multi_generated_interestingness_eval"
   description: "Generate N interestingness functions and evaluate each M times, starting from successor and zero."
-  max_steps: 5
-  num_episodes: 5
+  max_steps: 80
+  num_episodes: 20
   num_workers: 8
   seed: ${oc.env:RANDOM_SEED,12345}
 
@@ -35,16 +35,6 @@ policy:
     interestingness_function_path: ""
     action_selection_params:
       simulation_limit: 20
-
-# Initial state configuration
-initial_state:
-  _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
-  name: "succ_zero_initial"
-  description: "Initial knowledge graph with just Zero and Successor function"
-  import_from: "frame.productions.concepts.map_iterate"
-  concepts:
-    - zero_concept
-    - create_successor_concept
 
 # Production Rules configuration (Explicitly added for manual loading via OmegaConf.load)
 production_rules:

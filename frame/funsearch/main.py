@@ -70,12 +70,12 @@ class FunSearchManager:
             raise ValueError("Missing required configuration key: 'tb_config_path' must be provided.")
         self.tb_config_path = self.cfg.tb_config_path
         
-        # Set up output directory
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        self.output_dir = Path(self.cfg.output_directory) / f"run_{timestamp}"
-        os.makedirs(self.output_dir, exist_ok=True)
+        # Set up output directory using Hydra's working directory
+        self.output_dir = Path(os.getcwd())
+        logger.info(f"Using Hydra run directory as main output directory: {self.output_dir}")
+        # No need to create self.output_dir, Hydra handles it.
         
-        # Set up logging
+        # Set up logging within the Hydra directory
         log_file = self.output_dir / "funsearch.log"
         logging.basicConfig(
             level=logging.DEBUG,
@@ -107,7 +107,7 @@ class FunSearchManager:
         self.setup_abstraction() # Determine if abstraction is enabled
         self.abstractions_dir = None # Initialize as None
         if self.abstraction_enabled:
-            # Create dedicated directory for abstraction files
+            # Create dedicated directory for abstraction files within the run directory
             self.abstractions_dir = self.output_dir / 'abstractions'
             os.makedirs(self.abstractions_dir, exist_ok=True)
             logger.info(f"Abstraction files will be stored in: {self.abstractions_dir}")
@@ -318,7 +318,7 @@ class FunSearchManager:
             # Ensure the path exists relative to the original execution directory if needed
             # Hydra might resolve it automatically, but manual check can help debugging
             if not os.path.isabs(base_config_path):
-                 # Assuming the path in funsearch_low.yaml is relative to the project root 
+                 # Assuming the path in low.yaml is relative to the project root 
                  # or where the script was launched from. Hydra usually handles this.
                  pass # Rely on Hydra/OmegaConf path resolution for now.
                  
@@ -329,14 +329,19 @@ class FunSearchManager:
             loaded_base_cfg = omegaconf.OmegaConf.load(base_config_path)
             logger.info("Successfully loaded base TheoryBuilder config.")
 
-            # Instantiate the sandbox, passing the abstractions dir path
+            # Read the visualization flag from the main config
+            save_visualizations_flag = self.cfg.frame.get('save_eval_visualizations', False)
+            logger.info(f"Sandbox will be configured with save_visualizations={save_visualizations_flag}")
+
+            # Instantiate the sandbox, passing the abstractions dir path and visualization flag
             self.sandbox = TheoryBuilderSandbox(
                 base_cfg_fragment=loaded_base_cfg, 
                 episodes=self.cfg.frame.evaluation_episodes_M,
-                evals_base_dir=self.output_dir / "evaluations",
-                main_run_output_dir=self.output_dir, 
+                evals_base_dir=self.output_dir / "evaluations", # Place evaluations inside Hydra run dir
+                main_run_output_dir=self.output_dir, # Pass the Hydra run dir
                 prompt_yaml_path=self.cfg.prompt_yaml_path,
-                abstractions_dir_path=abstractions_dir_path # Pass the path
+                abstractions_dir_path=abstractions_dir_path, # Pass the path
+                save_visualizations=save_visualizations_flag # Pass the flag
             )
             logger.info("TheoryBuilder sandbox initialized.")
         except FileNotFoundError as fnf:
@@ -381,7 +386,12 @@ class FunSearchManager:
         
         # Also save a timestamped copy in the output directory
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        timestamped_path = self.output_dir / f"programs_db_{timestamp}.pkl"
+        
+        # Create dedicated subdirectory for backups
+        backup_subdir = self.output_dir / "database_backups"
+        os.makedirs(backup_subdir, exist_ok=True)
+        
+        timestamped_path = backup_subdir / f"programs_db_{timestamp}.pkl"
         save_database(self.programs_db, timestamped_path)
     
     def run(self, iterations: int = 10):
@@ -430,7 +440,6 @@ class FunSearchManager:
             self.save_database()
             logger.info("FunSearch process completed")
             # Show the best program found overall
-            logger.info("Displaying best program found during the FunSearch Experiment:")
             self.show_best_program()
             # Log final abstraction summary
             self._log_final_abstraction_summary()
@@ -439,6 +448,7 @@ class FunSearchManager:
         """Print the best program found so far."""
         best_reward = float('-inf')
         best_code = None
+        best_island_id = -1 # Initialize best island ID
         
         # This is a mock if funsearch is not available
         if not FUNSEARCH_AVAILABLE or not hasattr(self.programs_db, '_best_program_per_island'):
@@ -452,9 +462,10 @@ class FunSearchManager:
              if program_obj and score > best_reward:
                  best_reward = score
                  best_code = str(program_obj) # Convert Function object to string
+                 best_island_id = island_id # Store the island ID
         
         if best_code:
-            logger.info(f"Best program so far (reward={best_reward}):")
+            logger.info(f"Best program so far (found in island {best_island_id}, reward={best_reward}):")
             logger.info("-" * 40)
             logger.info(best_code)
             logger.info("-" * 40)
@@ -468,7 +479,11 @@ class FunSearchManager:
         Args:
             iteration: Current iteration number
         """
-        checkpoint_file = self.output_dir / f"checkpoint_{iteration}.txt"
+        # Create checkpoints subdirectory if it doesn't exist
+        checkpoints_dir = self.output_dir / "checkpoints"
+        os.makedirs(checkpoints_dir, exist_ok=True)
+        
+        checkpoint_file = checkpoints_dir / f"checkpoint_{iteration}.txt"
         with open(checkpoint_file, 'w') as f:
             f.write(f"FunSearch checkpoint at iteration {iteration}\n")
             f.write(f"Timestamp: {datetime.now().isoformat()}\n")
@@ -476,18 +491,70 @@ class FunSearchManager:
             # Get stats from ProgramsDatabase
             num_programs_in_db = 0
             best_overall_reward = float('-inf')
+            best_overall_program_code = None
+            best_overall_island_id = -1
+            
             if hasattr(self.programs_db, '_islands'):
                  num_programs_in_db = sum(island._num_programs for island in self.programs_db._islands)
                  # Best reward is tracked per island, find the max
                  if self.programs_db._best_score_per_island:
                      best_overall_reward = max(self.programs_db._best_score_per_island)
+                     # Find the island and program corresponding to the best overall reward
+                     for island_id, score in enumerate(self.programs_db._best_score_per_island):
+                          if score == best_overall_reward:
+                              program_obj = self.programs_db._best_program_per_island[island_id]
+                              if program_obj:
+                                   best_overall_program_code = str(program_obj)
+                                   best_overall_island_id = island_id
+                                   break # Found the first best, stop searching
             
             f.write(f"Number of programs in database: {num_programs_in_db}\n")
             
             if best_overall_reward > float('-inf'):
-                f.write(f"Best reward so far: {best_overall_reward}\n")
+                f.write(f"Best OVERALL reward so far: {best_overall_reward} (found in Island {best_overall_island_id})\n")
+                f.write("Best Overall Program Code:\n")
+                f.write("-" * 20 + "\n")
+                f.write(best_overall_program_code if best_overall_program_code else "(Code not available)")
+                f.write("\n" + "-" * 20 + "\n")
+                # Add note about visualization location
+                f.write("Note: Detailed evaluation logs and visualizations for the episode that generated this program")
+                f.write(f" *should* be located within the 'evaluations/island_{best_overall_island_id}/iteration_X/eval_Y' subdirectory")
+                f.write(" structure, where X and Y depend on when this specific program was evaluated.\n")
             else:
                 f.write("No evaluated programs recorded yet\n")
+                
+            # --- Per-Island Details ---
+            f.write("\n--- Per-Island Best Programs and Rewards ---")
+            num_islands = self.cfg.programs_database.num_islands
+            for island_id in range(num_islands):
+                f.write(f"\n--- Island {island_id} ---")
+                
+                # Get best score for this island
+                best_island_score = self.programs_db._best_score_per_island[island_id]
+                if best_island_score > float('-inf'):
+                    f.write(f"\nBest Reward: {best_island_score}")
+                else:
+                    f.write("\nBest Reward: (None recorded yet)")
+                
+                # Get best program code for this island
+                program_obj = self.programs_db._best_program_per_island[island_id]
+                if program_obj:
+                    try:
+                        code_str = str(program_obj)
+                        f.write("\nBest Program Code:\n")
+                        f.write("-" * 20 + "\n")
+                        f.write(code_str)
+                        f.write("\n" + "-" * 20 + "\n")
+                    except Exception as e:
+                        f.write(f"\nBest Program Code: (Error converting to string: {e})\n")
+                else:
+                    f.write("\nBest Program Code: (None recorded yet)\n")
+                    
+                # Add note about visualization location for this island's best
+                f.write("Note: Visualizations for this island's best program's evaluation episode")
+                f.write(" *should* be within the corresponding 'evaluations/island_{island_id}/iteration_X/eval_Y' subdirectory.\n")
+            f.write("\n--- End Per-Island Details ---")
+            # --- End Per-Island Details ---
 
     def setup_abstraction(self):
         """Initializes abstraction-related configurations and prompts."""
@@ -645,7 +712,7 @@ class FunSearchManager:
         end_time = time.time()
         logger.info(f"Concurrent abstraction step finished in {end_time - start_time:.2f} seconds.")
 
-@hydra.main(config_path="../configs/funsearch", config_name="funsearch_low")
+@hydra.main(config_path="../configs/funsearch", config_name="low")
 def main(cfg: DictConfig):
     """
     Main entry point for the FunSearch process.

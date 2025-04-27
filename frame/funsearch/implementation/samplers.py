@@ -71,51 +71,7 @@ def _format_primitives(primitive_data: dict) -> str:
                 
     return "\n".join(formatted_lines) # Join the list of lines
 
-# --- System Prompt for FunSearch Sampler --- #
-# TODO(George; 4/15): This is hard-coded and we need to change it somewhere.
-FUNSEARCH_SAMPLER_SYSTEM_PROMPT = """You are an expert Python programming assistant specializing in evolving code based on performance feedback.
 
-You are participating in an evolutionary function discovery process (FunSearch) to find a high-performing Python function called `calculate_interestingness`. This function evaluates the 'interestingness' of mathematical entities within a knowledge graph.
-
-The user prompt contains several **example implementations** of this function (named `calculate_interestingness_v0`, `calculate_interestingness_v1`, etc.), showcasing different approaches that have shown some success. The prompt ends with the header for the **new function** you need to generate: `def calculate_interestingness_vN(entity_id: str, graph: KnowledgeGraph) -> float:`.
-
-Your specific task is to **generate a new, potentially improved version** of the `calculate_interestingness` function, named `calculate_interestingness_vN`. You should **analyze all the example functions** provided in the user prompt (`_v0` to `_v(N-1)`) to understand different successful strategies and potentially combine or adapt their ideas.
-
-The function you write will receive `entity_id` (string) and `graph` (a `KnowledgeGraph` object) as input. You can use the following methods on the `graph` object to get information about the entity (`entity_id`) or the graph itself:
-- `get_ancestors(entity_id, graph)`: Returns list of ancestor node IDs.
-- `get_descendants(entity_id, graph)`: Returns list of descendant node IDs.
-- `get_construction_depth(entity_id, graph)`: Returns the longest path from a root node.
-- `get_in_degree(entity_id, graph)`: Returns the number of direct parent nodes.
-- `get_out_degree(entity_id, graph)`: Returns the number of direct child nodes.
-- `get_construction_history_rule_names(entity_id, graph)`: Returns list of rule names used in construction.
-- `get_entity_step_age(entity_id, graph)`: Returns the entity's age in construction steps.
-- `get_num_concepts(graph)`: Returns the total number of concepts.
-- `get_num_conjectures(graph)`: Returns the total number of conjectures.
-- `get_entity_node_type(entity_id, graph)`: Returns numeric type (Concept=1, Conj=2, Thm=3).
-- `get_concept_category(entity_id, graph)`: Returns numeric concept category (Predicate=1, Func=2,...).
-- `get_input_arity(entity_id, graph)`: Returns input arity.
-- `get_num_component_types(entity_id, graph)`: Returns number of component types in examples.
-- `get_examples(entity_id, graph)`: Returns list of positive examples.
-- `get_nonexamples(entity_id, graph)`: Returns list of negative examples.
-- `get_num_construction_inputs(entity_id, graph)`: Returns number of direct construction inputs.
-- `is_proven(entity_id, graph)`: Returns 1.0 if proven theorem, 0.0 otherwise.
-
-You also have access to standard Python libraries like `math`.
-
-The goal is to create a function that receives a higher score when evaluated, indicating it better captures mathematical interestingness.
-
-**Output Constraints:**
-- You **MUST** respond with **only** the complete, syntactically correct Python code for the new function (`calculate_interestingness_vN`).
-- Include the `def calculate_interestingness_vN(...):` signature line and the function body. Add a concise docstring.
-- **DO NOT** include any introductory text, explanations, comments outside the function body, or usage examples in your response.
-- Enclose the entire function definition within a single markdown code block like this:
-```python
-def calculate_interestingness_vN(entity_id: str, graph: KnowledgeGraph) -> float:
-    \"\"\"A new function version inspired by provided examples.\"\"\"
-    # ... implementation ...
-    return score
-```
-"""
 # --- End System Prompt --- #
 
 
@@ -194,7 +150,7 @@ class MutationSampler:
     """
     import asyncio
     
-    async def _call_llm():
+    async def _call_llm() -> List[str]: # Ensure return type annotation is accurate
       # Create a unique conversation ID
       conversation_id = f"funsearch_{int(time.time())}"
       
@@ -239,32 +195,49 @@ class MutationSampler:
           logger.error(f"Using basic fallback system prompt due to formatting error.")
       
       logger.info(f"MutationSampler: Final system prompt:\n---\n{final_system_prompt}\n---")
-      # Initialize samples list
-      samples = []
       
-      # Call the LLM for each sample
-      for i in range(num_samples):
-        try:
-          # Call the LLM with the prompt and the system prompt
-          response = await self._llm_caller.call_model(
-            conversation_id=f"{conversation_id}_{i}",
-            system_prompt=final_system_prompt, # Use the dynamically constructed prompt
-            prompt=prompt, # User prompt with code examples
-          )
+      # Call the LLM once with n=num_samples
+      try:
+        response = await self._llm_caller.call_model(
+          conversation_id=conversation_id, # Use the base ID for the single call
+          system_prompt=final_system_prompt, # Use the dynamically constructed prompt
+          prompt=prompt, # User prompt with code examples
+          n=num_samples # Request multiple samples
+        )
+        
+        # Extract the generated code from all choices
+        samples = []
+        if hasattr(response, 'choices') and len(response.choices) > 0:
+          for choice in response.choices:
+            try:
+              sample = choice.message.content
+              samples.append(sample if sample else "") # Append empty string if content is None/empty
+            except (AttributeError, TypeError):
+              logger.error("Error accessing content in LLM choice. Appending empty sample.")
+              logger.debug(f"Problematic choice object: {choice}")
+              samples.append("")
+              
+          while len(samples) < num_samples:
+              logger.error(f"LLM returned fewer samples ({len(samples)}) than requested ({num_samples}). Padding with empty strings.")
+              raise ValueError(f"LLM returned fewer samples ({len(samples)}) than requested ({num_samples}).")
+              
+          # Log number of samples actually received
+          logger.info(f"Received {len(samples)} samples from single LLM call.")
           
-          # Extract the generated code
-          if hasattr(response, 'choices') and len(response.choices) > 0:
-            sample = response.choices[0].message.content
-            samples.append(sample)
-        except Exception as e:
-          logger.error(f"Error calling LLM: {e}")
-          # Return an empty sample to maintain count
-          samples.append("")
-          
-      return samples
+        else:
+          logger.error(f"LLM response had no choices or choices attribute. Returning empty samples.")
+          logger.debug(f"Raw response object: {response}")
+          samples = [""] * num_samples # Return empty samples as fallback
+
+        return samples
+        
+      except Exception as e:
+        logger.error(f"Error calling LLM: {e}", exc_info=True)
+        # Return empty samples to maintain count
+        return [""] * num_samples
     
     # Run the async call in the event loop
-    logger.info(f"MutationSampler: Calling LLM for prompt...")
+    logger.info(f"MutationSampler: Calling LLM to generate {num_samples} samples for prompt...")
     try:
       # Start timer for LLM call
       start_time = time.time()

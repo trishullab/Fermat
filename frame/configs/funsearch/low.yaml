@@ -29,6 +29,7 @@ tb_config_path: "${hydra:runtime.cwd}/frame/configs/succ_zero_generated_interest
 frame: 
   evaluation_episodes_M: 1 # Reduced episodes count (M)
   evaluation_timeout_seconds: 300 # Reduced timeout to 5 minutes
+  save_eval_visualizations: true # Flag to enable visualizations during evaluation
 
 # Template/Specification File
 spec_path: "${hydra:runtime.cwd}/frame/funsearch/interestingness_spec.py"

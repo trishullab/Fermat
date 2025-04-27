@@ -1,9 +1,10 @@
-# Experiment config for running with standard policy (concept_biased_random)
+# Experiment config for running with all-zero interestingness function
 # Inherits from the base succ_zero configuration
 
 defaults:
   - succ_zero_base  # Inherit from base
   - _self_  # Allow this config to override base values
+  - theory_building/policy: heuristic  # Using the heuristic policy
   - override hydra/job_logging: default
   - override hydra/hydra_logging: default
 
@@ -15,20 +16,14 @@ experiment:
 
 # Policy configuration override
 policy:
-  _target_: frame.policies.concept_biased_random_policy.ConceptBiasedRandomPolicy
-  type: concept_biased_random
+  _target_: frame.policies.interestingness_guided_policy.InterestingnessGuidedPolicy
+  type: interestingness_guided
   params:
-    temperature: 1.0
-
-# Initial state configuration
-initial_state:
-  _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
-  name: "succ_zero_initial"
-  description: "Initial knowledge graph with just Zero and Successor function"
-  import_from: "frame.productions.concepts.map_iterate"
-  concepts:
-    - "zero_concept"
-    - "create_successor_concept"
+    concept_selection: INTERESTINGNESS
+    top_k_concepts: 5
+    temperature: 1.5
+    action_selection: RULE_BASED_RANDOM
+    interestingness_function_path: "" #"/home/gtsoukal/Projects/FRAME/frame/interestingness/learning/generated_programs/all_zero.py"
 
 # Logging configuration
 logging:

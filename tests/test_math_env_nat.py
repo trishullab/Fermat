@@ -30,12 +30,7 @@ from frame.knowledge_base.entities import (
     Conjecture,
 )
 from frame.knowledge_base.demonstrations import is_prime
-from frame.productions.concepts.map_iterate import (
-    MapIterateRule,
-    create_successor_concept,
-    one_concept,
-    zero_concept,
-)
+from frame.productions.concepts.map_iterate import MapIterateRule
 from frame.productions.concepts.compose import ComposeRule
 from frame.productions.concepts.negate import NegateRule
 from frame.productions.concepts.exists import ExistsRule
@@ -48,6 +43,7 @@ from frame.productions.conjectures.equivalence import EquivalenceRule
 from frame.productions.conjectures.implication import ImplicationRule
 from frame.productions.conjectures.nonexistence import NonexistenceRule
 from frame.productions.conjectures.exclusivity import ExclusivityRule
+from frame.knowledge_base.initial_concepts import create_successor_concept, zero_concept, one_concept
 from frame.policies.base import Policy
 from frame.productions.base import ProductionRule
 

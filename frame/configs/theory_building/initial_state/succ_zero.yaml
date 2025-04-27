@@ -1,0 +1,11 @@
+# Initial state: Successor and Zero
+
+_target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
+name: "succ_zero_initial"
+description: "Initial knowledge graph with just Zero and Successor function"
+
+# Import settings
+import_from: "frame.knowledge_base.initial_concepts"
+concepts:
+  - "create_zero_concept"
+  - "create_successor_concept" 
