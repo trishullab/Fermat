@@ -14,12 +14,11 @@ BoundedParams:
 
 Expr:
     ArithExpr
-|   LogicalExpr
 |   None;
 
 PredExpr:
-    This
-|   LogicalExpr;
+   LogicalExpr
+|  None;
 
 PredicateDeclarations:
     PredicateDeclaration

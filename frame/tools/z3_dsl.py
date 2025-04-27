@@ -27,6 +27,7 @@ class Z3ComposableDslParseNode(ABC):
         self._children : typing.List[typing.Optional['Z3ComposableDslParseNode']] = []
         self.parent = None
         self._program_code = None
+        self._parent_executable : typing.Optional[Z3Program] = None
 
     @property
     def children(self) -> typing.List[typing.Optional['Z3ComposableDslParseNode']]:
@@ -42,7 +43,13 @@ class Z3ComposableDslParseNode(ABC):
         return self._program_code
     
     def smt2(self) -> str:
-        return self.dsl()
+        raise NotImplementedError("This method should be implemented in the subclass")
+    
+    def return_pred(self) -> str:
+        raise NotImplementedError("This method should be implemented in the subclass")
+    
+    def return_expr(self) -> str:
+        raise NotImplementedError("This method should be implemented in the subclass")
 
     def __str__(self):
         return self.dsl()
@@ -97,6 +104,16 @@ class SingleNode(Z3ComposableDslParseNode):
     @property
     def params(self) -> int:
         return self._children[0].params
+    
+    def run(self) -> Z3DslRunResult:
+        assert len(self._children) == 1, "Compiler Bug: Invalid single node"
+        assert isinstance(self._children[0], Z3ComposableDslParseNode), "Compiler Bug: Invalid single node"
+        return self._children[0].run()
+    
+    def smt2(self):
+        assert len(self._children) == 1, "Compiler Bug: Invalid single node"
+        assert isinstance(self._children[0], Z3ComposableDslParseNode), "Compiler Bug: Invalid single node"
+        return self._children[0].smt2()
 
 class LeafNode(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'LeafNode':
@@ -130,6 +147,36 @@ class LeafNode(Z3ComposableDslParseNode):
 
     def add_child(self, child):
         raise Exception("Compiler Bug: Leaf node should not have any children")
+
+    def smt2(self) -> str:
+        assert len(self._children) == 0, "Leaf node should not have any children"
+        if isinstance(self.value, str):
+            assert len(self.value) > 0, "Leaf node value should not be empty"
+            return self.value
+        elif isinstance(self.value, int):
+            return str(self.value)
+        else:
+            raise Exception("Compiler Bug: Invalid leaf node value")
+
+    def return_expr(self) -> str:
+        assert len(self._children) == 0, "Leaf node should not have any children"
+        if isinstance(self.value, str):
+            assert len(self.value) > 0, "Leaf node value should not be empty"
+            return self.value
+        elif isinstance(self.value, int):
+            return str(self.value)
+        else:
+            raise Exception("Compiler Bug: Invalid leaf node value")
+    
+    def return_pred(self) -> str:
+        assert len(self._children) == 0, "Leaf node should not have any children"
+        if isinstance(self.value, str):
+            assert len(self.value) > 0, "Leaf node value should not be empty"
+            return self.value
+        elif isinstance(self.value, int):
+            return str(self.value)
+        else:
+            raise Exception("Compiler Bug: Invalid leaf node value")
 
 class UnboundedParams(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'UnboundedParams':
@@ -203,6 +250,25 @@ class FunctionDeclarations(Z3ComposableDslParseNode):
             return function_declarations
         else:
             raise Exception("Compiler Bug: Invalid function declaration")
+    
+    def smt2(self):
+        if len(self._children) == 0:
+            return ""
+        else:
+            fun_decls = []
+            for child in self._children:
+                assert isinstance(child, FunctionDeclaration), "Compiler Bug: Invalid function declaration"
+                assert isinstance(child.sub_program, Z3Program), "Compiler Bug: Invalid function declaration"
+                assert isinstance(child.sub_program.name, str), "Compiler Bug: Invalid function declaration"
+                fun_name = child.sub_program.name
+                sub_program_expr = child.sub_program.return_expr()
+                assert isinstance(sub_program_expr, str), "Compiler Bug: Invalid function declaration"
+                assert len(sub_program_expr) > 0, "Compiler Bug: Invalid function declaration"
+                num_params = child.sub_program.params
+                parameter_list = " ".join([f"(x_{idx} Int)" for idx in range(num_params)])
+                decl_template = f"(define-fun {fun_name} ({parameter_list}) Int {sub_program_expr})"
+                fun_decls.append(decl_template)
+            return "\n".join(fun_decls)
 
 class PredicateDeclarations(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'PredicateDeclarations':
@@ -224,88 +290,45 @@ class PredicateDeclarations(Z3ComposableDslParseNode):
             return predicate_declarations
         else:
             raise Exception("Compiler Bug: Invalid predicate declaration")
+    
+    def smt2(self):
+        if len(self._children) == 0:
+            return ""
+        else:
+            pred_decls = []
+            for child in self._children:
+                assert isinstance(child, PredicateDeclaration), "Compiler Bug: Invalid predicate declaration"
+                assert isinstance(child.sub_program, Z3Program), "Compiler Bug: Invalid predicate declaration"
+                assert isinstance(child.sub_program.name, str), "Compiler Bug: Invalid predicate declaration"
+                pred_name = child.sub_program.name
+                sub_program_pred = child.sub_program.return_pred()
+                assert isinstance(sub_program_pred, str), "Compiler Bug: Invalid predicate declaration"
+                assert len(sub_program_pred) > 0, "Compiler Bug: Invalid predicate declaration"
+                num_params = child.sub_program.params
+                parameter_list = " ".join([f"(x_{idx} Int)" for idx in range(num_params)])
+                decl_template = f"(define-fun {pred_name} ({parameter_list}) Bool {sub_program_pred})"
+                pred_decls.append(decl_template)
+            return "\n".join(pred_decls)
 
 class Expr(SingleNode):
-    pass
+    def return_expr(self):
+        assert len(self._children) == 1, "Compiler Bug: Invalid expr"
+        assert isinstance(self._children[0], Z3ComposableDslParseNode), "Compiler Bug: Invalid expr"
+        if isinstance(self._children[0], LeafNode):
+            if self._children[0].value == "None":
+                error_code_str = self._children[0]._program_code
+                raise Exception("Runtime Error: The arithmetic program {} returns None".format(error_code_str))
+        return self._children[0].return_expr()
 
-class PredExpr(Z3ComposableDslParseNode):
-    def to_z3(self, **var_map) -> str:
-        assert len(self._children) == 6 or len(self._children) == 1, "Compiler Bug: Invalid special quantifier logical expr"
-        if len(self._children) == 1:
-            this_node = self._children[0]
-            assert isinstance(this_node, LeafNode), f"Compiler Bug: Special quantifier logical expr should have a LeafNode, but got {type(this_node)}"
-            assert this_node.value == "This", f"Compiler Bug: Special quantifier logical expr should be this, but got {this_node.value}"
-            var_node = None
-            var = None
-        else:
-            var_node = self._children[2]
-            assert isinstance(var_node, LeafNode), f"Compiler Bug: Special quantifier logical expr should have a LeafNode, but got {type(var_node)}"
-            var = self._children[2].to_z3(**var_map)
-        assert self.parent is not None and self.parent.parent is not None, "Compiler Bug: Special quantifier logical expr parent should not be None"
-        grand_parent: Z3Program = self.parent.parent
-        assert isinstance(grand_parent, Z3Program), f"Compiler Bug: Special quantifier logical expr parent should be a Z3Program, but got {type(self.parent)}"
-        assert len(grand_parent.children) == 7, f"Compiler Bug: Z3 program should have 7 children, but got {len(grand_parent.children)}"
-        expr = grand_parent.children[2]
-        assert isinstance(expr, Expr), f"Compiler Bug: Special quantifier logical expr parent should be an Expr, but got {type(expr)}"
-        if var is not None:
-            quant_node = self._children[0]
-            assert isinstance(quant_node, LeafNode), f"Compiler Bug: Special quantifier logical expr should be a LeafNode, but got {type(self._children[0])}"
-            child_type = quant_node.value
-            assert child_type in ["ForAll", "Exists"], f"Compiler Bug: Special quantifier logical expr should be ForAll or Exists, but got {child_type}"
-            nat_sat_bool = "=>" if child_type == "ForAll" else "and"
-            # Make sure that the var is bounded
-            if var_node.value in var_map:
-                raise Exception(f"Runtime Error: Variable named \"{var}\" is not a free variable, as it used in {child_type} quantifier, and cannot be bounded via the variable map")
-            # Make sure that the var is bounded is declared
-            if var not in grand_parent.declarations[1]:
-                raise Exception(f"Runtime Error: Variable named \"{var}\" is not declared to be bounded, and hence cannot used with {child_type} quantifier")
-            if var not in grand_parent.declarations[0]:
-                raise Exception(f"Runtime Error: Variable named \"{var}\" is not declared to be a variable, and hence cannot used in the program")
-            child_type = "forall" if child_type == "ForAll" else "exists"
-            nat_sat_bool_expr = f"({nat_sat_bool} (>= {var} 0) ({expr.to_z3(**var_map)}))"            
-            return f"({child_type} ({var} Int) {nat_sat_bool_expr})"
-            # return f"{child_type}([{var}], {nat_sat_bool}({var} >= 0, {expr.to_z3(**var_map)}))"
-        else:
-            return expr.to_z3(**var_map)
-    
-    def bind(self, **var_map) -> str:
-        assert len(self._children) == 6 or len(self._children) == 1, "Compiler Bug: Invalid special quantifier logical expr"
-        if len(self._children) == 1:
-            this_node = self._children[0]
-            assert isinstance(this_node, LeafNode), f"Compiler Bug: Special quantifier logical expr should have a LeafNode, but got {type(this_node)}"
-            assert this_node.value == "This", f"Compiler Bug: Special quantifier logical expr should be this, but got {this_node.value}"
-            var_node = None
-            var = None
-        else:
-            var_node = self._children[2]
-            assert isinstance(var_node, LeafNode), f"Compiler Bug: Special quantifier logical expr should have a LeafNode, but got {type(var_node)}"
-            var = self._children[2].to_z3(**var_map)
-        assert self.parent is not None and self.parent.parent is not None, "Compiler Bug: Special quantifier logical expr parent should not be None"
-        var = self._children[2].bind(**var_map)
-        grand_parent: Z3Program = self.parent.parent
-        assert isinstance(grand_parent, Z3Program), f"Compiler Bug: Special quantifier logical expr parent should be a Z3Program, but got {type(self.parent)}"
-        assert len(grand_parent.children) == 7, f"Compiler Bug: Z3 program should have 7 children, but got {len(grand_parent.children)}"
-        expr = grand_parent.children[2]
-        assert isinstance(expr, Expr), f"Compiler Bug: Special quantifier logical expr parent should be an Expr, but got {type(expr)}"
-        if var is not None:
-            quant_node = self._children[0]
-            assert isinstance(quant_node, LeafNode), f"Compiler Bug: Special quantifier logical expr should be a LeafNode, but got {type(self._children[0])}"
-            child_type = quant_node.value
-            assert child_type in ["ForAll", "Exists"], f"Compiler Bug: Special quantifier logical expr should be ForAll or Exists, but got {child_type}"
-            nat_sat_bool = "=>" if child_type == "ForAll" else "and"
-            if var_node.value in var_map:
-                raise Exception(f"Runtime Error: Variable named \"{var}\" is not a free variable, as it used in {child_type} quantifier, and cannot be bounded via the variable map")
-            # Make sure that the var is bounded is declared
-            if var not in grand_parent.declarations[1]:
-                raise Exception(f"Runtime Error: Variable named \"{var}\" is not declared to be bounded, and hence cannot used with {child_type} quantifier")
-            if var not in grand_parent.declarations[0]:
-                raise Exception(f"Runtime Error: Variable named \"{var}\" is not declared to be a variable, and hence cannot used in the program")
-            child_type = "forall" if child_type == "ForAll" else "exists"
-            nat_sat_bool_expr = f"({nat_sat_bool} (>= {var} 0) ({expr.to_z3(**var_map)}))"            
-            return f"({child_type} ({var} Int) {nat_sat_bool_expr})"
-            # return f"{child_type}([{var}], {nat_sat_bool}({var} >= 0, {expr.bind(**var_map)}))"
-        else:
-            return expr.bind(**var_map)
+class PredExpr(SingleNode):
+    def return_pred(self):
+        assert len(self._children) == 1, "Compiler Bug: Invalid pred expr"
+        assert isinstance(self._children[0], Z3ComposableDslParseNode), "Compiler Bug: Invalid pred expr"
+        if isinstance(self._children[0], LeafNode):
+            if self._children[0].value == "None":
+                error_code_str = self._children[0]._program_code
+                raise Exception("Runtime Error: The predicate program {} returns None".format(error_code_str))
+        return self._children[0].return_pred()
 
 class PredicateDeclaration(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'PredicateDeclaration':
@@ -354,30 +377,72 @@ class FunctionDeclaration(Z3ComposableDslParseNode):
         self.sub_program = program
 
 class ArithExprSimple(SingleNode):
-    pass
+    def return_expr(self):
+        assert len(self._children) == 1, "Compiler Bug: Invalid arith expr simple"
+        assert isinstance(self._children[0], Z3ComposableDslParseNode), "Compiler Bug: Invalid arith expr simple"
+        return self._children[0].return_expr()
 
 class ArithExpr(SingleNode):
-    pass
+    def return_expr(self):
+        assert len(self._children) == 1, "Compiler Bug: Invalid arith expr"
+        assert isinstance(self._children[0], Z3ComposableDslParseNode), "Compiler Bug: Invalid arith expr"
+        return self._children[0].return_expr()
 
 class ArithExprFunc(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'ArithExprFunc':
         assert isinstance(nodes, list), "Compiler Bug: Invalid arith expr func"
-        assert len(nodes) == 3, "Compiler Bug: Invalid arith expr func"
+        assert len(nodes) >= 3 and len(nodes) <= 4, "Compiler Bug: Invalid arith expr func"
         assert isinstance(nodes[0], LeafNode), "Compiler Bug: Invalid arith expr func"
         variable_name = nodes[0].value
         assert isinstance(variable_name, str), "Compiler Bug: Invalid arith expr func"
         assert variable_name.startswith("f"), "Compiler Bug: Invalid arith expr func"
         assert variable_name[2:].isdigit(), "Compiler Bug: Invalid arith expr func"
-        assert isinstance(nodes[2], ArithBindSeq), "Compiler Bug: Invalid arith expr func"
-        arith_expr_func = ArithExprFunc(variable_name, nodes[2])
-        arith_expr_func._program_code = context.input_str[context.start_position:context.end_position]
-        return arith_expr_func
+        if len(nodes) == 4:
+            assert isinstance(nodes[2], ArithBindSeq), "Compiler Bug: Invalid arith expr func"
+            arith_expr_func = ArithExprFunc(variable_name, nodes[2])
+            arith_expr_func._program_code = context.input_str[context.start_position:context.end_position]
+            return arith_expr_func
+        else:
+            arith_bind_seq = ArithBindSeq()
+            arith_expr_func = ArithExprFunc(variable_name, arith_bind_seq)
+            arith_expr_func._program_code = context.input_str[context.start_position:context.end_position]
+            return arith_expr_func
     
     def __init__(self, variable_name: str, bind_seq: 'ArithBindSeq'):
         super().__init__()
         assert len(self._children) == 0, "ArithExprFunc should not have any children"
         self.variable_name = variable_name
         self.bind_seq = bind_seq
+
+    def return_expr(self):
+        assert isinstance(self._parent_executable, Z3Program), "Compiler Bug: Parent executable should be a Z3Program"
+        sub_program = self._parent_executable.get_arith_sub_program(self.variable_name)
+        assert isinstance(sub_program, Z3Program), "Compiler Bug: Sub program should be a Z3Program"
+        assert isinstance(self.bind_seq, ArithBindSeq), "Compiler Bug: Bind seq should be an ArithBindSeq"
+        param_index_map = {}
+        for child in self.bind_seq.children:
+            assert isinstance(child, ArithBind), "Compiler Bug: Bind seq should have ArithBind children"
+            param_index = child.param_index
+            assert isinstance(param_index, int), "Compiler Bug: Param index should be an integer"
+            assert param_index >= 0, "Compiler Bug: Param index should be greater than or equal to 0"
+            param_value = child.arith_expr.return_expr()
+            param_index_map[param_index] = param_value
+        all_param_indexes = list(range(sub_program.params))
+        all_param_indexes.sort()
+        num_params = sub_program.params
+        for param_index in all_param_indexes:
+            if param_index >= num_params:
+                raise Exception(f"Runtime Error: The arithmetic program {self.variable_name} has no parameter at argument index {param_index}")
+        call_params = []
+        for index in range(num_params):
+            if index not in param_index_map:
+                call_params.append(f"x_{index}")
+            else:
+                call_params.append(f"({param_index_map[index]})")
+        call_params_str = " ".join(call_params)
+        assert isinstance(sub_program.name, str), "Compiler Bug: Sub program name should be a string"
+        assert len(sub_program.name) > 0, "Compiler Bug: Sub program name should not be empty"
+        return f"({sub_program.name} {call_params_str})"
 
 class BinOp(Z3ComposableDslParseNode):
     def __init__(self, op: str):
@@ -386,6 +451,26 @@ class BinOp(Z3ComposableDslParseNode):
         assert isinstance(op, str), "Operator should be a string"
         assert op is not None, "Operator should not be None"
         self.op = op
+    
+    def return_expr(self):
+        assert len(self._children) == 3, "Compiler Bug: Invalid arith expr op"
+        assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid arith expr op"
+        assert isinstance(self._children[1], Z3ComposableDslParseNode), "Compiler Bug: Invalid arith expr op"
+        assert isinstance(self._children[2], Z3ComposableDslParseNode), "Compiler Bug: Invalid arith expr op"
+        op = self._children[0].return_expr()
+        left_expr = self._children[1].return_expr()
+        right_expr = self._children[2].return_expr()
+        return f"({op} {left_expr} {right_expr})"
+    
+    def return_pred(self):
+        assert len(self._children) == 3, "Compiler Bug: Invalid arith expr op"
+        assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid arith expr op"
+        assert isinstance(self._children[1], Z3ComposableDslParseNode), "Compiler Bug: Invalid arith expr op"
+        assert isinstance(self._children[2], Z3ComposableDslParseNode), "Compiler Bug: Invalid arith expr op"
+        op = self._children[0].return_pred()
+        left_expr = self._children[1].return_pred()
+        right_expr = self._children[2].return_pred()
+        return f"({op} {left_expr} {right_expr})"
 
 class ArithExprOp(BinOp):
     def parse(context: LRStackNode, nodes) -> 'ArithExprOp':
@@ -421,6 +506,11 @@ class ArithExprCompund(Z3ComposableDslParseNode):
         expr._program_code = context.input_str[context.start_position:context.end_position]
         expr.add_child(nodes[1])
         return expr
+    
+    def return_expr(self):
+        assert len(self._children) == 1, "Compiler Bug: Invalid arith expr compound"
+        assert isinstance(self._children[0], Z3ComposableDslParseNode), "Compiler Bug: Invalid arith expr compound"
+        return f"({self._children[0].return_expr()})"
 
 class LogicalExpr(SingleNode):
     pass
@@ -460,13 +550,38 @@ class LogicalExprQuantifier(Z3ComposableDslParseNode):
         logical_expr_quantifier.add_child(nodes[3])
         logical_expr_quantifier.add_child(nodes[6])
         return logical_expr_quantifier
+    
+    def return_pred(self):
+        assert len(self._children) == 3, "Compiler Bug: Invalid logical expr quantifier"
+        assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid logical expr quantifier"
+        assert isinstance(self._children[1], BoundedVarSeq), "Compiler Bug: Invalid logical expr quantifier"
+        assert isinstance(self._children[2], LogicalExpr), "Compiler Bug: Invalid logical expr quantifier"
+        quantifier = self._children[0].return_pred()
+        if quantifier == "ForAll":
+            quantifier = "forall"
+        elif quantifier == "Exists":
+            quantifier = "exists"
+        else:
+            raise Exception(f"Compiler Bug: Invalid logical expr quantifier {quantifier}")
+        bounded_vars = []
+        bounded_var_seq = self._children[1]
+        assert isinstance(bounded_var_seq, BoundedVarSeq), "Compiler Bug: Invalid logical expr quantifier"
+        for child in bounded_var_seq.children:
+            assert isinstance(child, LeafNode), "Compiler Bug: Invalid logical expr quantifier"
+            assert child.is_bounded, "Compiler Bug: Invalid logical expr quantifier"
+            assert isinstance(child.value, str), "Compiler Bug: Invalid logical expr quantifier"
+            assert child.value.startswith("b") and child.value[2:].isdigit(), "Compiler Bug: Invalid logical expr quantifier"
+            bounded_vars.append(child.value)
+        bound_vars = " ".join([f"({var} Int)" for var in bounded_vars])
+        logical_expr = self._children[2].return_pred()
+        return f"({quantifier} ({bound_vars}) {logical_expr})"
 
 class LogicalExprBoolean(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'LogicalExprBoolean':
         assert isinstance(nodes, list), "Compiler Bug: Invalid logical expr boolean"
         assert len(nodes) == 4, "Compiler Bug: Invalid logical expr boolean"
         logical_seq_node = nodes[2]
-        assert isinstance(logical_seq_node, LogicalExprSequence), "Compiler Bug: Invalid logical expr boolean"
+        assert isinstance(logical_seq_node, LogicalSeq), "Compiler Bug: Invalid logical expr boolean"
         op_type = nodes[0]
         assert isinstance(op_type, LeafNode), "Compiler Bug: Invalid logical expr boolean"
         assert op_type.value in ["And", "Or", "Implies"], f"Compiler Bug: Invalid logical expr boolean {op_type.value}"
@@ -476,6 +591,27 @@ class LogicalExprBoolean(Z3ComposableDslParseNode):
         for child in logical_seq_node.children:
             logical_expr_boolean.add_child(child)
         return logical_expr_boolean
+    
+    def return_pred(self):
+        assert len(self._children) >= 3, "Compiler Bug: Invalid logical expr boolean"
+        assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid logical expr boolean"
+        assert all(isinstance(child, LogicalExpr) for child in self._children[1:]), "Compiler Bug: Invalid logical expr boolean"
+        op_type = self._children[0].return_pred()
+        if op_type == "And":
+            op_type = "and"
+        elif op_type == "Or":
+            op_type = "or"
+        elif op_type == "Implies":
+            op_type = "=>"
+        else:
+            raise Exception(f"Compiler Bug: Invalid logical expr boolean {op_type}")
+        logical_exprs = []
+        for child in self._children[1:]:
+            assert isinstance(child, LogicalExpr), "Compiler Bug: Invalid logical expr boolean"
+            logical_expr = child.return_pred()
+            logical_exprs.append(logical_expr)
+        logical_exprs_str = " ".join(logical_exprs)
+        return f"({op_type} {logical_exprs_str})"
 
 class LogicalExprNot(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'LogicalExprNot':
@@ -488,21 +624,54 @@ class LogicalExprNot(Z3ComposableDslParseNode):
         logical_expr_not.add_child(nodes[0])
         logical_expr_not.add_child(nodes[2])
         return logical_expr_not
+    
+    def return_pred(self):
+        assert len(self._children) == 2, "Compiler Bug: Invalid logical expr not"
+        assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid logical expr not"
+        assert isinstance(self._children[1], LogicalExpr), "Compiler Bug: Invalid logical expr not"
+        op_type = self._children[0].return_pred()
+        if op_type == "Not":
+            op_type = "not"
+        else:
+            raise Exception(f"Compiler Bug: Invalid logical expr not {op_type}")
+        logical_expr = self._children[1].return_pred()
+        return f"({op_type} {logical_expr})"
 
 class LogicalExprIsMember(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'LogicalExprIsMember':
         assert isinstance(nodes, list), "Compiler Bug: Invalid logical expr is member"
-        assert len(nodes) == 3, "Compiler Bug: Invalid logical expr is member"
+        assert len(nodes) == 6, "Compiler Bug: Invalid logical expr is member"
         assert isinstance(nodes[0], LeafNode), "Compiler Bug: Invalid logical expr is member"
         assert nodes[0].value == "IsMember", "Compiler Bug: Invalid logical expr is member"
+        assert isinstance(nodes[2], ArithExpr), "Compiler Bug: Invalid logical expr is member"
+        assert isinstance(nodes[4], LeafNode), "Compiler Bug: Invalid logical expr is member"
+        assert nodes[4].value == "NatSet", "Compiler Bug: Invalid logical expr is member"
         logical_expr_is_member = LogicalExprIsMember()
         logical_expr_is_member._program_code = context.input_str[context.start_position:context.end_position]
         logical_expr_is_member.add_child(nodes[0])
         logical_expr_is_member.add_child(nodes[2])
+        logical_expr_is_member.add_child(nodes[4])
         return logical_expr_is_member
+    
+    def return_pred(self):
+        assert len(self._children) == 3, "Compiler Bug: Invalid logical expr is member"
+        assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid logical expr is member"
+        assert isinstance(self._children[1], ArithExpr), "Compiler Bug: Invalid logical expr is member"
+        assert isinstance(self._children[2], LeafNode), "Compiler Bug: Invalid logical expr is member"
+        op_type = self._children[0].return_pred()
+        return f"({op_type} {self._children[1].return_expr()} {self._children[2].return_pred()})"
 
 class LogicalExprTrueFalse(SingleNode):
-    pass
+    def return_pred(self):
+        assert len(self._children) == 1, "Compiler Bug: Invalid logical expr true false"
+        assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid logical expr true false"
+        assert self._children[0].value in ["True", "False"], "Compiler Bug: Invalid logical expr true false"
+        if self._children[0].value == "True":
+            return "true"
+        elif self._children[0].value == "False":
+            return "false"
+        else:
+            raise Exception(f"Compiler Bug: Invalid logical expr true false {self._children[0].value}") 
 
 class LogicalExprPred(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'LogicalExprPred':
@@ -523,6 +692,36 @@ class LogicalExprPred(Z3ComposableDslParseNode):
         assert len(self._children) == 0, "LogicalExprPred should not have any children"
         self.variable_name = variable_name
         self.bind_seq = bind_seq
+    
+    def return_pred(self):
+        assert isinstance(self._parent_executable, Z3Program), "Compiler Bug: Parent executable should be a Z3Program"
+        sub_program = self._parent_executable.get_pred_sub_program(self.variable_name)
+        assert isinstance(sub_program, Z3Program), "Compiler Bug: Sub program should be a Z3Program"
+        assert isinstance(self.bind_seq, ArithBindSeq), "Compiler Bug: Bind seq should be an ArithBindSeq"
+        param_index_map = {}
+        for child in self.bind_seq.children:
+            assert isinstance(child, ArithBind), "Compiler Bug: Bind seq should have ArithBind children"
+            param_index = child.param_index
+            assert isinstance(param_index, int), "Compiler Bug: Param index should be an integer"
+            assert param_index >= 0, "Compiler Bug: Param index should be greater than or equal to 0"
+            param_value = child.arith_expr.return_expr()
+            param_index_map[param_index] = param_value
+        all_param_indexes = list(range(sub_program.params))
+        all_param_indexes.sort()
+        num_params = sub_program.params
+        for param_index in all_param_indexes:
+            if param_index >= num_params:
+                raise Exception(f"Runtime Error: The predicate program {self.variable_name} has no parameter at argument index {param_index}")
+        call_params = []
+        for index in range(num_params):
+            if index not in param_index_map:
+                call_params.append(f"x_{index}")
+            else:
+                call_params.append(f"({param_index_map[index]})")
+        call_params_str = " ".join(call_params)
+        assert isinstance(sub_program.name, str), "Compiler Bug: Sub program name should be a string"
+        assert len(sub_program.name) > 0, "Compiler Bug: Sub program name should not be empty"
+        return f"({sub_program.name} {call_params_str})"
 
 class BoundedVarSeq(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'BoundedVarSeq':
@@ -552,10 +751,30 @@ class BoundedVarSeq(Z3ComposableDslParseNode):
         assert len(self._children) == 0, "BoundedVarSeq should not have any children"
 
 class LogicalSeq(Z3ComposableDslParseNode):
-    def gather_expr(self):
-        result = super().gather_expr()
-        assert all(isinstance(expr, LogicalExpr) for expr in result), "Compiler Bug: Invalid logical sequence"
-        return result
+    def parse(context: LRStackNode, nodes) -> 'LogicalSeq':
+        assert isinstance(nodes, list), "Compiler Bug: Invalid logical seq"
+        assert len(nodes) == 1 or len(nodes) == 3, "Compiler Bug: Invalid logical seq"
+        if len(nodes) == 1:
+            assert isinstance(nodes[0], LogicalExpr), "Compiler Bug: Invalid logical seq"
+            logical_seq = LogicalSeq()
+            logical_seq._program_code = context.input_str[context.start_position:context.end_position]
+            logical_seq.add_child(nodes[0])
+            return logical_seq
+        elif len(nodes) == 3:
+            assert isinstance(nodes[0], LogicalExpr), "Compiler Bug: Invalid logical seq"
+            assert isinstance(nodes[2], LogicalSeq), "Compiler Bug: Invalid logical seq"
+            logical_seq = LogicalSeq()
+            logical_seq._program_code = context.input_str[context.start_position:context.end_position]
+            logical_seq.add_child(nodes[0])
+            for child in nodes[2].children:
+                logical_seq.add_child(child)
+            return logical_seq
+        else:
+            raise Exception("Compiler Bug: Invalid logical seq")
+    
+    def __init__(self):
+        super().__init__()
+        assert len(self._children) == 0, "LogicalSeq should not have any children"
 
 class ArithVar(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'ArithVar':
@@ -574,47 +793,52 @@ class ArithVar(Z3ComposableDslParseNode):
         super().__init__()
         assert len(self._children) == 0, "ArithVar should not have any children"
         self.variable_name = variable_name
+    
+    def return_expr(self):
+        raise NotImplementedError("return_expr not implemented")
 
 class ArithBind(Z3ComposableDslParseNode):
-    def parse(context: LRStackNode, nodes) -> 'Bind':
+    def parse(context: LRStackNode, nodes) -> 'ArithBind':
         assert isinstance(nodes, list), "Compiler Bug: Invalid bind"
         assert len(nodes) == 3, "Compiler Bug: Invalid bind"
         assert isinstance(nodes[0], LeafNode), "Compiler Bug: Invalid bind"
         inp_var = nodes[0].value
         if isinstance(nodes[2], ArithExprSimple):
-            bind = Bind(inp_var)
+            bind = ArithBind(inp_var)
             bind._program_code = context.input_str[context.start_position:context.end_position]
             bind.add_child(nodes[2].children[0])
             return bind
         elif isinstance(nodes[2], LogicalExprPred):
-            bind = Bind(inp_var)
+            bind = ArithBind(inp_var)
             bind._program_code = context.input_str[context.start_position:context.end_position]
             bind.add_child(nodes[2])
             return bind
         else:
             raise Exception("Compiler Bug: Invalid bind")
     
-    def __init__(self, inp_var: str):
+    def __init__(self, inp_var: str, expr: ArithExpr):
         super().__init__()
         assert len(self._children) == 0, "Bind should not have any children"
         assert isinstance(inp_var, str), "Compiler Bug: Input variable should be a string"
         assert inp_var is not None, "Compiler Bug: Input variable should not be None"
         assert inp_var.startswith("x") and inp_var[2:].isdigit(), "Compiler Bug: Input variable should start with x and followed by digits"
-        self.inp_var = inp_var
+        self.param_name = inp_var
+        self.param_index = int(inp_var[2:])
+        self.arith_expr = expr
 
 class ArithBindSeq(Z3ComposableDslParseNode):
-    def parse(context: LRStackNode, nodes) -> 'BindSeq':
+    def parse(context: LRStackNode, nodes) -> 'ArithBindSeq':
         assert isinstance(nodes, list), "Compiler Bug: Invalid bind seq"
         if len(nodes) == 1:
-            assert isinstance(nodes[0], Bind), "Compiler Bug: Invalid bind seq"
-            bind_seq = BindSeq()
+            assert isinstance(nodes[0], ArithBindSeq), "Compiler Bug: Invalid bind seq"
+            bind_seq = ArithBindSeq()
             bind_seq._program_code = context.input_str[context.start_position:context.end_position]
             bind_seq.add_child(nodes[0])
             return bind_seq
         elif len(nodes) == 3:
-            assert isinstance(nodes[0], Bind), "Compiler Bug: Invalid bind seq"
-            assert isinstance(nodes[2], BindSeq), "Compiler Bug: Invalid bind seq"
-            bind_seq = BindSeq()
+            assert isinstance(nodes[0], ArithBind), "Compiler Bug: Invalid bind seq"
+            assert isinstance(nodes[2], ArithBindSeq), "Compiler Bug: Invalid bind seq"
+            bind_seq = ArithBindSeq()
             bind_seq._program_code = context.input_str[context.start_position:context.end_position]
             bind_seq.add_child(nodes[0])
             for child in nodes[2].children:
@@ -628,38 +852,43 @@ class ArithBindSeq(Z3ComposableDslParseNode):
         assert len(self._children) == 0, "BindSeq should not have any children"
 
 class Z3Program(Z3ComposableDslParseNode):
+    def parse(context: LRStackNode, nodes) -> 'Z3Program':
+        raise NotImplementedError("parse not implemented")
+    
     def __init__(self):
         super().__init__()
+        self.name = None
         self.declarations = {
             "vars": [],
             "bounded_vars": [],
             "predicates": [],
             "functions": []
         }
-
-    def to_z3(self, **var_map) -> str:
-        assert len(self._children) == 7, "Compiler Bug: Invalid Z3 program"
-        # Return the expr
-        assert isinstance(self._children[0], Declarations), f"Compiler Bug: Z3 program should have a Declarations, but got {type(self._children[0])}"
-        var_decl = self._children[0].to_z3(**var_map)
-        declarations = self._children[0].get_declarations()
-        self.declarations = [[], []]
-        self.declarations[0] = [decl.value for decl in declarations[0] if isinstance(decl, LeafNode) and decl.value != ',']
-        self.declarations[1] = [decl.value for decl in declarations[1] if isinstance(decl, LeafNode) and decl.value != ',']
-        assert isinstance(self._children[5], ReturnQuantifierLogicalExpr), f"Compiler Bug: Z3 program should have a ReturnQuantifierLogicalExpr, but got {type(self._children[5])}"
-        return self._children[5].to_z3(**var_map)
     
-    def bind(self, **var_map) -> str:
-        assert len(self._children) == 7, "Compiler Bug: Invalid Z3 program"
-        # Return the expr
-        assert isinstance(self._children[0], Declarations), f"Compiler Bug: Z3 program should have a Declarations, but got {type(self._children[0])}"
-        var_decl = self._children[0].bind(**var_map)
-        declarations = self._children[0].get_declarations()
-        self.declarations = [[], []]
-        self.declarations[0] = [decl.value for decl in declarations[0] if isinstance(decl, LeafNode) and decl.value != ',']
-        self.declarations[1] = [decl.value for decl in declarations[1] if isinstance(decl, LeafNode) and decl.value != ',']
-        assert isinstance(self._children[2], Expr), f"Compiler Bug: Z3 program should have an Expr, but got {type(self._children[2])}"
-        return self._children[2].bind(**var_map)
+    def get_arith_sub_program(self, variable_name: str) -> 'Z3Program':
+        raise NotImplementedError("get_arith_sub_program not implemented")
+    
+    def get_predicate_sub_program(self, variable_name: str) -> 'Z3Program':
+        raise NotImplementedError("get_predicate_sub_program not implemented")
+
+    def return_pred(self):
+        raise NotImplementedError("return_pred not implemented")
+    
+    def return_expr(self):
+        raise NotImplementedError("return_expr not implemented")
+    
+    def smt2(self):
+        raise NotImplementedError("smt2 not implemented")
+    
+    def run(self):
+        raise NotImplementedError("run not implemented")
+    
+    def dsl(self):
+        raise NotImplementedError("dsl not implemented")
+    
+    @property
+    def params(self):
+        raise NotImplementedError("params not implemented")
 
 
 def parse(nodes, cls, keywords, raise_exception_on_keyword = False) -> Z3ComposableDslParseNode:
