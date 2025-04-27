@@ -3,7 +3,6 @@ Prog:
     BoundedParams EndLine
     FunctionDeclarations
     PredicateDeclarations
-    LocalDeclarations
     ReturnExpr Expr EndLine 
     ReturnPred PredExpr EndLine;
 
@@ -38,24 +37,6 @@ FunctionDeclarations:
 FunctionDeclaration:
     fun_var ':=' Func '(' Prog ')' EndLine;
 
-LocalDeclarations:
-    LocalDeclaration
-|   LocalDeclaration LocalDeclarations
-|   EMPTY;
-
-LocalDeclaration:
-    loc_var ':=' fun_var '(' BindSeq ')' EndLine
-|   loc_var ':=' pred_var '(' BindSeq ')' EndLine;
-
-BindSeq:
-    Bind
-|   Bind ',' BindSeq
-|   EMPTY;
-
-Bind:
-    inp_var '=' var;
-
-
 ArithExpr:
   ArithExprSimple
 | ArithExprOp
@@ -63,7 +44,11 @@ ArithExpr:
 
 ArithExprSimple:
   num
-| var;
+| ArithVar;
+
+ArithExprFunc:
+  fun_var '(' ArithBindSeq ')'
+| fun_var '(' ')';
 
 ArithExprOp:
     ArithExpr '+' ArithExpr {left, 1}
@@ -82,7 +67,12 @@ LogicalExpr:
 | LogicalExprBoolean
 | LogicalExprNot
 | LogicalExprIsMember
+| LogicalExprPred
 | LogicalExprTrueFalse;
+
+LogicalExprPred:
+  pred_var '(' ArithBindSeq ')'
+| pred_var '(' ')';
 
 LogicalExprOp:
     ArithExpr '==' ArithExpr {left, 1}
@@ -102,12 +92,10 @@ LogicalExprBoolean:
 |   'Implies' '(' LogicalSeq ')';
 
 LogicalExprNot:
-    'Not' '(' LogicalExpr ')'
-|   'Not' '(' var ')';
+    'Not' '(' LogicalExpr ')';
 
 LogicalExprIsMember:
-    'IsMember' '(' ArithExpr ',' NatSet ')'
-|   'IsMember' '(' var ',' NatSet ')';
+    'IsMember' '(' ArithExpr ',' NatSet ')';
 
 LogicalExprTrueFalse:
   True
@@ -117,13 +105,21 @@ BoundedVarSeq:
     bounded_var
 |   bounded_var ',' BoundedVarSeq;
 
-
 LogicalSeq:
     LogicalExpr
-|   var
-|   LogicalExpr ',' LogicalSeq
-|   var ',' LogicalSeq;
+|   LogicalExpr ',' LogicalSeq;
 
+ArithVar:
+    inp_var
+|   bounded_var
+|   ArithExprFunc;
+
+ArithBind:
+ inp_var '=' ArithExpr;
+
+ArithBindSeq:
+    ArithBind
+|   ArithBind ',' ArithBindSeq;
 
 terminals
 NatSet: "NatSet";
@@ -142,9 +138,7 @@ num: /[-]*[0-9]+/;
 params: "params";
 bounded: "bounded";
 nat_num: /[0-9]+/;
-inp_var: /x_[0-9_]+/;
-pred_var: /p_[0-9_]+/;
-fun_var: /f_[0-9_]+/;
-bounded_var: /b_[0-9_]+/;
-loc_var: /l_[0-9_]+/;
-var: /[a-zA-Z_][a-zA-Z0-9_]*/;
+pred_var: /p_[0-9]+/;
+fun_var: /f_[0-9]+/;
+inp_var: /x_[0-9]+/;
+bounded_var: /b_[0-9]+/;
