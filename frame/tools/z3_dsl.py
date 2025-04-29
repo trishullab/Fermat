@@ -1391,8 +1391,6 @@ class Z3ComposableDsl(Grammar):
         assert isinstance(result, Z3Program), "Compiler Bug: Result should be a Z3Program"
         return result.run()
 
-
-if __name__ == "__main__":
     codes = [
 """
 params 0;
