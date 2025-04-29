@@ -81,7 +81,107 @@ class TestZ3Program(unittest.TestCase):
             );
         """
         self.assertProved(code)
-
+    
+    def test4(self):
+        # Test case 4: 6 is even
+        code = """
+            params 0;
+            bounded params 1;
+            f_0 := Func(
+                params 1;
+                bounded params 0;
+                ReturnExpr 2*x_0;
+                ReturnPred None;
+            );
+            f_1 := Func(
+                params 0;
+                bounded params 0;
+                ReturnExpr 6;
+                ReturnPred None;
+            );
+            ReturnExpr None;
+            ReturnPred Exists([b_0],
+                f_0(x_0=b_0) == f_1()
+            );
+        """
+        self.assertProved(code)
+    
+    def test5(self):
+        # Test case 5: 7 is prime
+        code = """
+            params 0;
+            bounded params 1;
+            p_0 := Pred(
+                params 1;
+                bounded params 1;
+                p_0 := Pred(
+                    params 2;
+                    bounded params 0;
+                    ReturnExpr None;
+                    ReturnPred x_0 % x_1 == 0;
+                );
+                ReturnExpr None;
+                ReturnPred Not(
+                    Exists([b_0], 
+                        And(
+                            1 < b_0, 
+                            b_0 < x_0, 
+                            p_0(x_1=b_0)
+                        )
+                    )
+                );
+            );
+            ReturnExpr None;
+            ReturnPred p_0(x_0=7);
+        """
+        self.assertProved(code)
+    
+    def test6(self):
+        # checking gcd
+        divides_code = Z3Program.from_code("""
+            params 2;
+            bounded params 0;
+            ReturnExpr None;
+            ReturnPred x_0 % x_1 == 0;
+        """)
+        less_than_eq_code = Z3Program.from_code("""
+            params 2;
+            bounded params 0;
+            ReturnExpr None;
+            ReturnPred x_0 <= x_1;
+        """)
+        # gcd(x_0, x_1) = x_2
+        is_gcd = Z3Program.from_code(f"""
+            params {divides_code.params + 1};
+            bounded params {divides_code.params - 1};
+            p_0 := Pred(
+            {divides_code.dsl()}
+            );
+            p_1 := Pred(
+            {less_than_eq_code.dsl()}
+            );
+            ReturnExpr None;
+            ReturnPred ForAll([b_0],
+                Implies(
+                    And(
+                        p_0(x_1=b_0), 
+                        p_0(x_0=x_1, x_1=b_0)
+                    ),
+                    p_1(x_0=b_0, x_1=x_2)
+                )
+            );
+        """)
+        # gcd of 70 and 175 is 35
+        gcd_of = f"""
+            params 0;
+            bounded params 0;
+            p_0 := Pred(
+            {is_gcd.dsl()}
+            );
+            ReturnExpr None;
+            ReturnPred p_0(x_0=70, x_1=175, x_2=35);
+        """
+        self.assertProved(gcd_of)
 
 if __name__ == "__main__":
     unittest.main()

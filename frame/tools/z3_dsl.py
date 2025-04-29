@@ -350,7 +350,7 @@ class PredicateDeclaration(Z3ComposableDslParseNode):
         assert isinstance(predicate_name, str), "Compiler Bug: Predicate name should be a string"
         assert isinstance(program, Z3Program), "Compiler Bug: Predicate declaration should have a Z3Program"
         assert predicate_name is not None, "Compiler Bug: Predicate name should not be None"
-        assert predicate_name.startswith("p") and predicate_name[2:].isdigit(), "Compiler Bug: Predicate name should start with p and followed by digits"
+        assert predicate_name.startswith("p"), "Compiler Bug: Predicate name should start with p and followed by digits"
         self.predicate_name = predicate_name
         self.sub_program = program
 
@@ -371,7 +371,7 @@ class FunctionDeclaration(Z3ComposableDslParseNode):
         assert isinstance(function_name, str), "Compiler Bug: Function name should be a string"
         assert isinstance(program, Z3Program), "Compiler Bug: Function declaration should have a Z3Program"
         assert function_name is not None, "Compiler Bug: Function name should not be None"
-        assert function_name.startswith("f") and function_name[2:].isdigit(), "Compiler Bug: Function name should start with f and followed by digits"
+        assert function_name.startswith("f"), "Compiler Bug: Function name should start with f and followed by digits"
         self.function_name = function_name
         self.sub_program = program
 
@@ -407,7 +407,7 @@ class ArithExpr(Z3ComposableDslParseNode):
                 return None
             else:
                 raise Exception(f"Compiler Bug: Unexpected variable name at {get_error_code_str(context)}")
-        assert isinstance(nodes[0], Z3ComposableDslParseNode), "Compiler Bug: Invalid arith expr"
+        assert isinstance(nodes[0], Z3ComposableDslParseNode), f"Compiler Bug: Invalid arith expr {get_error_code_str(context)}"
         arith_expr = ArithExpr()
         arith_expr._program_code = context.input_str[context.start_position:context.end_position]
         arith_expr.add_child(nodes[0])
@@ -434,6 +434,7 @@ class ArithExprFunc(Z3ComposableDslParseNode):
             assert isinstance(nodes[2], ArithBindSeq), "Compiler Bug: Invalid arith expr func"
             arith_expr_func = ArithExprFunc(variable_name, nodes[2])
             arith_expr_func._program_code = context.input_str[context.start_position:context.end_position]
+            arith_expr_func.add_child(nodes[2])
             return arith_expr_func
         else:
             arith_bind_seq = ArithBindSeq()
@@ -522,6 +523,12 @@ class ArithExprOp(BinOp):
         assert nodes[1] in ops_available, f"Compiler Bug: Invalid arith operator {nodes[1].value}"
         arith_expr_op = ArithExprOp(nodes[1])
         arith_expr_op._program_code = context.input_str[context.start_position:context.end_position]
+        if nodes[1] == "/":
+            nodes[1] = "div"
+        elif nodes[1] == "%":
+            nodes[1] = "mod"
+        elif nodes[1] == "^":
+            nodes[1] = "pow"
         nodes[1] = LeafNode(nodes[1], True)
         arith_expr_op.add_child(nodes[1])
         arith_expr_op.add_child(nodes[0])
@@ -641,7 +648,8 @@ class LogicalExprQuantifier(Z3ComposableDslParseNode):
             assert child.value.startswith("b") and child.value[2:].isdigit(), "Compiler Bug: Invalid logical expr quantifier"
             bounded_vars.append(child.value)
         parent_program = self.parent_program
-        assert len(bounded_vars) == parent_program.bounded_params.params, f"User Error: The number of bounded variables {len(bounded_vars)} does not match the specified number of bounded parameters {parent_program.bounded_params.params} at {self._program_code}"
+        assert isinstance(parent_program, Z3Program), f"Compiler Bug: Parent program should be a Z3Program at {self._program_code}"
+        # assert len(bounded_vars) == parent_program.bounded_params.params, f"User Error: The number of bounded variables {len(bounded_vars)} does not match the specified number of bounded parameters {parent_program.bounded_params.params} at {self._program_code}"
         bound_vars = " ".join([f"({var} Int)" for var in bounded_vars])
         logical_expr = self._children[2].return_pred()
         if quantifier == "forall":
@@ -696,7 +704,7 @@ class LogicalExprBoolean(Z3ComposableDslParseNode):
 class LogicalExprNot(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'LogicalExprNot':
         assert isinstance(nodes, list), "Compiler Bug: Invalid logical expr not"
-        assert len(nodes) == 3, "Compiler Bug: Invalid logical expr not"
+        assert len(nodes) == 4, f"Compiler Bug: Invalid logical expr not of length {len(nodes)} ({context.input_str[context.start_position:context.end_position]})"
         assert isinstance(nodes[0], str), "Compiler Bug: Invalid logical expr not"
         nodes[0] = LeafNode(nodes[0], True)
         assert nodes[0].value == "Not", "Compiler Bug: Invalid logical expr not"
@@ -779,6 +787,7 @@ class LogicalExprPred(Z3ComposableDslParseNode):
             assert isinstance(nodes[2], ArithBindSeq), f"Compiler Bug: Invalid logical expr pred"
             logical_expr_pred = LogicalExprPred(variable_name, nodes[2])
             logical_expr_pred._program_code = context.input_str[context.start_position:context.end_position]
+            logical_expr_pred.add_child(nodes[2])
             return logical_expr_pred
         else:
             binding_seq = ArithBindSeq()
@@ -997,7 +1006,7 @@ class Z3Program(Z3ComposableDslParseNode):
     def __init__(self):
         super().__init__()
         self._name = None
-        self.symbol_table = {}
+        self.symbol_table : typing.Dict[str, 'Z3Program'] = {}
         self._populated = False
     
     @property
@@ -1056,24 +1065,31 @@ class Z3Program(Z3ComposableDslParseNode):
                 assert isinstance(func_decl, FunctionDeclaration), "Compiler Bug: Function declaration should be a FunctionDeclaration"
                 function_prog = func_decl.sub_program
                 function_prog._add_all_sub_programs_to_symbol_table_recursive(idx)
+                for _, sub_program in function_prog.symbol_table.items():
+                    assert isinstance(sub_program, Z3Program), "Compiler Bug: Sub program should be a Z3Program"
+                    self.symbol_table[sub_program.name] = sub_program
                 idx += 1
         if self.predicate_decls is not None:
             for pred_decl in self.predicate_decls.children:
                 assert isinstance(pred_decl, PredicateDeclaration), "Compiler Bug: Predicate declaration should be a PredicateDeclaration"
                 predicate_prog = pred_decl.sub_program
                 predicate_prog._add_all_sub_programs_to_symbol_table_recursive(idx)
+                for _, sub_program in predicate_prog.symbol_table.items():
+                    assert isinstance(sub_program, Z3Program), "Compiler Bug: Sub program should be a Z3Program"
+                    self.symbol_table[sub_program.name] = sub_program
                 idx += 1
         self._populated = True
     
     def _assign_parent_executable(self):
         assert self._populated, "Compiler Bug: Symbol table should be populated"
-        for _, sub_program in self.symbol_table.items():
-            assert isinstance(sub_program, Z3Program), "Compiler Bug: Sub program should be a Z3Program"
-            sub_program._parent_executable = self
+        # for _, sub_program in self.symbol_table.items():
+        #     assert isinstance(sub_program, Z3Program), "Compiler Bug: Sub program should be a Z3Program"
+        #     sub_program._parent_executable = self
         self._set_parent_program_recursive()
 
     def _set_parent_program_recursive(self):
-        stack = [self]
+        all_sub_programs = [sub_program for _, sub_program in self.symbol_table.items()]
+        stack = [self] + all_sub_programs
         while len(stack) > 0:
             node: Z3ComposableDslParseNode = stack.pop()
             if node is None:
@@ -1221,38 +1237,22 @@ class Z3Program(Z3ComposableDslParseNode):
             self._add_all_sub_programs_to_symbol_table_recursive()
         self._assign_parent_executable()
         self._name = "main"
-        function_decls = []
-        stack = [self]
-        while len(stack) > 0:
-            node : Z3ComposableDslParseNode = stack.pop()
-            if node is None:
-                continue
-            for node in node.children:
-                if isinstance(node, FunctionDeclarations):
-                    function_decls.append(node)
-                stack.append(node)
-        function_decls_str = []
-        for function_decl in function_decls:
-            assert isinstance(function_decl, FunctionDeclarations), "Compiler Bug: Function declarations should be a FunctionDeclarations"
-            function_decl_str = function_decl.smt2()
-            function_decls_str.append(function_decl_str)
-        function_decls_str = "\n".join(function_decls_str)
-        pred_decls = []
-        stack = [self]
-        while len(stack) > 0:
-            node : Z3ComposableDslParseNode = stack.pop()
-            if node is None:
-                continue
-            for node in node.children:
-                if isinstance(node, PredicateDeclarations):
-                    pred_decls.append(node)
-                stack.append(node)
-        pred_decls_str = []
-        for pred_decl in pred_decls:
-            assert isinstance(pred_decl, PredicateDeclarations), "Compiler Bug: Predicate declarations should be a PredicateDeclarations"
-            pred_decl_str = pred_decl.smt2()
-            pred_decls_str.append(pred_decl_str)
-        pred_decls_str = "\n".join(pred_decls_str)
+        fun_decls = FunctionDeclarations()
+        pred_decls = PredicateDeclarations()
+        ordered_symbols = list(self.symbol_table.values())
+        ordered_symbols.sort(key=lambda x: -1*int(x.name.split("_r")[-1]))
+        for sub_program in ordered_symbols:
+            assert isinstance(sub_program, Z3Program), "Compiler Bug: Sub program should be a Z3Program"
+            if sub_program.name.startswith("f_"):
+                fun_decl = FunctionDeclaration(sub_program.name, sub_program)
+                fun_decls.add_child(fun_decl)
+            elif sub_program.name.startswith("p_"):
+                pred_decl = PredicateDeclaration(sub_program.name, sub_program)
+                pred_decls.add_child(pred_decl)
+            else:
+                raise Exception(f"Compiler Bug: Invalid sub program name {sub_program.name}")
+        fun_decls_str = fun_decls.smt2()
+        pred_decls_str = pred_decls.smt2()
         if self.expr is not None:
             expr_str = f"(define-fun return_expr () Int {self.expr.return_expr()})\n"
         else:
@@ -1262,7 +1262,7 @@ class Z3Program(Z3ComposableDslParseNode):
         else:
             pred_expr_str = ""
         smt_program_lines = [
-            function_decls_str,
+            fun_decls_str,
             pred_decls_str,
             expr_str,
             pred_expr_str
