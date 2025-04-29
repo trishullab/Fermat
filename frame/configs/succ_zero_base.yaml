@@ -4,7 +4,10 @@
 defaults:
   - theory_building/production_rules: default  # Use all available rules
   - theory_building/interestingness: default  # Use default interestingness measures
+  - theory_building/initial_state: succ_zero # Default initial state
+  # Note(George; 4/25): This is the initial state that will be used, can be subbed out for succ_zero_eq and arithmetic_basic
   - interestingness: default  # Use default HR interestingness functions
+  - _self_
 
 # Experiment settings
 experiment:
@@ -19,15 +22,15 @@ timeouts:
   rule_application: 0.5  # Rule application timeout in seconds (previously hardcoded as RULE_APPLICATION_TIMEOUT)
   example_verification: 0.01  # Example verification timeout in seconds (previously hardcoded as EXAMPLE_VERIFICATION_TIMEOUT)
 
-# Initial state configuration
-initial_state:
-  _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
-  name: "succ_zero_initial"
-  description: "Initial knowledge graph with just Zero and Successor function"
-  import_from: "frame.productions.concepts.map_iterate"
-  concepts:
-    - "zero_concept"
-    - "create_successor_concept"
+# Initial state configuration (Now handled by defaults)
+# initial_state:
+#   _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
+#   name: "succ_zero_initial"
+#   description: "Initial knowledge graph with just Zero and Successor function"
+#   import_from: "frame.knowledge_base.initial_concepts"
+#   concepts:
+#     - "create_zero_concept"
+#     - "create_successor_concept"
 
 # Logging configuration
 logging:

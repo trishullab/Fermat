@@ -269,7 +269,7 @@ def create_subtraction_concept():
 def create_power_concept():
     """Helper to create a power concept"""
     from frame.knowledge_base.demonstrations import multiplication
-    from frame.productions.concepts.map_iterate import one_concept
+    from frame.knowledge_base.initial_concepts import one_concept
     
     concept = Concept(
         name="power",
@@ -382,8 +382,7 @@ def create_add1_concept():
 
 def test_equivalence():
     """Test the Equivalence production rule"""
-    from frame.productions.concepts.map_iterate import create_successor_concept
-
+    from frame.knowledge_base.initial_concepts import create_successor_concept
     print("\n=== Testing Equivalence Production Rule ===")
     
     # Test predicate equivalence

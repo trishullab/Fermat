@@ -32,7 +32,6 @@ import random
 MAX_SEARCH_LIMIT = 100  # Maximum number of combinations to try
 MAX_VALUE_PER_VAR = 5   # Maximum value for each variable
 
-# TODO(George; 2/14): Deliberate on whether the exists rule should allow ``existing out'' all of the arguments to form a conjecture.
 class ExistsRule(ProductionRule):
     """
     Production rule that takes a concept and produces a new concept by existentially quantifying over some of its arguments.

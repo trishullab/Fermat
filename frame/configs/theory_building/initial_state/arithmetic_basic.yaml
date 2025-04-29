@@ -1,0 +1,16 @@
+# Initial state: Basic Arithmetic Concepts (no successor)
+
+_target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
+name: "arithmetic_basic_initial"
+description: "Initial knowledge graph with basic arithmetic concepts (no successor)"
+
+# Import settings
+import_from: "frame.knowledge_base.initial_concepts"
+concepts:
+  - "create_zero_concept"
+  - "create_one_concept"
+  - "create_addition_concept"
+  - "create_multiplication_concept"
+  - "create_divides_concept"
+  - "create_leq_than_concept"
+  - "create_equality_concept" 

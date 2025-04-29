@@ -27,6 +27,7 @@ fi
 INTERESTINGNESS_PATH="$(pwd)/$INTERESTINGNESS_PATH"
 echo "Using interestingness function: $INTERESTINGNESS_PATH"
 
+# TODO(George; 4/23): Re-add simulate and score so this works.
 # Run the experiment with the existing interestingness config
 python -m frame.theory_builder \
   --config-name succ_zero_existing_interestingness_experiment \

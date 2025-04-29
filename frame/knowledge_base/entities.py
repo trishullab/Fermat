@@ -39,7 +39,7 @@ from abc import ABC, abstractmethod
 from enum import Enum
 from functools import total_ordering
 import re
-import signal
+import os
 from typing import List, Union, Optional, Any, Tuple, Callable, Set, Literal, Dict
 from contextlib import contextmanager
 from frame.provers.base_prover import ProofResult
@@ -57,7 +57,7 @@ DEFAULT_EXAMPLE_VERIFICATION_TIMEOUT = 0.01
 
 # Global setting for example verification timeout
 # This will be set from configuration if available
-example_verification_timeout = DEFAULT_EXAMPLE_VERIFICATION_TIMEOUT
+_example_verification_timeout = DEFAULT_EXAMPLE_VERIFICATION_TIMEOUT
 
 def set_example_verification_timeout(timeout_value: float):
     """Set the global timeout value for example verification.
@@ -65,9 +65,9 @@ def set_example_verification_timeout(timeout_value: float):
     Args:
         timeout_value: The timeout value in seconds
     """
-    global example_verification_timeout
-    example_verification_timeout = timeout_value
-    logger.info(f"Example verification timeout set to {example_verification_timeout} seconds")
+    global _example_verification_timeout
+    _example_verification_timeout = timeout_value
+    logger.info(f"Example verification timeout set to {_example_verification_timeout} seconds")
 
 # Export these for use by other modules
 __all__ = ['Concept', 'Conjecture', 'Theorem', 'Entity', 'ConceptType', 
@@ -1231,14 +1231,6 @@ class FunctionDomain(Expression):
 # =============================================================================
 
 
-class TimeoutError(Exception):
-    pass
-
-
-def timeout_handler(signum, frame):
-    raise TimeoutError()
-
-
 class ExampleType(Enum):
     """Types of mathematical objects that can be examples"""
 
@@ -1509,74 +1501,123 @@ class ExampleCollection:
                 self._warned_duplicates.add(example)
             return
 
+        # --- Start Modification for Verification Timeout ---
         # If verification function provided and override is False, verify the example
         if verify_fn is not None and not override:
-            try:
-                with timeout(example_verification_timeout):  # Timeout for verification
-                    # Split input and output based on input_arity
-                    input_arity = self.example_structure.input_arity
-                    inputs = example.value[:input_arity]
-                    expected_outputs = example.value[input_arity:]
+            # Get value(s) to pass to verify_fn
+            # Assuming verify_fn takes the same structure as the concept implementation
+            example_value = example.value
 
-                    # For functions, verify that f(inputs) = expected_outputs
-                    if self.example_structure.concept_type == ConceptType.FUNCTION:
-                        actual_outputs = verify_fn(*inputs)
-                        # Convert single outputs to tuples for consistent handling
-                        if not isinstance(actual_outputs, tuple):
-                            actual_outputs = (actual_outputs,)
-                        if not isinstance(expected_outputs, tuple):
-                            expected_outputs = (expected_outputs,)
-                        if example.is_example and actual_outputs != expected_outputs:
-                            raise ValueError(
-                                f"Function example verification failed: f{inputs} computed "
-                                f"{actual_outputs} but expected {expected_outputs}"
-                            )
-                        elif (
-                            not example.is_example
-                            and actual_outputs == expected_outputs
-                        ):
-                            raise ValueError(
-                                f"Function nonexample verification failed: f{inputs} computed "
-                                f"{actual_outputs} which equals expected {expected_outputs}"
-                            )
+            # Define helper to get the actual verification result based on concept type
+            def _get_verification_result():
+                # Calls verify_fn based on type and returns the *actual* result
+                input_arity = self.example_structure.input_arity
+                inputs = example.value[:input_arity]
 
-                    # For constants, verify that the output matches the example value
-                    elif (
-                        self.example_structure.concept_type == ConceptType.CONSTANT
-                        and example.is_example
-                    ):
-                        actual_value = verify_fn()
-                        expected_value = example.value[
-                            0
-                        ]  # Constants have single values
-                        if actual_value != expected_value:
-                            raise ValueError(
-                                f"Example verification failed: {example.value} "
-                                f"(got {actual_value}, expected {expected_value})"
-                            )
-
-                    # For predicates, verify boolean output
-                    elif example.is_example and not verify_fn(*inputs):
-                        raise ValueError(
-                            f"Predicate example verification failed: "
-                            f"P{inputs} computed False but expected True"
-                        )
-                    elif not example.is_example and verify_fn(*inputs):
-                        raise ValueError(
-                            f"Predicate nonexample verification failed: "
-                            f"P{inputs} computed True but expected False"
-                        )
-            except TimeoutError:
-                logger.warning(f"Verification timed out for example: {example}")
-                return  # Skip example if verification takes too long
-            except ValueError as e:
-                if "verification failed" in str(e):
-                    raise e
+                if self.example_structure.concept_type == ConceptType.FUNCTION:
+                    actual_outputs = verify_fn(*inputs)
+                    # Convert single outputs to tuples for consistent handling
+                    if not isinstance(actual_outputs, tuple):
+                         return (actual_outputs,) # Return tuple
+                    return actual_outputs
+                elif self.example_structure.concept_type == ConceptType.CONSTANT:
+                    return verify_fn() # Return the constant value
+                elif self.example_structure.concept_type == ConceptType.PREDICATE:
+                     result = verify_fn(*inputs)
+                     if not isinstance(result, bool):
+                         # Raise error here to be caught by the outer exception handler
+                         raise TypeError(f"Predicate {verify_fn.__name__} did not return bool for {inputs}, got {type(result)}")
+                     return result # Return boolean result
+                elif self.example_structure.concept_type == ConceptType.RELATION:
+                     # Assuming verify_fn handles n-ary input and returns bool
+                     result = verify_fn(*example.value)
+                     if not isinstance(result, bool):
+                          raise TypeError(f"Relation {verify_fn.__name__} did not return bool for {example.value}, got {type(result)}")
+                     return result
                 else:
-                    raise ValueError(f"Verification failed: {str(e)}")
+                    raise NotImplementedError(f"Verification logic not implemented for concept type: {self.example_structure.concept_type}")
 
-        # Add to appropriate set
-        target_set.add(example)
+            # --- Verification with ThreadPoolExecutor Timeout --- 
+            actual_result = None
+            verification_ok = True # Flag to track if verification completed without timeout/error
+            try:
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    future = executor.submit(_get_verification_result) # Submit the helper
+                    try:
+                        # Wait for the result with timeout
+                        actual_result = future.result(timeout=_example_verification_timeout)
+                    except FuturesTimeoutError:
+                        logger.warning(
+                            f"Example verification timed out after {_example_verification_timeout}s for value {example_value}"
+                        )
+                        verification_ok = False
+                    except Exception as e:
+                        # Catches exceptions from _get_verification_result (TypeError, NotImplementedError, etc.)
+                        logger.error(
+                            f"Error during example verification execution for value {example_value}: {e}"
+                        )
+                        verification_ok = False
+            except Exception as pool_error:
+                # Handle errors related to the ThreadPoolExecutor itself
+                logger.error(f"ThreadPoolExecutor error during verification: {pool_error}")
+                verification_ok = False
+            # --- End Verification with Timeout ---
+
+            if not verification_ok:
+                return # Exit if verification timed out or had an error
+
+            # --- Compare actual_result with expected and Add/Raise Error --- 
+            verification_passes_check = False
+            if self.example_structure.concept_type == ConceptType.FUNCTION:
+                expected_outputs = example.value[self.example_structure.input_arity:]
+                if not isinstance(expected_outputs, tuple):
+                    expected_outputs = (expected_outputs,)
+                verification_passes_check = (actual_result == expected_outputs)
+            elif self.example_structure.concept_type == ConceptType.CONSTANT:
+                expected_value = example.value[0]
+                verification_passes_check = (actual_result == expected_value)
+            elif self.example_structure.concept_type in [ConceptType.PREDICATE, ConceptType.RELATION]:
+                # actual_result is already the boolean result from verify_fn
+                verification_passes_check = actual_result
+            # No else needed due to NotImplementedError in helper
+
+            # --- Final Check and Addition --- 
+            if verification_passes_check == example.is_example:
+                # Verification result matches the intent (e.g., True for example, False for non-example)
+                target_set.add(example)
+            else:
+                # Verification result contradicts the intent - Raise specific errors like original code
+                input_arity = self.example_structure.input_arity
+                inputs = example.value[:input_arity]
+                if self.example_structure.concept_type == ConceptType.FUNCTION:
+                     expected_outputs = example.value[input_arity:]
+                     if not isinstance(expected_outputs, tuple): expected_outputs = (expected_outputs,)
+                     if example.is_example: # Verification failed (actual != expected)
+                          raise ValueError(f"Function example verification failed: f{inputs} computed {actual_result} but expected {expected_outputs}")
+                     else: # Verification failed (actual == expected for non-example)
+                          raise ValueError(f"Function nonexample verification failed: f{inputs} computed {actual_result} which equals expected {expected_outputs}")
+                elif self.example_structure.concept_type == ConceptType.CONSTANT:
+                     expected_value = example.value[0]
+                     if example.is_example: # Verification failed (actual != expected)
+                          raise ValueError(f"Constant example verification failed: computed {actual_result}, expected {expected_value}")
+                     else: # Non-example verification failed (actual == expected)? Original code didn't handle this well.
+                         raise ValueError(f"Constant non-example verification failed: computed {actual_result} matched expected {expected_value}")
+                elif self.example_structure.concept_type == ConceptType.PREDICATE:
+                     if example.is_example: # Verification failed (verify_fn returned False)
+                          raise ValueError(f"Predicate example verification failed: P{inputs} computed False but expected True")
+                     else: # Verification failed (verify_fn returned True)
+                          raise ValueError(f"Predicate nonexample verification failed: P{inputs} computed True but expected False")
+                elif self.example_structure.concept_type == ConceptType.RELATION:
+                    if example.is_example: # Verification failed (verify_fn returned False)
+                        raise ValueError(f"Relation example verification failed: R{example.value} computed False but expected True")
+                    else: # Verification failed (verify_fn returned True)
+                        raise ValueError(f"Relation nonexample verification failed: R{example.value} computed True but expected False")
+
+        else:
+            # No verification needed (no verify_fn or override=True)
+            # Add directly to the target set
+            target_set.add(example)
+        # --- End Modification --- 
 
     def remove(self, example: Example) -> bool:
         """
@@ -1599,7 +1640,7 @@ class ExampleCollection:
         return False
 
     def get_smallest_examples(self, n: int) -> "List[Example]":
-        """Return the n smallest examples"""
+        """Get the n smallest examples sorted by size."""
         return sorted(self._examples)[:n]
 
     def get_smallest_nonexamples(self, n: int) -> "List[Example]":
@@ -2069,24 +2110,3 @@ class Theorem(Entity):
             can_add_nonexamples=can_add_nonexamples,
         )
         self.proof = proof
-
-
-@contextmanager
-def timeout(seconds: float):
-    """
-    Context manager for timing out operations after a specified number of seconds.
-    Uses ThreadPoolExecutor to implement timeout that works in all threads.
-
-    Args:
-        seconds: Number of seconds before timeout (can be float)
-    """
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        future = executor.submit(lambda: None)  # Dummy future to track timeout
-        try:
-            yield
-        finally:
-            future.cancel()
-            try:
-                future.result(timeout=seconds)
-            except FuturesTimeoutError:
-                raise TimeoutError("Operation timed out")

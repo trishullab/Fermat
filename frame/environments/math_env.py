@@ -1060,7 +1060,6 @@ class MathEnv(gym.Env):
                 return False
                 
             # Remove construction actions for all removed entities if allow_rediscovery is True
-            logger.info(f"Removed steps: {removed_steps}") # TODO(George; 3/28): Remove this
             if allow_rediscovery:
                 for step in removed_steps:
                     action = ValidAction(

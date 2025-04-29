@@ -242,7 +242,6 @@ class ExclusivityRule(ProductionRule):
     
 def create_even_prime_concept():
     """Helper to create a concept for even prime numbers"""
-    # TODO(Sabrina; 3/9): Use concept production rules (And) to create this concept
     # For now, create it directly for testing
     concept = Concept(
         name="is_even_prime",

@@ -2,6 +2,8 @@
 
 FRAME is a framework for automated mathematical discovery, designed to explore and discover mathematical concepts and theorems programmatically.
 
+FRAME sports an environment for automated mathematical theory formation. The state space is captured by KnowledgeGraph, a directed graph which stores definitions, conjectures, and theorems. Construction actions in the environment are captured through our production rules in `frame/productions` which input definitions to create new definitions and conjectures. Our proving tool is currently implemented through Z3. FRAME currently supports exploration in elementary number theory.
+
 ## Installation
 
 Clone the repository and install the required dependencies:
@@ -22,35 +24,6 @@ FRAME uses OpenAI's API for generating interestingness functions. You need to se
 2. Create a file called `openai.key` in the `secrets` directory
 3. Add your OpenAI API key to the file (just the key, no quotes or other formatting)
 
-## Features
-
-### Interestingness Functions
-
-FRAME uses interestingness functions to guide the exploration of mathematical concepts. These functions evaluate entities based on various factors such as:
-
-- Complexity and simplicity balance
-- Likely fruitfulness for further exploration
-- Characteristics that mathematicians find interesting
-- Balance of generality and specificity
-
-
-
-## Overview
-
-The system works by:
-1. Synthesizing new mathematical concepts from existing ones
-2. Generating conjectures about these concepts
-3. Attempting to prove or disprove the conjectures using multiple provers
-4. Using interestingness measures to guide the exploration
-
-## Components
-
-- **Knowledge Base**: Graph-based storage of concepts, conjectures, and theorems
-- **Concept Synthesizer**: Generates new concepts using rules and patterns
-- **Conjecturer**: Generates conjectures about concepts
-- **Provers**: Multiple proving strategies (LLM-based, Z3)
-- **Interestingness Measures**: Evaluate concepts and conjectures
-- **Theory Builder**: Coordinates the exploration process
 
 
 ## Generating Documentation 
@@ -132,11 +105,3 @@ math> apply specialize successor zero
 math> list conjectures
 # Shows any conjectures that have been discovered
 ```
-
-
-
-
-
-### Longer Term:
-- Switch to investigating multi-agent RL methods for building theories, simulating the Lakatos Method (see HRLPlus + the ideas from Lakatos about the social nature of mathematics)
-- Could use some sort of environmental prior in the way that mathematics is unreasonably effective (Wigner)
