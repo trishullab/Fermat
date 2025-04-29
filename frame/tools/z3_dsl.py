@@ -471,7 +471,7 @@ class ArithExprFunc(Z3ComposableDslParseNode):
             if index not in param_index_map:
                 call_params.append(f"x_{index}")
             else:
-                call_params.append(f"({param_index_map[index]})")
+                call_params.append(f"{param_index_map[index]}")
         call_params_str = " ".join(call_params)
         assert isinstance(sub_program.name, str), "Compiler Bug: Sub program name should be a string"
         assert len(sub_program.name) > 0, "Compiler Bug: Sub program name should not be empty"
@@ -644,6 +644,14 @@ class LogicalExprQuantifier(Z3ComposableDslParseNode):
         assert len(bounded_vars) == parent_program.bounded_params.params, f"User Error: The number of bounded variables {len(bounded_vars)} does not match the specified number of bounded parameters {parent_program.bounded_params.params} at {self._program_code}"
         bound_vars = " ".join([f"({var} Int)" for var in bounded_vars])
         logical_expr = self._children[2].return_pred()
+        if quantifier == "forall":
+            all_vars_gtr_than_zero = ' '.join([f'(<= 0 {var})' for var in bounded_vars])
+            logical_expr = f"(=> {all_vars_gtr_than_zero} {logical_expr})"
+        elif quantifier == "exists":
+            all_vars_gtr_than_zero = ' '.join([f'(<= 0 {var})' for var in bounded_vars])
+            logical_expr = f"(and {all_vars_gtr_than_zero} {logical_expr})"
+        else:
+            raise Exception(f"Compiler Bug: Invalid logical expr quantifier {quantifier}")
         return f"({quantifier} ({bound_vars}) {logical_expr})"
 
 class LogicalExprBoolean(Z3ComposableDslParseNode):
@@ -761,16 +769,22 @@ class LogicalExprTrueFalse(Z3ComposableDslParseNode):
 class LogicalExprPred(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'LogicalExprPred':
         assert isinstance(nodes, list), "Compiler Bug: Invalid logical expr pred"
-        assert len(nodes) == 3, "Compiler Bug: Invalid logical expr pred"
+        assert len(nodes) >= 3 and len(nodes) <= 4, f"Compiler Bug: Invalid logical expr pred of length {len(nodes)} ({context.input_str[context.start_position:context.end_position]})"
         assert isinstance(nodes[0], LeafNode), "Compiler Bug: Invalid logical expr pred"
         variable_name = nodes[0].value
         assert isinstance(variable_name, str), "Compiler Bug: Invalid logical expr pred"
         assert variable_name.startswith("p"), "Compiler Bug: Invalid logical expr pred"
         assert variable_name[2:].isdigit(), "Compiler Bug: Invalid logical expr pred"
-        assert isinstance(nodes[2], ArithBindSeq), "Compiler Bug: Invalid logical expr pred"
-        logical_expr_pred = LogicalExprPred(variable_name, nodes[2])
-        logical_expr_pred._program_code = context.input_str[context.start_position:context.end_position]
-        return logical_expr_pred
+        if len(nodes) == 4:
+            assert isinstance(nodes[2], ArithBindSeq), f"Compiler Bug: Invalid logical expr pred"
+            logical_expr_pred = LogicalExprPred(variable_name, nodes[2])
+            logical_expr_pred._program_code = context.input_str[context.start_position:context.end_position]
+            return logical_expr_pred
+        else:
+            binding_seq = ArithBindSeq()
+            logical_expr_pred = LogicalExprPred(variable_name, binding_seq)
+            logical_expr_pred._program_code = context.input_str[context.start_position:context.end_position]
+            return logical_expr_pred
     
     def __init__(self, variable_name: str, bind_seq: 'ArithBindSeq'):
         super().__init__()
@@ -802,7 +816,7 @@ class LogicalExprPred(Z3ComposableDslParseNode):
             if index not in param_index_map:
                 call_params.append(f"x_{index}")
             else:
-                call_params.append(f"({param_index_map[index]})")
+                call_params.append(f"{param_index_map[index]}")
         call_params_str = " ".join(call_params)
         assert isinstance(sub_program.name, str), "Compiler Bug: Sub program name should be a string"
         assert len(sub_program.name) > 0, "Compiler Bug: Sub program name should not be empty"
@@ -888,18 +902,22 @@ class ArithBind(Z3ComposableDslParseNode):
         assert len(nodes) == 3, "Compiler Bug: Invalid bind"
         assert isinstance(nodes[0], LeafNode), "Compiler Bug: Invalid bind"
         inp_var = nodes[0].value
-        if isinstance(nodes[2], ArithExprSimple):
-            bind = ArithBind(inp_var)
+        if isinstance(nodes[2], ArithExprSimple) or \
+            isinstance(nodes[2], ArithExprCompund) or \
+            isinstance(nodes[2], ArithExprFunc) or \
+            isinstance(nodes[2], ArithExprOp) or \
+            isinstance(nodes[2], ArithExpr):
+            bind = ArithBind(inp_var, nodes[2])
             bind._program_code = context.input_str[context.start_position:context.end_position]
             bind.add_child(nodes[2].children[0])
             return bind
         elif isinstance(nodes[2], LogicalExprPred):
-            bind = ArithBind(inp_var)
+            bind = ArithBind(inp_var, nodes[2])
             bind._program_code = context.input_str[context.start_position:context.end_position]
             bind.add_child(nodes[2])
             return bind
         else:
-            raise Exception("Compiler Bug: Invalid bind")
+            raise Exception(f"Compiler Bug: Invalid bind {type(nodes[2])}")
     
     def __init__(self, inp_var: str, expr: ArithExpr):
         super().__init__()
@@ -915,7 +933,12 @@ class ArithBindSeq(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'ArithBindSeq':
         assert isinstance(nodes, list), "Compiler Bug: Invalid bind seq"
         if len(nodes) == 1:
-            assert isinstance(nodes[0], ArithBindSeq), "Compiler Bug: Invalid bind seq"
+            if isinstance(nodes[0], ArithBind):
+                bind_seq = ArithBindSeq()
+                bind_seq._program_code = context.input_str[context.start_position:context.end_position]
+                bind_seq.add_child(nodes[0])
+                return bind_seq
+            assert isinstance(nodes[0], ArithBindSeq), f"Compiler Bug: Invalid bind seq {type(nodes[0])}"
             bind_seq = ArithBindSeq()
             bind_seq._program_code = context.input_str[context.start_position:context.end_position]
             bind_seq.add_child(nodes[0])
@@ -1390,44 +1413,3 @@ class Z3ComposableDsl(Grammar):
         result = self.parse(code)
         assert isinstance(result, Z3Program), "Compiler Bug: Result should be a Z3Program"
         return result.run()
-
-    codes = [
-"""
-params 0;
-bounded params 1;
-ReturnExpr None;
-ReturnPred Exists([b_0], 2 + b_0 == 3);
-""",
-"""
-params 0;
-bounded params 0;
-f_0 := Func(
-    params 0;
-    bounded params 0;
-    ReturnExpr 1;
-    ReturnPred None;
-);
-f_1 := Func(
-    params 0;
-    bounded params 0;
-    ReturnExpr 2;
-    ReturnPred None;
-);
-ReturnExpr None;
-ReturnPred f_0() + f_1() == 3;
-"""
-
-   ]
-    for code in codes:
-        print('='*50)
-        print("Code:")        
-        print(code)
-        print('-'*50)
-        program = Z3Program.from_code(code)
-        run_result = program.run()
-        print("Proved:", run_result.proved)
-        print("Counter Example:", run_result.counter_example)
-        print("Timed Out:", run_result.timed_out)
-        print(f"SMT2 Code:\n{run_result.smt2}")
-        print("=" * 50)
-        print()

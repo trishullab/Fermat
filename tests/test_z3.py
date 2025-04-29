@@ -61,6 +61,26 @@ class TestZ3Program(unittest.TestCase):
             ReturnPred f_0() + f_1() == 3;
         """
         self.assertProved(code)
+    
+    def test3(self):
+        code = """
+            params 0;
+            bounded params 2;
+            p_0 := Pred(
+                params 1;
+                bounded params 0;
+                ReturnExpr None;
+                ReturnPred x_0 >= 0;
+            );
+            ReturnExpr None;
+            ReturnPred ForAll([b_0, b_1],
+                Implies(
+                p_0(x_0=b_0), 
+                p_0(x_0=b_1), 
+                p_0(x_0=b_0 + b_1)) 
+            );
+        """
+        self.assertProved(code)
 
 
 if __name__ == "__main__":
