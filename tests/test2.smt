@@ -1,0 +1,5 @@
+(declare-const x_0 Int)
+(assert (>= x_0 -1))
+(define-fun f_0 ((x_0 Int) (x_1 Int)) Int (ite (<= x_0 x_1) x_0 x_1))
+(define-fun l_0 () Int (f_0 x_0 0))
+(define-fun return_pred () Bool (>= l_0 0))

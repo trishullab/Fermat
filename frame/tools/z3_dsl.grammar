@@ -1,0 +1,143 @@
+Prog:
+    UnboundedParams EndLine 
+    BoundedParams EndLine
+    FunctionDeclarations
+    PredicateDeclarations
+    ReturnExpr Expr EndLine 
+    ReturnPred PredExpr EndLine;
+
+UnboundedParams:
+  params nat_num;
+
+BoundedParams:
+   bounded params nat_num;
+
+Expr:
+    ArithExpr
+|   None;
+
+PredExpr:
+   LogicalExpr
+|  None;
+
+PredicateDeclarations:
+    PredicateDeclaration
+|   PredicateDeclaration PredicateDeclarations
+|   EMPTY;
+
+PredicateDeclaration:
+    pred_var ':=' Pred'(' Prog ')' EndLine;
+
+FunctionDeclarations:
+    FunctionDeclaration
+|   FunctionDeclaration FunctionDeclarations
+|   EMPTY;
+
+FunctionDeclaration:
+    fun_var ':=' Func '(' Prog ')' EndLine;
+
+ArithExpr:
+  ArithExprSimple
+| ArithExprOp
+| ArithExprCompound;
+
+ArithExprSimple:
+  num
+| ArithVar;
+
+ArithExprFunc:
+  fun_var '(' ArithBindSeq ')'
+| fun_var '(' ')';
+
+ArithExprOp:
+    ArithExpr '+' ArithExpr {left, 1}
+|   ArithExpr '-' ArithExpr {left, 1}
+|   ArithExpr '*' ArithExpr {left, 2}
+|   ArithExpr '/' ArithExpr {left, 2}
+|   ArithExpr '%' ArithExpr {left, 3}
+|   ArithExpr '^' ArithExpr {left, 4};
+
+ArithExprCompound:
+'(' ArithExpr ')';
+
+LogicalExpr:
+  LogicalExprOp
+| LogicalExprQuantifier
+| LogicalExprBoolean
+| LogicalExprNot
+| LogicalExprIsMember
+| LogicalExprPred
+| LogicalExprTrueFalse;
+
+LogicalExprPred:
+  pred_var '(' ArithBindSeq ')'
+| pred_var '(' ')';
+
+LogicalExprOp:
+    ArithExpr '==' ArithExpr {left, 1}
+|   ArithExpr '!=' ArithExpr {left, 1}
+|   ArithExpr '>' ArithExpr  {left, 1}
+|   ArithExpr '<' ArithExpr  {left, 1}
+|   ArithExpr '>=' ArithExpr {left, 1}
+|   ArithExpr '<=' ArithExpr {left, 1};
+
+LogicalExprQuantifier:
+    'ForAll' '(' '[' BoundedVarSeq ']' ',' LogicalExpr ')'
+|   'Exists' '(' '[' BoundedVarSeq ']' ',' LogicalExpr ')';
+
+LogicalExprBoolean:
+    'And' '(' LogicalSeq ')'
+|   'Or' '(' LogicalSeq ')'
+|   'Implies' '(' LogicalSeq ')';
+
+LogicalExprNot:
+    'Not' '(' LogicalExpr ')';
+
+LogicalExprIsMember:
+    'IsMember' '(' ArithExpr ',' NatSet ')';
+
+LogicalExprTrueFalse:
+  True
+| False;
+
+BoundedVarSeq:
+    bounded_var
+|   bounded_var ',' BoundedVarSeq;
+
+LogicalSeq:
+    LogicalExpr
+|   LogicalExpr ',' LogicalSeq;
+
+ArithVar:
+    inp_var
+|   bounded_var
+|   ArithExprFunc;
+
+ArithBind:
+ inp_var '=' ArithExpr;
+
+ArithBindSeq:
+    ArithBind
+|   ArithBind ',' ArithBindSeq;
+
+terminals
+NatSet: "NatSet";
+NatVar: "NatVar";
+Nat: "Nat";
+EndLine: ";";
+True: "True";
+False: "False";
+ReturnPred: "ReturnPred";
+ReturnExpr: "ReturnExpr";
+None: "None";
+This: "This";
+Pred: "Pred";
+Func: "Func";
+num: /[-]*[0-9]+/;
+params: "params";
+bounded: "bounded";
+nat_num: /[0-9]+/;
+pred_var: /p_[0-9]+/;
+fun_var: /f_[0-9]+/;
+inp_var: /x_[0-9]+/;
+bounded_var: /b_[0-9]+/;
