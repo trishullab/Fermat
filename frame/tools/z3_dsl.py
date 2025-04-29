@@ -527,8 +527,6 @@ class ArithExprOp(BinOp):
             nodes[1] = "div"
         elif nodes[1] == "%":
             nodes[1] = "mod"
-        elif nodes[1] == "^":
-            nodes[1] = "pow"
         nodes[1] = LeafNode(nodes[1], True)
         arith_expr_op.add_child(nodes[1])
         arith_expr_op.add_child(nodes[0])
