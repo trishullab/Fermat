@@ -47,7 +47,7 @@ from frame.provers.proof import Proof
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import typing
 from frame.utils.logging import logger
-from frame.tools.z3_program import Z3Program
+from frame.tools.z3_template import Z3Template
 
 
 # Default timeout for example verification (in seconds)
@@ -90,7 +90,7 @@ class Expression(ABC):
         pass
 
     @abstractmethod
-    def to_z3(self) -> Z3Program:
+    def to_z3(self) -> Z3Template:
         """Return a Z3 (Python API or SMT-LIB) representation."""
         pass
 
@@ -108,8 +108,8 @@ class Var(Expression):
         # In Prolog, atoms are lowercase
         return self.name.lower()
 
-    def to_z3(self) -> Z3Program:
-        return Z3Program(f"return {self.name}")
+    def to_z3(self) -> Z3Template:
+        raise NotImplementedError("to_z3 is not yet implemented")
 
 
 class ConceptApplication(Expression):
@@ -131,7 +131,7 @@ class ConceptApplication(Expression):
     def to_prolog(self) -> str:
         raise NotImplementedError("to_prolog is not yet implemented")
 
-    def to_z3(self) -> Z3Program:
+    def to_z3(self) -> Z3Template:
         raise NotImplementedError("to_z3 is not yet implemented")
 
 
@@ -153,8 +153,8 @@ class PropVar(Var):
         # In Prolog, atoms are lowercase
         return self.name.lower()
 
-    def to_z3(self) -> Z3Program:
-        return Z3Program(self.name)
+    def to_z3(self) -> Z3Template:
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class Not(Expression):
@@ -167,8 +167,8 @@ class Not(Expression):
     def to_prolog(self) -> str:
         return f"not({self.expr.to_prolog()})"
 
-    def to_z3(self) -> Z3Program:
-        return Z3Program("n := Exec($expr);\n" "return Not(n)", expr=self.expr)
+    def to_z3(self) -> Z3Template:
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class And(Expression):
@@ -186,14 +186,8 @@ class And(Expression):
         right = self.right.to_prolog()
         return f"({left}, {right})"
 
-    def to_z3(self) -> Z3Program:
-        return Z3Program(
-            "left := Exec($left);\n"
-            "right := Exec($right);\n"
-            "return And(left, right)",
-            left=self.left,
-            right=self.right,
-        )
+    def to_z3(self) -> Z3Template:
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class Or(Expression):
@@ -207,14 +201,8 @@ class Or(Expression):
     def to_prolog(self) -> str:
         return f"({self.left.to_prolog()}; {self.right.to_prolog()})"
 
-    def to_z3(self) -> Z3Program:
-        return Z3Program(
-            "left := Exec($left);\n"
-            "right := Exec($right);\n"
-            "return Or(left, right)",
-            left=self.left,
-            right=self.right,
-        )
+    def to_z3(self) -> Z3Template:
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class Implies(Expression):
@@ -229,14 +217,8 @@ class Implies(Expression):
         # Note: Prolog does not have a direct "implies" operator.
         return f"implies({self.antecedent.to_prolog()}, {self.consequent.to_prolog()})"
 
-    def to_z3(self) -> Z3Program:
-        return Z3Program(
-            "antecedent := Exec($antecedent);\n"
-            "consequent := Exec($consequent);\n"
-            "return Implies(antecedent, consequent)",
-            antecedent=self.antecedent,
-            consequent=self.consequent,
-        )
+    def to_z3(self) -> Z3Template:
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 # =============================================================================
@@ -265,18 +247,8 @@ class Forall(Expression):
         body = self.body.to_prolog()
         return f"forall({self.var}, {iterable}, {body})"
 
-    def to_z3(self) -> Z3Program:
-        if isinstance(self.iterable, NatDomain):
-            return Z3Program(
-                f"{self.var} := NatVar();\n"
-                f"body := Exec($body);\n"
-                f"return ForAll({self.var}, body)",
-                body=self.body,
-            )
-        else:
-            raise NotImplementedError(
-                f"to_z3 is not yet implemented for this iterable: {self.iterable}"
-            )
+    def to_z3(self) -> Z3Template:
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class Exists(Expression):
@@ -295,18 +267,8 @@ class Exists(Expression):
         body = self.body.to_prolog()
         return f"exists({self.var}, {domain}, {body})"
 
-    def to_z3(self) -> Z3Program:
-        if isinstance(self.domain, NatDomain):
-            return Z3Program(
-                f"{self.var} := NatVar();\n"
-                f"body := Exec($body);\n"
-                f"return Exists({self.var}, body)",
-                body=self.body,
-            )
-        else:
-            raise NotImplementedError(
-                f"to_z3 is not yet implemented for this domain: {self.domain}"
-            )
+    def to_z3(self) -> Z3Template:
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 # =============================================================================
@@ -356,15 +318,7 @@ class Set(Expression):
             return f"findall(X, ({body}), Set)"
 
     def to_z3(self) -> str:
-        if self.elements is not None:
-            # For explicit sets, create a Z3 array and set membership for each element
-            elems = ", ".join(e.to_z3() for e in self.elements)
-            return f"(let ((s (Array Int Bool))) (and {' '.join(f'(= (select s {e.to_z3()}) true)' for e in self.elements)}))"
-        else:
-            # For predicate-defined sets, use Z3's set comprehension
-            var = self.predicate.var_name
-            body = self.predicate.body.to_z3()
-            return f"(lambda ((x Int)) {body})"
+        return NotImplementedError("to_z3 is not yet implemented")
 
     def evaluate(self) -> Optional[set]:
         """
@@ -398,7 +352,7 @@ class SetDomain(Expression):
         return "set"
 
     def to_z3(self) -> str:
-        return "(Array Int Bool)"  # Z3 represents sets as arrays of booleans
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class TupleDomain(Expression):
@@ -417,7 +371,7 @@ class TupleDomain(Expression):
         return f"tuple_domain({', '.join(d.to_prolog() for d in self.domains)})"
 
     def to_z3(self, ctx: Optional[Any] = None) -> str:
-        return f"(tuple {' '.join(d.to_z3() for d in self.domains)})"
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class In(Expression):
@@ -434,7 +388,7 @@ class In(Expression):
         return f"member({self.element.to_prolog()}, {self.set_expr.to_prolog()})"
 
     def to_z3(self) -> str:
-        return f"(select {self.set_expr.to_z3()} {self.element.to_z3()})"
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class SetCardinality(Expression):
@@ -456,8 +410,7 @@ class SetCardinality(Expression):
         return f"length({set_str}, Len)"
 
     def to_z3(self) -> str:
-        set_str = self.set.to_z3()
-        return f"(card {set_str})"
+        return NotImplementedError("to_z3 is not yet implemented")
 
     def evaluate(self) -> Optional[int]:
         """
@@ -501,8 +454,7 @@ class SetSum(Expression):
         return f"sum_list({set_str}, Sum)"
 
     def to_z3(self) -> str:
-        set_str = self.set_expr.to_z3()
-        return f"(sum_set {set_str})"
+        return NotImplementedError("to_z3 is not yet implemented")
 
     def evaluate(self) -> Optional[int]:
         """
@@ -541,8 +493,8 @@ class Zero(Expression):
     def to_prolog(self) -> str:
         return "zero"
 
-    def to_z3(self) -> Z3Program:
-        return Z3Program("0")
+    def to_z3(self) -> Z3Template:
+        return "0"
 
 
 class Succ(Expression):
@@ -555,12 +507,8 @@ class Succ(Expression):
     def to_prolog(self) -> str:
         return f"succ({self.n.to_prolog()})"
 
-    def to_z3(self) -> Z3Program:
-        return Z3Program(
-            f"n := Exec($n);\n"
-            f"return n + 1",
-            n=self.n,
-        )
+    def to_z3(self) -> Z3Template:
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class Nat(Expression):
@@ -577,8 +525,8 @@ class Nat(Expression):
     def to_prolog(self) -> str:
         return str(self.value)
 
-    def to_z3(self) -> Z3Program:
-        return Z3Program(f"n := $n;\n" f"return n", n=self.value)
+    def to_z3(self) -> Z3Template:
+        return f"{self.value}"
 
     def evaluate(self) -> int:
         return self.value
@@ -607,7 +555,7 @@ class GroupDomain(Expression):
         return "Unimplemented"
 
     def to_z3(self) -> str:
-        return "Unimplemented"
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class GroupElementDomain(Expression):
@@ -621,7 +569,7 @@ class GroupElementDomain(Expression):
 
     def to_z3(self) -> str:
         # In Z3, group elements can be modeled as an uninterpreted sort 'G'
-        return "G"
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class TupleDomain(SetDomain):
@@ -634,14 +582,14 @@ class TupleDomain(SetDomain):
         # Convert to tuple to communicate immutability
         self.domains = tuple(domains)
 
-    def to_lean4(self, ctx: Optional[Any] = None) -> str:
+    def to_lean4(self) -> str:
         return " × ".join(d.to_lean4() for d in self.domains)
 
-    def to_prolog(self, ctx: Optional[Any] = None) -> str:
+    def to_prolog(self) -> str:
         return f"tuple_domain({', '.join(d.to_prolog() for d in self.domains)})"
 
-    def to_z3(self, ctx: Optional[Any] = None) -> str:
-        return f"(tuple {' '.join(d.to_z3() for d in self.domains)})"
+    def to_z3(self) -> str:
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class TupleExpr(Expression):
@@ -665,9 +613,7 @@ class TupleExpr(Expression):
         return f"({elements_str})"
 
     def to_z3(self) -> str:
-        # In Z3, tuples are constructed using mk-tuple
-        elements_str = " ".join(e.to_z3() for e in self.elements)
-        return f"(mk-tuple {elements_str})"
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 # =============================================================================
@@ -691,8 +637,7 @@ class Lambda(Expression):
         return f"lambda({self.var_name}, {body})"
 
     def to_z3(self) -> str:
-        body = self.body.to_z3()
-        return f"(lambda (({self.var_name} Int)) {body})"
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class Apply(Expression):
@@ -709,7 +654,7 @@ class Apply(Expression):
         return f"apply({self.fn.to_prolog()}, {self.arg.to_prolog()})"
 
     def to_z3(self) -> str:
-        return f"(apply {self.fn.to_z3()} {self.arg.to_z3()})"
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class Equals(Expression):
@@ -729,14 +674,8 @@ class Equals(Expression):
         right = self.right.to_prolog()
         return f"equals({left}, {right})"
 
-    def to_z3(self) -> Z3Program:
-        return Z3Program(
-            f"left := Exec($left);\n"
-            f"right := Exec($right);\n"
-            f"return left == right",
-            left=self.left,
-            right=self.right,
-        )
+    def to_z3(self) -> Z3Template:
+        return NotImplementedError("to_z3 is not yet implemented")
 
     def evaluate(self) -> Optional[bool]:
         """
@@ -789,7 +728,7 @@ class Fold(Expression):
 
     def to_z3(self) -> str:
         # Z3 doesn't have direct fold, we'd need to use recursion/quantifiers
-        return f"(fold {self.count.to_z3()} {self.base.to_z3()} {self.step_fn.to_z3()})"
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 # =============================================================================
@@ -827,9 +766,7 @@ class GroupElement(Expression):
 
     def to_z3(self) -> str:
         """Convert the group element to Z3 syntax."""
-        if hasattr(self.value, "to_z3"):
-            return self.value.to_z3()
-        return str(self.value)
+        return NotImplementedError("to_z3 is not yet implemented")
 
     def __eq__(self, other: Any) -> bool:
         """Two group elements are equal if their underlying values are equal."""
@@ -852,7 +789,7 @@ class GroupElementDomain(Expression):
         return "G"  # In Prolog, group elements are of type G
 
     def to_z3(self) -> str:
-        return "G"  # In Z3, group elements can be modeled as an uninterpreted sort 'G'
+        return NotImplementedError("to_z3 is not yet implemented")
 
 
 class SetExpr(Expression):
@@ -885,12 +822,7 @@ class SetExpr(Expression):
             return f"{{X : {self.domain.to_prolog()}}}"
 
     def to_z3(self) -> str:
-        if self.elements is not None:
-            return f"(set {', '.join(e.to_z3() for e in self.elements)})"
-        elif self.predicate is not None:
-            return f"(set {self.domain.to_z3()} {self.predicate.to_z3()})"
-        else:
-            return f"(set {self.domain.to_z3()})"
+        return NotImplementedError("to_z3 is not yet implemented")
 
     def evaluate(self) -> Optional[set]:
         """Evaluate the set expression to a Python set."""

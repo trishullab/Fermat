@@ -19,6 +19,14 @@ The rule supports two types of composition:
    R(x₁,...,xₙ,p₁,...,pᵢ) = P(x₁,...,xₙ) ∧ Q(v₁,...,vₖ)
    where vⱼ values follow same rules as function composition
 
+3. Function to Predicate Composition:
+   For functions f: X₁ × ... × Xₙ → Y₁ × ... × Yₘ and P: Z₁ × ... × Zₖ → Bool
+   Given:
+   - output_to_input_map: Dict[int, int] mapping f's output indices to P's input indices
+   Creates h where:
+   h(x₁,...,xₙ,p₁,...,pᵢ) = P(v₁,...,vₖ)
+   where vⱼ values follow same rules as function composition
+
 The mapping must satisfy:
 - Each input index of g must appear exactly once in output_to_input_map values
   or be handled as a parameter (not in output_to_input_map.values())
@@ -33,7 +41,6 @@ from frame.knowledge_base.entities import (
     ExampleStructure,
     ConceptType,
 )
-from frame.tools.z3_program import Z3Program
 
 def validate_mapping(
     output_to_input_map: Dict[int, int], 
@@ -774,17 +781,7 @@ class ComposeRule(ProductionRule):
         
         def compose_predicates_z3(*args):
             """Compute conjunction of predicates"""
-            result1, result2 = _translation(*args, 
-                                pred1_function=pred1.to_z3, 
-                                pred2_function=pred2.to_z3, 
-                                shared_vars=shared_vars)
-            return Z3Program(
-                "result1 := Exec($result1);\n"
-                "result2 := Exec($result2);\n"
-                "return And(result1, result2)", 
-                result1 = result1,
-                result2 = result2
-            )
+            return NotImplementedError("to_z3 is not yet implemented")
 
         # Calculate new types
         types1 = pred1.examples.example_structure.component_types

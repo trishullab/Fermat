@@ -189,9 +189,9 @@ class TestNegateRuleZ3:
 
         # Test the translation of the negated concept
         program = is_odd.to_z3(Nat(1))
-        result = program()
+        result = program.run()
         assert result.proved
 
         program = is_odd.to_z3(Nat(2))
-        result = program()
+        result = program.run()
         assert not result.proved

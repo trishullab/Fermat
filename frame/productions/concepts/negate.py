@@ -6,13 +6,12 @@ from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Not,
-    Var,
     ConceptApplication,
     Entity,
     Concept,
     ConceptType,
 )
-from frame.tools.z3_program import Z3Program
+from frame.tools.z3_template import Z3Template, _format_args
 
 class NegateRule(ProductionRule):
     """
@@ -149,10 +148,7 @@ class NegateRule(ProductionRule):
                 negate_compute if concept.has_computational_implementation() else None
             ),
             example_structure=concept.examples.example_structure,  # Negation preserves structure
-            z3_translation=lambda *args: Z3Program(
-                f"n := Exec($concept);\n" f"return Not(n)", 
-                concept=(concept, *args),
-            ),
+            z3_translation=lambda *args: self._z3_translate_negation(concept, *args),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
         )
@@ -162,6 +158,23 @@ class NegateRule(ProductionRule):
 
         return new_concept
 
+    def _z3_translate_negation(self, concept: Concept, *args) -> Z3Template:
+        """Translate the negation of a concept to a Z3 program."""
+        concept_template = concept.to_z3([None] * concept.get_input_arity())
+        program = concept_template.program
+        template = Z3Template(
+            code = f"""
+            params {program.params};
+            bounded params 0;
+            p_0 := Pred(
+            {program.dsl()}
+            );
+            ReturnExpr None;
+            ReturnPred Not(p_0({_format_args([f"x_{i}" for i in range(len(args))])}));
+        """)
+        template.set_args(*args)
+        return template
+    
     def _transform_examples(self, concept: Concept, new_concept: Concept) -> None:
         """Transform examples and nonexamples from the original concept to the negated concept.
 
