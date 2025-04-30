@@ -14,6 +14,7 @@ from frame.knowledge_base.entities import (
     Nat,
 )
 
+from frame.tools.z3_template import Z3Template, _format_args
 
 class SpecializeRule(ProductionRule):
     """
@@ -410,8 +411,24 @@ class SpecializeRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
-            z3_translation=_z3_output_specialized,
+            z3_translation=lambda *args: self._z3_translate_output_specialized(concept, fixed_value, *args),
         )
+    
+    def _z3_translate_output_specialized(self, concept: Concept, fixed_value: Any, *args) -> Z3Template:
+        concept_template = concept.to_z3(*([None] * concept.get_input_arity()))
+        program = concept_template.program
+        template = Z3Template(
+            code = f"""
+            params {program.params};
+            bounded params 0;
+            p_0 := Pred(
+            {program.dsl()}
+            );
+            ReturnExpr None;
+            ReturnPred p_0({_format_args([f"x_{i}" for i in range(len(args))])}) == {fixed_value};
+        """)
+        template.set_args(*args)
+        return template
 
     def _create_input_specialized_concept(
         self,
@@ -454,10 +471,6 @@ class SpecializeRule(ProductionRule):
             full_args.insert(index_to_specialize, fixed_value)
             return concept.compute(*full_args)
 
-        def specialized_input_z3(*args):
-            full_args = list(args)
-            full_args.insert(index_to_specialize, value_concept)
-            return concept.to_z3(*full_args)
 
         return Concept(
             name=f"specialized_({concept.name}_at_{index_to_specialize}_to_{value_name})",
@@ -475,8 +488,77 @@ class SpecializeRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
-            z3_translation=specialized_input_z3,
+            z3_translation=lambda *args: self._z3_translate_input_specialized_predicate(
+                concept, 
+                index_to_specialize, 
+                fixed_value, 
+                *args
+            ) 
+            if concept_type == ConceptType.PREDICATE 
+            else self._z3_translate_input_specialized_function(
+                concept, 
+                index_to_specialize, fixed_value, *args),
         )
+    
+    def _z3_translate_input_specialized_predicate(
+            self, 
+            concept: Concept, 
+            index_to_specialize: int, 
+            fixed_value: Any, 
+            *args) -> Z3Template:
+        concept_template = concept.to_z3(*([None] * concept.get_input_arity()))
+        program = concept_template.program
+        full_args = [f"x_{i}" for i in range(len(args))]
+        full_args.insert(index_to_specialize, fixed_value)
+
+        code = f"""
+        params {program.params - 1}; 
+        bounded params 0;
+        """ 
+
+        code += f"""
+        p_0 := Pred(
+            {program.dsl()}
+        );
+        """
+
+        code += f"""
+        ReturnExpr None; 
+        ReturnPred p_0({_format_args(full_args)});
+        """
+        template = Z3Template(code)
+        template.set_args(*args)
+        return template
+    
+    def _z3_translate_input_specialized_function(
+            self, 
+            concept: Concept, 
+            index_to_specialize: int, 
+            fixed_value: Any, 
+            *args) -> Z3Template:
+        concept_template = concept.to_z3(*([None] * concept.get_input_arity()))
+        program = concept_template.program
+        full_args = [f"x_{i}" for i in range(len(args))]
+        full_args.insert(index_to_specialize, fixed_value)
+
+        code = f"""
+        params {program.params - 1}; 
+        bounded params 0;
+        """ 
+
+        code += f"""
+        f_0 := Func(
+            {program.dsl()}
+        );
+        """
+
+        code += f"""
+        ReturnExpr f_0({_format_args(full_args)});
+        ReturnPred None;
+        """
+        template = Z3Template(code)
+        template.set_args(*args)
+        return template
 
     def _transform_examples(
         self, new_concept: Entity, concept: Entity, index_to_specialize: int, value: Any
