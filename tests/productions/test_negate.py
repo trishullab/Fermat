@@ -195,3 +195,14 @@ class TestNegateRuleZ3:
         program = is_odd.to_z3(Nat(2))
         result = program.run()
         assert not result.proved
+    
+    def test_negation_translation_multiple_args(self, negate_rule, greater_than):
+        """Test Z3 translation of negating a concept with multiple arguments."""
+        not_greater_than = negate_rule.apply(greater_than)
+        program = not_greater_than.to_z3(Nat(1), Nat(2))
+        result = program.run()
+        assert result.proved
+
+        program = not_greater_than.to_z3(Nat(2), Nat(1))
+        result = program.run()
+        assert not result.proved

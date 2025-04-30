@@ -160,7 +160,7 @@ class NegateRule(ProductionRule):
 
     def _z3_translate_negation(self, concept: Concept, *args) -> Z3Template:
         """Translate the negation of a concept to a Z3 program."""
-        concept_template = concept.to_z3([None] * concept.get_input_arity())
+        concept_template = concept.to_z3(*([None] * concept.get_input_arity()))
         program = concept_template.program
         template = Z3Template(
             code = f"""
