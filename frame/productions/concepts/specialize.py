@@ -421,11 +421,11 @@ class SpecializeRule(ProductionRule):
             code = f"""
             params {program.params};
             bounded params 0;
-            p_0 := Pred(
+            f_0 := Func(
             {program.dsl()}
             );
             ReturnExpr None;
-            ReturnPred p_0({_format_args([f"x_{i}" for i in range(len(args))])}) == {fixed_value};
+            ReturnPred f_0({_format_args([f"x_{i}" for i in range(len(args))])}) == {fixed_value};
         """)
         template.set_args(*args)
         return template
