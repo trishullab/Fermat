@@ -100,7 +100,7 @@ class ExclusivityRule(ProductionRule):
         return [{}]
     
     def can_apply(self, *inputs: Entity, valid_set: Set[Tuple], target_value: Optional[Any] = None, 
-                  verbose: bool) -> bool:
+                  verbose: bool = False) -> bool:
         """
         Check if this rule can be applied to the inputs.
         
