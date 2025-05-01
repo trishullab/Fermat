@@ -4,7 +4,7 @@ from enum import Enum
 import re
 
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
-from frame.provers.z3_template import Z3Template
+from frame.tools.z3_template import Z3Template
 
 NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
     # Arithmetic concepts
