@@ -17,6 +17,7 @@ from frame.knowledge_base.entities import (
 from frame.knowledge_base.demonstrations import (
     is_perfect, is_odd, is_prime, multiplication, addition
 )
+from frame.tools.z3_template import Z3Template, _format_args
 
 class NonexistenceRule(ProductionRule):
     """
@@ -269,10 +270,54 @@ class NonexistenceRule(ProductionRule):
             symbolic_definition=lambda: expr,
             example_structure=concept.examples.example_structure,
             can_add_examples=can_add_examples,
-            can_add_nonexamples=can_add_nonexamples
+            can_add_nonexamples=can_add_nonexamples,
+            z3_translation=
+                self._z3_translate_nonexistence_predicate 
+                if concept.examples.example_structure.concept_type == ConceptType.PREDICATE 
+                else self._z3_translate_nonexistence_function
         )
         
         return conjecture
+
+    def _z3_translate_nonexistence_predicate(self, concept: Concept, *args) -> Z3Template:
+        """Translate the negation of a predicate to a Z3 program."""
+        concept_template = concept.to_z3(*([None] * concept.get_input_arity()))
+        program = concept_template.program
+        quantified_args = "[" + ", ".join([f"b_{i}" for i in range(len(concept.get_input_arity()))]) + "]"
+        params = [f"b_{i}" for i in range(len(concept.get_input_arity()))]
+        args_string = _format_args(params)
+        template = Z3Template(
+            code = f"""
+            params 0
+            bounded params {concept.get_input_arity()}
+            p_0 := Pred({program.dsl()})
+            ReturnExpr None
+            ReturnPred Forall({quantified_args}, Not(p_0({args_string})))
+        """)
+        template.set_args(*args)
+        return template
+    
+    def _z3_translate_nonexistence_function(self, concept: Concept, target_concept: Concept, *args) -> Z3Template:
+        """Translate the negation of a function to a Z3 program."""
+        concept_template = concept.to_z3(*([None] * concept.get_input_arity()))
+        program = concept_template.program
+        target_template = target_concept.to_z3()
+        target_program = target_template.program
+        quantified_args = "[" + ", ".join([f"b_{i}" for i in range(len(concept.get_input_arity()))]) + "]"
+        params = [f"b_{i}" for i in range(len(concept.get_input_arity()))]
+        args_string = _format_args(params)
+        template = Z3Template(
+            code = f"""
+            params 0
+            bounded params {concept.get_input_arity()}
+            f_0 := Func({program.dsl()})
+            f_1 := Func({target_program.dsl()})
+            ReturnExpr None
+            ReturnPred Forall({quantified_args}, Not(f_0({args_string}) == f_1()))
+        """)
+        template.set_args(*args)
+        return template
+    
 
 def create_odd_perfect_concept():
     """Helper to create a concept for odd perfect numbers"""
