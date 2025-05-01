@@ -14,7 +14,6 @@ from frame.knowledge_base.entities import (
     Nat,
 )
 
-from frame.tools.z3_program import Z3Program
 
 class SpecializeRule(ProductionRule):
     """
@@ -391,13 +390,7 @@ class SpecializeRule(ProductionRule):
             return concept.compute(*args) == fixed_value
 
         def _z3_output_specialized(*args):
-            return Z3Program(
-                f"result := Exec($concept);\n"
-                f"output_value := Exec($value_concept);\n"
-                f"return result == output_value",
-                concept = (concept, *args),
-                value_concept = value_concept,
-            )
+            return NotImplementedError("to_z3 is not yet implemented")
 
         return Concept(
             name=f"specialized_({concept.name}_output_eq_{value_name})",

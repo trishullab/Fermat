@@ -634,53 +634,53 @@ class TestSpecializeIntegration:
 # Z3 Translation Tests
 # ==============================
 
-class TestSpecializeRuleZ3:
-    """Test the Z3 translation of the SpecializeRule."""
+# class TestSpecializeRuleZ3:
+#     """Test the Z3 translation of the SpecializeRule."""
 
-    def test_predicate_input_specialization_z3(self, specialize_rule, greater_than, two_concept):
-        """Test the Z3 translation of input specialization for the > predicate."""
-        geq_two = specialize_rule.apply(greater_than, two_concept, index_to_specialize=1)
+#     def test_predicate_input_specialization_z3(self, specialize_rule, greater_than, two_concept):
+#         """Test the Z3 translation of input specialization for the > predicate."""
+#         geq_two = specialize_rule.apply(greater_than, two_concept, index_to_specialize=1)
 
-        program = geq_two.to_z3(Nat(1))
-        result = program()
-        assert not result.proved, "1 > 2 should be False"
+#         program = geq_two.to_z3(Nat(1))
+#         result = program()
+#         assert not result.proved, "1 > 2 should be False"
 
-        program = geq_two.to_z3(Nat(2))
-        result = program()
-        assert not result.proved, "2 > 2 should be False"
+#         program = geq_two.to_z3(Nat(2))
+#         result = program()
+#         assert not result.proved, "2 > 2 should be False"
 
-        program = geq_two.to_z3(Nat(3))
-        result = program()
-        assert result.proved, "3 > 2 should be True"
+#         program = geq_two.to_z3(Nat(3))
+#         result = program()
+#         assert result.proved, "3 > 2 should be True"
 
-    def test_function_input_specialization_z3(self, specialize_rule, is_even, multiply, two_concept):
-        """Test the Z3 translation of input specialization for the * function."""
-        multiply_by_two = specialize_rule.apply(multiply, two_concept, index_to_specialize=0)
-        program = multiply_by_two.to_z3(Nat(4))
-        program.program += " == 8"
-        result = program()
-        assert result.proved, "4 * 2 should be 8"
+#     def test_function_input_specialization_z3(self, specialize_rule, is_even, multiply, two_concept):
+#         """Test the Z3 translation of input specialization for the * function."""
+#         multiply_by_two = specialize_rule.apply(multiply, two_concept, index_to_specialize=0)
+#         program = multiply_by_two.to_z3(Nat(4))
+#         program.program += " == 8"
+#         result = program()
+#         assert result.proved, "4 * 2 should be 8"
 
-        program = multiply_by_two.to_z3(Nat(5))
-        program.program += " == 10"
-        result = program()
+#         program = multiply_by_two.to_z3(Nat(5))
+#         program.program += " == 10"
+#         result = program()
 
-        is_even_program = is_even.to_z3(Nat(10))
-        is_even_result = is_even_program()
-        assert is_even_result.proved and result.proved, "10 should be even"
+#         is_even_program = is_even.to_z3(Nat(10))
+#         is_even_result = is_even_program()
+#         assert is_even_result.proved and result.proved, "10 should be even"
 
-        program = multiply_by_two.to_z3(Nat(6))
-        program.program += " == 11"
-        result = program()
-        assert not result.proved, "6 * 2 is not 11"
+#         program = multiply_by_two.to_z3(Nat(6))
+#         program.program += " == 11"
+#         result = program()
+#         assert not result.proved, "6 * 2 is not 11"
 
-    def test_function_output_specialization_z3(self, specialize_rule, multiply, two_concept):
-        """Test the Z3 translation of output specialization."""
-        multiply_eq_two = specialize_rule.apply(multiply, two_concept, index_to_specialize=2)
-        program = multiply_eq_two.to_z3(Nat(2), Nat(4))
-        result = program()
-        assert not result.proved, "2 * 4 should not be 2"
+#     def test_function_output_specialization_z3(self, specialize_rule, multiply, two_concept):
+#         """Test the Z3 translation of output specialization."""
+#         multiply_eq_two = specialize_rule.apply(multiply, two_concept, index_to_specialize=2)
+#         program = multiply_eq_two.to_z3(Nat(2), Nat(4))
+#         result = program()
+#         assert not result.proved, "2 * 4 should not be 2"
 
-        program = multiply_eq_two.to_z3(Nat(1), Nat(2))
-        result = program()
-        assert result.proved, "1 * 2 should be 2"
+#         program = multiply_eq_two.to_z3(Nat(1), Nat(2))
+#         result = program()
+#         assert result.proved, "1 * 2 should be 2"

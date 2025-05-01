@@ -32,7 +32,7 @@ from frame.knowledge_base.demonstrations import (
     less_than,
     is_prime,
 )
-from frame.tools.z3_program import Z3Program
+from frame.tools.z3_template import Z3Template
 
 @pytest.fixture
 def square():
@@ -47,10 +47,14 @@ def square():
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=1,
         ),
-        z3_translation=lambda x: Z3Program(
-            f"x := Exec($x);\n"
-            f"return x*x",
-            x=x,
+        z3_translation=lambda x: Z3Template(
+            f"""
+            params 1;
+            bounded params 0;
+            ReturnExpr x_0 * x_0;
+            ReturnPred None;
+            """,
+            x,
         ),
     )
     # Add examples for 0 through 19
@@ -78,11 +82,14 @@ def is_square():
             component_types=(ExampleType.NUMERIC,),
             input_arity=1,
         ),
-        z3_translation=lambda n: Z3Program(
-            f"fn := Exec($n);\n"
-            f"x := NatVar();\n"
-            f"return Exists(x, fn  == x * x)",
-            n=n,
+        z3_translation=lambda n: Z3Template(
+            f"""
+            params 1;
+            bounded params 1;
+            ReturnExpr None;
+            ReturnPred Exists([b_0], x_0 == b_0 * b_0);
+            """,
+            n,
         ),
     )
     # Add examples for perfect squares 0 through 16
@@ -109,11 +116,14 @@ def is_even():
             component_types=(ExampleType.NUMERIC,),
             input_arity=1,
         ),
-        z3_translation=lambda n: Z3Program(
-            f"fn := Exec($n);\n"
-            f"x := NatVar();\n"
-            f"return Exists(x, fn == 2 * x)",
-            n=n,
+        z3_translation=lambda n: Z3Template(
+            f"""
+            params 1;
+            bounded params 1;
+            ReturnExpr None;
+            ReturnPred Exists([b_0], b_0 * 2 == x_0);
+            """,
+            n,
         ),
     )
     # Add examples for even numbers 0 through 19
@@ -240,13 +250,15 @@ def greater_than():
         ),
         lean4_translation=lambda a, b: f"({a} > {b})",
         prolog_translation=lambda a, b: f"({a} > {b})",
-        z3_translation=lambda a, b: Z3Program(
-            f"a := Exec($a);\n"
-            f"b := Exec($b);\n"
-            f"x := NatVar();\n"
-            f"return Exists(x, a == x + 1 + b)",
-            a=a,
-            b=b,
+        z3_translation=lambda a, b: Z3Template(
+            f"""
+            params 2;
+            bounded params 1;
+            ReturnExpr None;
+            ReturnPred Exists([b_0], x_0 == b_0 + 1 + x_1);
+            """,
+            a,
+            b,
         ),
     )
 
@@ -313,7 +325,14 @@ def two_concept():
             component_types=(ExampleType.NUMERIC,),
             input_arity=0,
         ),
-        z3_translation=lambda: Z3Program(f"n := $n;\n" f"return n", n=2)
+        z3_translation=lambda: Z3Template(
+            f"""
+            params 1;
+            bounded params 0;
+            ReturnExpr 2;
+            ReturnPred None;
+            """,
+        )
     )
     concept.add_example((2,))
     return concept
@@ -402,12 +421,15 @@ def multiply():
         ),
         lean4_translation=lambda a, b: f"({a} * {b})",
         prolog_translation=lambda a, b: f"times({a}, {b}, Result)",
-        z3_translation=lambda a, b: Z3Program(
-            f"a := Exec($a);\n"
-            f"b := Exec($b);\n"
-            f"return a * b",
-            a=a,
-            b=b,
+        z3_translation=lambda a, b: Z3Template(
+            f"""
+            params 2;
+            bounded params 0;
+            ReturnExpr x_0 * x_1;
+            ReturnPred None;
+            """,
+            a,
+            b,
         ),
     )
 
@@ -476,10 +498,14 @@ def add2():
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=1,
         ),
-        z3_translation=lambda x: Z3Program(
-            f"a := Exec($x);\n"
-            f"return a + 2",
-            x=x,
+        z3_translation=lambda x: Z3Template(
+            f"""
+            params 1;
+            bounded params 0;
+            ReturnExpr x_0 + 2;
+            ReturnPred None;
+            """,
+            x,
         ),
     )
     # Add examples for 0 through 9
@@ -501,10 +527,14 @@ def add3():
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=1,
         ),
-        z3_translation=lambda x: Z3Program(
-            f"a := Exec($x);\n"
-            f"return a + 3",
-            x=x,
+        z3_translation=lambda x: Z3Template(
+            f"""
+            params 1;
+            bounded params 0;
+            ReturnExpr x_0 + 3;
+            ReturnPred None;
+            """,
+            x,
         ),
     )
     # Add examples for 0 through 9
@@ -531,12 +561,15 @@ def add_two_numbers():
             ),
             input_arity=2,
         ),
-        z3_translation=lambda a, b: Z3Program(
-            f"a := Exec($a);\n"
-            f"b := Exec($b);\n"
-            f"return a + b",
-            a=a,
-            b=b,
+        z3_translation=lambda a, b: Z3Template(
+            f"""
+            params 2;
+            bounded params 0;
+            ReturnExpr x_0 + x_1;
+            ReturnPred None;
+            """,
+            a,
+            b,
         ),
     )
 
