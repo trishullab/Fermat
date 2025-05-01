@@ -271,53 +271,60 @@ class NonexistenceRule(ProductionRule):
             example_structure=concept.examples.example_structure,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
-            z3_translation=
-                self._z3_translate_nonexistence_predicate 
+            z3_translation=lambda *args:
+                self._z3_translate_nonexistence_predicate(concept, *args)
                 if concept.examples.example_structure.concept_type == ConceptType.PREDICATE 
-                else self._z3_translate_nonexistence_function
+                else self._z3_translate_nonexistence_function(concept, target_concept, *args)
         )
         
         return conjecture
 
     def _z3_translate_nonexistence_predicate(self, concept: Concept, *args) -> Z3Template:
         """Translate the negation of a predicate to a Z3 program."""
-        concept_template = concept.to_z3(*([None] * concept.get_input_arity()))
-        program = concept_template.program
-        quantified_args = "[" + ", ".join([f"b_{i}" for i in range(len(concept.get_input_arity()))]) + "]"
-        params = [f"b_{i}" for i in range(len(concept.get_input_arity()))]
-        args_string = _format_args(params)
-        template = Z3Template(
-            code = f"""
-            params 0
-            bounded params {concept.get_input_arity()}
-            p_0 := Pred({program.dsl()})
-            ReturnExpr None
-            ReturnPred Forall({quantified_args}, Not(p_0({args_string})))
-        """)
-        template.set_args(*args)
-        return template
+        try:
+            concept_template = concept.to_z3(*([None] * concept.get_input_arity()))
+            program = concept_template.program
+            quantified_args = "[" + ", ".join([f"b_{i}" for i in range(concept.get_input_arity())]) + "]"
+            params = [f"b_{i}" for i in range(concept.get_input_arity())]
+            args_string = _format_args(params)
+            template = Z3Template(
+                code = f"""
+                params 0;
+                bounded params {concept.get_input_arity()};
+                p_0 := Pred({program.dsl()});
+                ReturnExpr None;
+                ReturnPred ForAll({quantified_args}, Not(p_0({args_string})));
+            """)
+            template.set_args(*args)
+            return template
+        except Exception as e:
+            print(f"Error translating nonexistence predicate: {e}")
+            return None
     
     def _z3_translate_nonexistence_function(self, concept: Concept, target_concept: Concept, *args) -> Z3Template:
         """Translate the negation of a function to a Z3 program."""
-        concept_template = concept.to_z3(*([None] * concept.get_input_arity()))
-        program = concept_template.program
-        target_template = target_concept.to_z3()
-        target_program = target_template.program
-        quantified_args = "[" + ", ".join([f"b_{i}" for i in range(len(concept.get_input_arity()))]) + "]"
-        params = [f"b_{i}" for i in range(len(concept.get_input_arity()))]
-        args_string = _format_args(params)
-        template = Z3Template(
-            code = f"""
-            params 0
-            bounded params {concept.get_input_arity()}
-            f_0 := Func({program.dsl()})
-            f_1 := Func({target_program.dsl()})
-            ReturnExpr None
-            ReturnPred Forall({quantified_args}, Not(f_0({args_string}) == f_1()))
-        """)
-        template.set_args(*args)
-        return template
-    
+        try:
+            concept_template = concept.to_z3(*([None] * concept.get_input_arity()))
+            program = concept_template.program
+            target_template = target_concept.to_z3()
+            target_program = target_template.program
+            quantified_args = "[" + ", ".join([f"b_{i}" for i in range(concept.get_input_arity())]) + "]"
+            params = [f"b_{i}" for i in range(concept.get_input_arity())]
+            args_string = _format_args(params)
+            template = Z3Template(
+                code = f"""
+                params 0;
+                bounded params {concept.get_input_arity()};
+                f_0 := Func({program.dsl()});
+                f_1 := Func({target_program.dsl()});
+                ReturnExpr None;
+                ReturnPred ForAll({quantified_args}, Not(f_0({args_string}) == f_1()));
+            """)
+            template.set_args(*args)
+            return template
+        except Exception as e:
+            print(f"Error translating nonexistence function: {e}")
+            return None    
 
 def create_odd_perfect_concept():
     """Helper to create a concept for odd perfect numbers"""
@@ -420,6 +427,15 @@ def create_constant_concept(value, name=None):
             concept_type=ConceptType.FUNCTION,
             component_types=(ExampleType.NUMERIC,),  # Just the output type
             input_arity=0  # No inputs
+        ),
+        z3_translation=lambda: Z3Template(
+            f"""
+            params 0;
+            bounded params 0;
+            ReturnExpr {value};
+            ReturnPred None;
+            """,
+            value # Pass the argument to the template
         )
     )
     
@@ -526,4 +542,125 @@ def test_nonexistence():
     return no_odd_perfect, no_prime_squares, None
 
 if __name__ == "__main__":
-    test_nonexistence() 
+    no_odd_perfect, no_prime_squares, _ = test_nonexistence() 
+
+    # --- Z3 Translation Test (x^2 != 2) ---
+    print("\n--- Testing Z3 Translation (x^2 != 2) ---")
+    nonexistence_z3 = NonexistenceRule()
+    
+    # Create concepts: square(x) = x*x and two = 2
+    # Define square concept locally for this test
+    square_concept = Concept(
+        name="square_local",
+        description="Square a number",
+        symbolic_definition=lambda x: ConceptApplication(multiplication, x, x),
+        computational_implementation=lambda x: x * x,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
+            input_arity=1,
+        ),
+        z3_translation=lambda x: Z3Template(
+            f"""
+            params 1;
+            bounded params 0;
+            ReturnExpr x_0 * x_0;
+            ReturnPred None;
+            """,
+            x # Pass the argument to the template
+        )
+    )
+    square_concept.add_example((0, 0))
+    square_concept.add_example((1, 1))
+    square_concept.add_example((2, 4))
+    square_concept.add_nonexample((1, 2)) # 1*1 != 2
+    square_concept.add_nonexample((2, 2)) # 2*2 != 2
+
+    # Use the updated create_constant_concept for 'two'
+    two_concept = create_constant_concept(2, "two")
+    twentyfive_concept = create_constant_concept(25, "twentyfive")
+    print("\nCreated square_concept and two_concept:")
+    print(f"Square examples: {[ex.value for ex in square_concept.examples.get_examples()]}")
+    print(f"Square nonexamples: {[ex.value for ex in square_concept.examples.get_nonexamples()]}")
+    print(f"Two examples: {[ex.value for ex in two_concept.examples.get_examples()]}")
+
+    # Check if rule can be applied
+    print(f"\nChecking if rule can be applied to square_concept and two_concept...")
+    can_apply_z3 = nonexistence_z3.can_apply(square_concept, two_concept, verbose=True)
+    print(f"Can apply: {can_apply_z3}")
+    
+    if not can_apply_z3:
+        print("❌ Cannot apply nonexistence rule, skipping Z3 test.")
+    else:
+        # Apply the rule
+        print("\nApplying rule to create no_square_equals_two conjecture...")
+        no_square_equals_2 = nonexistence_z3.apply(square_concept, two_concept)
+        no_square_equals_25 = nonexistence_z3.apply(square_concept, twentyfive_concept)
+        # Test Z3 translation
+        print("\nGenerating and running Z3 program for the conjecture...")
+        try:
+            # The create_constant_concept function now adds z3_translation
+            template = no_square_equals_2.to_z3()
+            result = template.run()
+            
+            print(f"Z3 Result Proved: {result.proved}")
+            assert result.proved, "Z3 should prove that ∀x. ¬(x^2 = 2) for natural numbers x"
+            print("✓ Z3 Test Passed")
+        except AttributeError as ae:
+             print(f"❌ Z3 Test Failed due to missing attribute/method: {ae}")
+             print("   Ensure Concept/Expression classes and required concepts have 'to_z3' methods or 'z3_translation'.")
+        except Exception as e:
+            print(f"❌ Z3 Test Failed: {type(e).__name__} - {e}") 
+
+        try:
+
+            template = no_square_equals_25.to_z3()
+            result = template.run()
+            print(f"Z3 Result Proved: {result.proved}")
+            assert not result.proved, "Z3 should falsify that ∀x. ¬(x^2 = 25) for natural numbers x"
+            print("✓ Z3 Test Passed")
+        except Exception as e:
+            print(f"❌ Z3 Test Failed: {type(e).__name__} - {e}") 
+    # let's add a test for the predicate n < 0
+    print("\n--- Testing Z3 Translation (n < 0) ---")
+    less_than_zero_concept = Concept(
+        name="less_than_zero",
+        description="Tests if a number is less than 0",
+        symbolic_definition=lambda n: Forall(), # placeholder
+        computational_implementation=lambda n: n < 0,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1
+        ),
+        z3_translation=lambda n: Z3Template(
+            f"""
+            params 1;
+            bounded params 0;
+            ReturnExpr None;
+            ReturnPred x_0 < 0;
+            """,
+            n # Pass the argument to the template
+        )
+    )
+
+    less_than_zero_concept.add_nonexample((0,))
+
+    # Check if rule can be applied
+    print(f"\nChecking if rule can be applied to less_than_zero_concept...")
+    can_apply_z3 = nonexistence_z3.can_apply(less_than_zero_concept, verbose=True)
+    print(f"Can apply: {can_apply_z3}")
+
+    if can_apply_z3:
+        print("\nApplying rule to create no_less_than_zero conjecture...")
+        no_less_than_zero = nonexistence_z3.apply(less_than_zero_concept)
+        # Test Z3 translation
+        print("\nGenerating and running Z3 program for the conjecture...")
+        try:
+            template = no_less_than_zero.to_z3()
+            result = template.run()
+            print(f"Z3 Result Proved: {result.proved}")
+            assert result.proved, "Z3 should prove that ∀x. ¬(x < 0) for natural numbers x"
+            print("✓ Z3 Test Passed")
+        except Exception as e:
+            print(f"❌ Z3 Test Failed: {type(e).__name__} - {e}") 
