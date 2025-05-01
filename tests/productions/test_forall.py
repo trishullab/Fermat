@@ -408,8 +408,8 @@ class TestForallRuleIntegration:
 # ==============================
 
 
-class TestExistsRuleZ3:
-    """Test Z3 translation of exists concepts."""
+class TestForallRuleZ3:
+    """Test Z3 translation of forall concepts."""
 
     def test_z3_translate_forall_single_predicate(self, forall_rule, divisor_mod_k_equals_r):
         """Test Z3 translation of forall with single predicate."""
