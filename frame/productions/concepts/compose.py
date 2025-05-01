@@ -42,6 +42,8 @@ from frame.knowledge_base.entities import (
     ConceptType,
 )
 
+from frame.tools.z3_template import Z3Template, _format_args
+
 def validate_mapping(
     output_to_input_map: Dict[int, int], 
     inner_concept: Concept, 
@@ -669,9 +671,59 @@ class ComposeRule(ProductionRule):
                 # or there's an index error
                 return None
             
-        def compose_functions_z3(*args):
-            """Compute composition"""
-            return _translation(*args, inner_function=inner.to_z3, outer_function=outer.to_z3)
+        def _z3_translate_compose_functions(*args):
+            inner_template = inner.to_z3(*([None] * inner.get_input_arity()))
+            inner_program = inner_template.program
+
+            outer_template = outer.to_z3(*([None] * outer.get_input_arity()))
+            outer_program = outer_template.program
+
+            code = f"""
+            params {inner_program.params + outer_program.params - len(output_to_input_map)};
+            bounded params 0;   
+            """
+            
+            code += f"""
+            f_0 := Func(
+                {inner_program.dsl()}
+            );
+            f_1 := Func(
+                {outer_program.dsl()}
+            );
+            """ 
+
+            inner_input_arity = int(inner_program.params)
+            outer_input_arity = int(outer_program.params)
+            
+            inner_args_string = f"f_0({_format_args([f'x_{i}' for i in range(inner_input_arity)])})" 
+            
+            # Build outer function arguments
+            outer_args = [None] * outer_input_arity
+            for out_idx, in_idx in output_to_input_map.items():
+                outer_args[in_idx] = inner_args_string
+
+
+            # Fill remaining arguments from additional parameters
+            param_start = inner_input_arity
+            for i in range(outer_input_arity):
+                if i not in output_to_input_map.values():
+                    if param_start < len(args):
+                        outer_args[i] = f"x_{param_start}"
+                        param_start += 1
+                    else:
+                        # Not enough arguments provided
+                        return None
+            
+            outer_args_string = f"f_1({_format_args(outer_args)})"
+
+            code += f"""
+            ReturnExpr {outer_args_string};
+            ReturnPred None;
+            """
+
+            template = Z3Template(code)
+            template.set_args(*args)
+            return template
 
         # Calculate new types
         inner_types = inner.examples.example_structure.component_types
@@ -700,7 +752,7 @@ class ComposeRule(ProductionRule):
                 input_arity=len(input_types),
             ),
             z3_translation=(
-                compose_functions_z3 
+                _z3_translate_compose_functions
                 if inner_out_arity == 1 
                 else None
             ),
@@ -728,26 +780,21 @@ class ComposeRule(ProductionRule):
             if len(args) < (arity1 + arity2 - len(shared_vars)):
                 return None
 
-            used_args = set()
-            arg_idx = 0
-
-            # Fill shared variables
-            for idx1, idx2 in shared_vars.items():
-                args1[idx1] = args[arg_idx]
-                args2[idx2] = args[arg_idx]
-                used_args.add(idx1)
-                arg_idx += 1
-
-            # Fill remaining variables for pred1
+            # assign args to pred1 in original order
             for i in range(arity1):
-                if i not in used_args:
-                    args1[i] = args[arg_idx]
-                    arg_idx += 1
+                args1[i] = args[i]
 
-            # Fill remaining variables for pred2
-            used_args = set(shared_vars.values())
+            # Map shared variables from pred1 to pred2
+            for idx1, idx2 in shared_vars.items():
+                args2[idx2] = args1[idx1]
+
+            # Track which pred2 arguments are already filled
+            filled_args2 = set(shared_vars.values())
+            
+            # Fill remaining arguments for pred2 from the remaining input args
+            arg_idx = arity1
             for i in range(arity2):
-                if i not in used_args:
+                if i not in filled_args2:
                     args2[i] = args[arg_idx]
                     arg_idx += 1
 
@@ -779,9 +826,67 @@ class ComposeRule(ProductionRule):
 
             return result1 and result2
         
-        def compose_predicates_z3(*args):
-            """Compute conjunction of predicates"""
-            return NotImplementedError("to_z3 is not yet implemented")
+        def _z3_translate_compose_predicates(*args):
+            pred1_template = pred1.to_z3(*([None] * pred1.get_input_arity()))
+            pred1_program = pred1_template.program
+
+            pred2_template = pred2.to_z3(*([None] * pred2.get_input_arity()))
+            pred2_program = pred2_template.program
+
+            code = f"""
+            params {pred1_program.params + pred2_program.params - len(shared_vars)};
+            bounded params 0;   
+            """
+            
+            code += f"""
+            p_0 := Pred(
+                {pred1_program.dsl()}
+            );
+            p_1 := Pred(
+                {pred2_program.dsl()}
+            );
+            """ 
+
+            pred1_input_arity = int(pred1_program.params)
+            pred2_input_arity = int(pred2_program.params)
+
+            args1 = [None] * pred1_input_arity
+            args2 = [None] * pred2_input_arity
+            
+            used_args = set()
+            arg_idx = 0
+
+            # Fill shared variables
+            for idx1, idx2 in shared_vars.items():
+                args1[idx1] = f"x_{arg_idx}"
+                args2[idx2] = f"x_{arg_idx}"
+                used_args.add(idx1)
+                arg_idx += 1
+
+            # Fill remaining variables for pred1
+            for i in range(pred1_input_arity):
+                if i not in used_args:
+                    args1[i] = f"x_{arg_idx}"
+                    arg_idx += 1
+
+            # Fill remaining variables for pred2
+            used_args = set(shared_vars.values())
+            for i in range(pred2_input_arity):
+                if i not in used_args:
+                    args2[i] = f"x_{arg_idx}"
+                    arg_idx += 1
+            
+            pred1_args_string = f"p_0({_format_args(args1)})"
+            pred2_args_string = f"p_1({_format_args(args2)})"
+
+            code += f"""
+            ReturnExpr None;
+            ReturnPred And({pred1_args_string}, {pred2_args_string});
+            """
+
+            template = Z3Template(code)
+            template.set_args(*args)
+            return template
 
         # Calculate new types
         types1 = pred1.examples.example_structure.component_types
@@ -824,7 +929,7 @@ class ComposeRule(ProductionRule):
                 input_arity=new_arity,
             ),
             z3_translation=(
-                compose_predicates_z3
+                _z3_translate_compose_predicates
             ),
         )
 
@@ -880,9 +985,59 @@ class ComposeRule(ProductionRule):
             """Compute by applying function then predicate"""
             return _translation(*args, func_function=func.compute, pred_function=pred.compute)
 
-        def compose_function_to_predicate_z3(*args):
-            """Compute by applying function then predicate"""
-            return _translation(*args, func_function=func.to_z3, pred_function=pred.to_z3)
+        def _z3_translate_compose_function_to_predicate(*args):
+            func_template = func.to_z3(*([None] * func.get_input_arity()))
+            func_program = func_template.program
+
+            pred_template = pred.to_z3(*([None] * pred.get_input_arity()))
+            pred_program = pred_template.program
+
+            code = f"""
+            params {func_program.params + pred_program.params - len(output_to_input_map)};
+            bounded params 0;   
+            """
+            
+            code += f"""
+            f_0 := Func(
+                {func_program.dsl()}
+            );
+            p_0 := Pred(
+                {pred_program.dsl()}
+            );
+            """ 
+
+            func_input_arity = int(func_program.params)
+            pred_input_arity = int(pred_program.params)
+            
+            func_args_string = f"f_0({_format_args([f'x_{i}' for i in range(func_input_arity)])})" 
+            
+            # Build outer function arguments
+            pred_args = [None] * pred_input_arity
+            for out_idx, in_idx in output_to_input_map.items():
+                pred_args[in_idx] = func_args_string
+
+
+            # Fill remaining arguments from additional parameters
+            param_start = func_input_arity
+            for i in range(pred_input_arity):
+                if i not in output_to_input_map.values():
+                    if param_start < len(args):
+                        pred_args[i] = f"x_{param_start}"
+                        param_start += 1
+                    else:
+                        # Not enough arguments provided
+                        return None
+            
+            pred_args_string = f"p_0({_format_args(pred_args)})"
+
+            code += f"""
+            ReturnExpr None;
+            ReturnPred {pred_args_string};
+            """
+
+            template = Z3Template(code)
+            template.set_args(*args)
+            return template
 
         # Calculate new types
         func_types = func.get_component_types()
@@ -908,7 +1063,7 @@ class ComposeRule(ProductionRule):
                 input_arity=len(input_types),
             ),
             z3_translation=(
-                compose_function_to_predicate_z3
+                _z3_translate_compose_function_to_predicate
             ),
         )
 

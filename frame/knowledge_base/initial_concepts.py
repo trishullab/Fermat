@@ -208,7 +208,7 @@ def create_leq_than_concept():
 def create_equality_concept():
     """Factory function to create the equality concept (predicate)."""
     eq = Concept(
-        name="equals",
+        name="eq",
         description="a equals b",
         symbolic_definition=lambda a, b: Equals(a, b),
         computational_implementation=lambda a, b: a == b,

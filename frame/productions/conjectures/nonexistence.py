@@ -265,7 +265,7 @@ class NonexistenceRule(ProductionRule):
         
         # Create the conjecture with the same example structure as the input concept
         conjecture = Conjecture(
-            name=f"no_{concept.name}{name_suffix}",
+            name=f"no_({concept.name}{name_suffix})",
             description=f"Conjecture that no inputs to {concept.name} equal {target_concept.name if target_concept else ''}",
             symbolic_definition=lambda: expr,
             example_structure=concept.examples.example_structure,

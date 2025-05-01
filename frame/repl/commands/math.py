@@ -101,6 +101,7 @@ class ApplyRuleCommand(BaseCommand):
             for input_id in input_entity_ids:
                 state.graph.add_construction_edge(input_id, entity_id)
                 
+            print("Added to graph; checking for ground truth entity")
             # Check if this is a ground truth entity and update it
             if hasattr(result, 'name'):
                 normalized_name = normalize_name(result.name)

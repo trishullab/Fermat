@@ -611,7 +611,7 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                     ValidAction(
                         rule_idx=forall_idx,
                         input_nodes=[divides_id, is_even_id],
-                        params={"indices": [0]},
+                        params={"indices_to_quantify": [1], "indices_to_map": {1: 0}},
                     )
                 )
 

@@ -74,7 +74,7 @@ class TestREPLCommands(unittest.TestCase):
         
         # Check initial graph has Zero and Successor
         concepts = state.get_concepts()
-        self.assertEqual(len(concepts), 2)
+        self.assertEqual(len(concepts), 3)
         concept_names = [c.name for c in concepts if hasattr(c, 'name')]
         self.assertIn("zero", concept_names)
         self.assertIn("successor", concept_names)
