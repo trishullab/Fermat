@@ -153,7 +153,15 @@ def is_odd():
             component_types=(ExampleType.NUMERIC,),
             input_arity=1,
         ),
-        z3_translation=lambda n: f"Not((exists ((m Int)) (= {n} (* 2 m))))",
+        z3_translation=lambda n: Z3Template(
+            f"""
+            params 1;
+            bounded params 1;
+            ReturnExpr None;
+            ReturnPred Not(Exists([b_0], b_0 * 2 == x_0));
+            """,
+            n,
+        ),
     )
     # Add examples for odd numbers 0 through 16
     for i in range(20):
@@ -945,6 +953,16 @@ def is_proper_divisor():
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=2,
         ),
+        z3_translation=lambda n, d: Z3Template(
+            f"""
+            params 2;
+            bounded params 0;
+            ReturnExpr None;
+            ReturnPred And(And(x_0 % x_1 == 0, Not(x_0 == x_1)), Not(x_1 == 0));
+            """,
+            n,
+            d,
+        ),
     )
 
     # Add examples for is_proper_divisor
@@ -981,6 +999,18 @@ def divisor_mod_k_equals_r():
                 ExampleType.NUMERIC,
             ),
             input_arity=4,
+        ),
+        z3_translation=lambda n, d, k, r: Z3Template(
+            f"""
+            params 4;
+            bounded params 0;
+            ReturnExpr None;
+            ReturnPred And(And(x_0 % x_1 == 0, x_1 % x_2 == x_3), Not(x_1 == 0));
+            """,
+            n,
+            d,
+            k,
+            r,
         ),
     )
 
