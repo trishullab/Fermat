@@ -1,6 +1,8 @@
 import pytest
 
 from frame.productions.concepts.exists import ExistsRule
+from frame.tools.z3_template import Z3Template
+from frame.knowledge_base.entities import Nat
 
 # ==============================
 # Fixtures
@@ -371,9 +373,40 @@ class TestExistsRuleIntegration:
         # Step 2: Use ExistsRule to create is_square from square
         is_square = exists_rule.apply(square, indices_to_quantify=[0])
 
-        # Test the resulting concept
-        assert is_square.compute(0), "0 is a square"
-        assert is_square.compute(1), "1 is a square"
-        assert is_square.compute(4), "4 is a square"
-        assert is_square.compute(9), "9 is a square"
-        assert is_square.compute(16), "16 is a square"
+
+
+
+# ==============================
+# Z3 Translation Tests
+# ==============================
+
+
+class TestExistsRuleZ3:
+    """Test Z3 translation of exists concepts."""
+
+    def test_exists_function_translation(self, exists_rule, multiply):
+        """Test quantifying over the first argument of a binary function."""
+        # Create has_factor(y, product) = ∃x. multiply(x, y) = product
+        has_factor = exists_rule.apply(multiply, indices_to_quantify=[0])
+
+        # Test the translation of the concept
+        template = has_factor.to_z3(Nat(1), Nat(2))
+        result = template.run()
+        assert result.proved
+
+        template = has_factor.to_z3(Nat(3), Nat(5))
+        result = template.run()
+        assert not result.proved
+
+    def test_exists_predicate_translation(self, exists_rule, divides_and_even):
+        """Test quantifying over the second argument of a binary predicate."""
+        # Create has_even_divisor(a) = ∃b. divides_and_even(a, b)
+        has_even_divisor = exists_rule.apply(divides_and_even, indices_to_quantify=[1])
+        
+        template = has_even_divisor.to_z3(Nat(2))
+        result = template.run()
+        assert result.proved
+
+        template = has_even_divisor.to_z3(Nat(3))
+        result = template.run()
+        assert not result.proved

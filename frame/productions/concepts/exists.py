@@ -306,7 +306,7 @@ class ExistsRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
-            z3_translate=lambda *args: (
+            z3_translation=lambda *args: (
                 self._z3_translate_exists_predicate(concept, indices_to_quantify, *args) 
                 if not is_function 
                 else self._z3_translate_exists_function(concept, indices_to_quantify, *args)
@@ -336,12 +336,19 @@ class ExistsRule(ProductionRule):
 
         existential_quantifier = "[" + ", ".join([f"b_{i}" for i in range(len(indices))]) + "]"
 
+        params = [None] * program.params
+    
+        x_params_start = 0 
+        b_params_start = 0
+        for i in range(program.params):
+            if i not in indices: 
+                params[i] = f"x_{x_params_start}"
+                x_params_start += 1
+            else:
+                params[i] = f"b_{b_params_start}"
+                b_params_start += 1
 
-        args = [f"x_{i}" if i not in indices 
-                else f"b_{i - (program.params - len(indices))}" 
-                for i in range(program.params)]
-        
-        args_string = _format_args(args)
+        args_string = _format_args(params)
         code += f"""
         ReturnExpr None;
         ReturnPred Exists({existential_quantifier}, p_0({args_string}));
@@ -356,8 +363,8 @@ class ExistsRule(ProductionRule):
         program = template.program
     
         code = f"""
-        params {program.params - len(indices)};
-        bounded params {len(indices)} + 1;
+        params {program.params - len(indices) + 1};
+        bounded params {len(indices)};
         f_0 := Func(
             {program.dsl()}
         );
@@ -365,14 +372,24 @@ class ExistsRule(ProductionRule):
 
         existential_quantifier = "[" + ", ".join([f"b_{i}" for i in range(len(indices))]) + "]"
 
-        args = [f"x_{i}" if i not in indices 
-                else f"b_{i - (program.params - len(indices))}" 
-                for i in range(program.params)]
+        params = [None] * (program.params + 1)
+    
+        x_params_start = 0 
+        b_params_start = 0
+        for i in range(program.params + 1):
+            if i not in indices: 
+                params[i] = f"x_{x_params_start}"
+                x_params_start += 1
+            else:
+                params[i] = f"b_{b_params_start}"
+                b_params_start += 1
         
-        args_string = _format_args(args)
+        
+        args_string = _format_args(params[:-1])
+        
         code += f"""
         ReturnExpr None;
-        ReturnPred Exists({existential_quantifier}, f_0({args_string}) == );
+        ReturnPred Exists({existential_quantifier}, f_0({args_string}) == {params[-1]});
         """
 
         template = Z3Template(code)

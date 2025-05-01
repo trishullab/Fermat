@@ -875,6 +875,16 @@ def divides_and_even():
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=2,
         ),
+        z3_translation=lambda a, b: Z3Template(
+            f"""
+            params 2;
+            bounded params 0;
+            ReturnExpr None;
+            ReturnPred And(And(x_0 % x_1 == 0, x_1 % 2 == 0), Not(x_1 == 0));
+            """,
+            a,
+            b,
+        ),
     )
 
     # Add examples
