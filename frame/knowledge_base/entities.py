@@ -1474,16 +1474,21 @@ class ExampleCollection:
         example: Example,
         verify_fn: Optional[Callable] = None,
         override: bool = False,
+        # Add capability flags directly to the signature
+        can_add_examples_flag: bool = True, 
+        can_add_nonexamples_flag: bool = True
     ):
         """
         Add an example or nonexample to the collection.
-        Optionally verify it using the provided verification function.
+        Optionally verify it using the provided verification function and capability flags.
         Duplicates are not added, and warnings are issued for repeated attempts.
 
         Args:
             example: The example to add
             verify_fn: Function to verify the example (if None, no verification is performed)
             override: If True, bypass verification regardless of verify_fn
+            can_add_examples_flag: The owning entity's can_add_examples capability.
+            can_add_nonexamples_flag: The owning entity's can_add_nonexamples capability.
         """
         if (
             example.example_structure.component_types
@@ -1498,6 +1503,7 @@ class ExampleCollection:
         target_set = self._examples if example.is_example else self._nonexamples
         if example in target_set:
             if example not in self._warned_duplicates:
+                # logger.warning(f"Duplicate example/nonexample ignored: {example.value}")
                 self._warned_duplicates.add(example)
             return
 
@@ -1537,7 +1543,7 @@ class ExampleCollection:
                 else:
                     raise NotImplementedError(f"Verification logic not implemented for concept type: {self.example_structure.concept_type}")
 
-            # --- Verification with ThreadPoolExecutor Timeout --- 
+            # --- Verification with ThreadPoolExecutor Timeout ---
             actual_result = None
             verification_ok = True # Flag to track if verification completed without timeout/error
             try:
@@ -1566,58 +1572,92 @@ class ExampleCollection:
             if not verification_ok:
                 return # Exit if verification timed out or had an error
 
-            # --- Compare actual_result with expected and Add/Raise Error --- 
-            verification_passes_check = False
-            if self.example_structure.concept_type == ConceptType.FUNCTION:
-                expected_outputs = example.value[self.example_structure.input_arity:]
-                if not isinstance(expected_outputs, tuple):
-                    expected_outputs = (expected_outputs,)
-                verification_passes_check = (actual_result == expected_outputs)
-            elif self.example_structure.concept_type == ConceptType.CONSTANT:
-                expected_value = example.value[0]
-                verification_passes_check = (actual_result == expected_value)
-            elif self.example_structure.concept_type in [ConceptType.PREDICATE, ConceptType.RELATION]:
-                # actual_result is already the boolean result from verify_fn
-                verification_passes_check = actual_result
-            # No else needed due to NotImplementedError in helper
-
-            # --- Final Check and Addition --- 
-            if verification_passes_check == example.is_example:
-                # Verification result matches the intent (e.g., True for example, False for non-example)
-                target_set.add(example)
-            else:
-                # Verification result contradicts the intent - Raise specific errors like original code
-                input_arity = self.example_structure.input_arity
-                inputs = example.value[:input_arity]
-                if self.example_structure.concept_type == ConceptType.FUNCTION:
-                     expected_outputs = example.value[input_arity:]
-                     if not isinstance(expected_outputs, tuple): expected_outputs = (expected_outputs,)
-                     if example.is_example: # Verification failed (actual != expected)
-                          raise ValueError(f"Function example verification failed: f{inputs} computed {actual_result} but expected {expected_outputs}")
-                     else: # Verification failed (actual == expected for non-example)
-                          raise ValueError(f"Function nonexample verification failed: f{inputs} computed {actual_result} which equals expected {expected_outputs}")
-                elif self.example_structure.concept_type == ConceptType.CONSTANT:
-                     expected_value = example.value[0]
-                     if example.is_example: # Verification failed (actual != expected)
-                          raise ValueError(f"Constant example verification failed: computed {actual_result}, expected {expected_value}")
-                     else: # Non-example verification failed (actual == expected)? Original code didn't handle this well.
-                         raise ValueError(f"Constant non-example verification failed: computed {actual_result} matched expected {expected_value}")
-                elif self.example_structure.concept_type == ConceptType.PREDICATE:
-                     if example.is_example: # Verification failed (verify_fn returned False)
-                          raise ValueError(f"Predicate example verification failed: P{inputs} computed False but expected True")
-                     else: # Verification failed (verify_fn returned True)
-                          raise ValueError(f"Predicate nonexample verification failed: P{inputs} computed True but expected False")
-                elif self.example_structure.concept_type == ConceptType.RELATION:
-                    if example.is_example: # Verification failed (verify_fn returned False)
-                        raise ValueError(f"Relation example verification failed: R{example.value} computed False but expected True")
-                    else: # Verification failed (verify_fn returned True)
-                        raise ValueError(f"Relation nonexample verification failed: R{example.value} computed True but expected False")
+            # --- Compare actual_result with expected based on capability flags ---
+            # No longer need the __self__ hack, use passed flags directly
+            
+            # Get concept kind for error messages
+            concept_kind = self.example_structure.concept_type.value.capitalize()
+            input_arity = self.example_structure.input_arity
+            is_predicate_or_relation = self.example_structure.concept_type in [ConceptType.PREDICATE, ConceptType.RELATION]
+            
+            if example.is_example: # Trying to add an EXAMPLE
+                # Mismatch check:
+                mismatch = False
+                if is_predicate_or_relation:
+                    # For predicates/relations, mismatch if compute returns False for an example
+                    mismatch = not actual_result 
+                else: 
+                    # For functions/constants, compare computed result (always tuple for functions from helper) 
+                    # with the expected part of the example value tuple.
+                    expected_value_tuple = example.value[input_arity:]
+                    # Special case for Constant: actual_result is the raw value, not a tuple from helper
+                    if self.example_structure.concept_type == ConceptType.CONSTANT:
+                        actual_value_for_compare = actual_result 
+                        expected_value_for_compare = expected_value_tuple[0] # Constant example value is (val,)
+                    else: # Function
+                        actual_value_for_compare = actual_result # Use the tuple returned by helper
+                        expected_value_for_compare = expected_value_tuple
+                        
+                    mismatch = (actual_value_for_compare != expected_value_for_compare)
+                
+                if mismatch and (can_add_examples_flag or can_add_nonexamples_flag):
+                    # Mismatch found, and entity claims some reliability. Raise error.
+                    inputs = example.value[:input_arity]
+                    args_str = str(inputs)
+                    # Get expected value string for error message
+                    expected_value_str = str(example.value[input_arity:])
+                    if is_predicate_or_relation:
+                         raise ValueError(f"{concept_kind} example verification failed: {concept_kind[0]}{args_str} computed False but expected True")
+                    elif self.example_structure.concept_type == ConceptType.FUNCTION:
+                         raise ValueError(f"{concept_kind} example verification failed: f{args_str} computed {actual_result} but expected {expected_value_str}")
+                    elif self.example_structure.concept_type == ConceptType.CONSTANT:
+                         # Use actual_result directly as it's not tupleized by helper for constants
+                         raise ValueError(f"{concept_kind} example verification failed: computed {actual_result}, expected {expected_value_str[1:-1]}") # Strip parens from tuple string
+                else:
+                    # No reliable mismatch detected, add the example.
+                    target_set.add(example)
+            
+            else: # Trying to add a NON-EXAMPLE
+                # Contradiction check:
+                contradiction = False
+                if is_predicate_or_relation:
+                    # Contradiction if compute returns True for a non-example
+                    contradiction = actual_result 
+                else:
+                    # For functions/constants, check if computed result matches the non-example's value part
+                    non_example_value_tuple = example.value[input_arity:]
+                    # Special case for Constant:
+                    if self.example_structure.concept_type == ConceptType.CONSTANT:
+                        actual_value_for_compare = actual_result
+                        expected_value_for_compare = non_example_value_tuple[0]
+                    else: # Function
+                        actual_value_for_compare = actual_result
+                        expected_value_for_compare = non_example_value_tuple
+                        
+                    contradiction = (actual_value_for_compare == expected_value_for_compare)
+                    
+                if contradiction and can_add_examples_flag:
+                    # Compute result matched the non-example value (or was True for predicate),
+                    # and entity CAN reliably identify examples. This is a contradiction. Raise error.
+                    inputs = example.value[:input_arity]
+                    args_str = str(inputs)
+                    # Get non-example value string for error message
+                    non_example_value_str = str(example.value[input_arity:])
+                    if is_predicate_or_relation:
+                         raise ValueError(f"{concept_kind} nonexample verification failed: {concept_kind[0]}{args_str} computed True but expected False")
+                    elif self.example_structure.concept_type == ConceptType.FUNCTION:
+                         raise ValueError(f"{concept_kind} nonexample verification failed: f{args_str} computed {actual_result} which matched the non-example value {non_example_value_str}")
+                    elif self.example_structure.concept_type == ConceptType.CONSTANT:
+                         raise ValueError(f"{concept_kind} nonexample verification failed: computed {actual_result} matched the non-example value {non_example_value_str[1:-1]}")
+                else:
+                    # No reliable contradiction detected, add the non-example.
+                    target_set.add(example)
 
         else:
             # No verification needed (no verify_fn or override=True)
             # Add directly to the target set
             target_set.add(example)
-        # --- End Modification --- 
+        # --- End Modification ---
 
     def remove(self, example: Example) -> bool:
         """
@@ -1713,8 +1753,11 @@ class Entity:
         example = Example(value, self.examples.example_structure, True)
         self.examples.add(
             example,
-            None if override or not self.can_add_examples else self._compute,
+            verify_fn=self._compute if self.has_computational_implementation() else None,
             override=override,
+            # Pass capability flags
+            can_add_examples_flag=self.can_add_examples,
+            can_add_nonexamples_flag=self.can_add_nonexamples
         )
 
     def add_nonexample(self, value: Tuple[Any, ...], override: bool = False):
@@ -1728,8 +1771,11 @@ class Entity:
         example = Example(value, self.examples.example_structure, False)
         self.examples.add(
             example,
-            None if override or not self.can_add_nonexamples else self._compute,
+            verify_fn=self._compute if self.has_computational_implementation() else None,
             override=override,
+            # Pass capability flags
+            can_add_examples_flag=self.can_add_examples,
+            can_add_nonexamples_flag=self.can_add_nonexamples
         )
 
     def get_smallest_examples(self, n: int) -> "List[Example]":
