@@ -4,7 +4,7 @@ from enum import Enum
 import re
 
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
-
+from frame.provers.z3_template import Z3Template
 
 NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
     # Arithmetic concepts
@@ -13,7 +13,15 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         entity_type=EntityType.CONCEPT,
         description="Addition of natural numbers",
         computational_implementation=lambda a, b: a + b,
-        discovered_names={"iterate_(successor)"}
+        discovered_names={"iterate_(successor)"},
+        z3_translation=lambda a, b: Z3Template(f"""
+            params 2;
+            bounded params 0;
+            ReturnExpr x_0 + x_1;
+            ReturnPred None;
+        """,
+        a, b
+        )
     ),
     "double": GroundTruthEntity(
         canonical_name="double",
@@ -27,7 +35,15 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         entity_type=EntityType.CONCEPT,
         description="Multiplication of natural numbers",
         computational_implementation=lambda a, b: a * b,
-        discovered_names={"iterate_(add_with_zero)"}
+        discovered_names={"iterate_(add_with_zero)"},
+        z3_translation=lambda a, b: Z3Template(f"""
+            params 2;
+            bounded params 0;
+            ReturnExpr x_0 * x_1;
+            ReturnPred None;
+        """,
+        a, b
+        )
     ),
     "square": GroundTruthEntity(
         canonical_name="square",
@@ -41,7 +57,15 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         entity_type=EntityType.CONCEPT,
         description="Exponentiation of natural numbers",
         computational_implementation=lambda a, n: a ** n,
-        discovered_names={"iterate_(multiply_with_one)"}
+        discovered_names={"iterate_(multiply_with_one)"},
+        z3_translation=lambda a, n: Z3Template(f"""
+            params 2;
+            bounded params 0;
+            ReturnExpr x_0 ^ x_1; 
+            ReturnPred None;
+        """,
+        a, n
+        )
     ),
     "cube": GroundTruthEntity(
         canonical_name="cube",
