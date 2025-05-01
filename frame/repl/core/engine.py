@@ -119,16 +119,18 @@ class MathREPLCore(EventEmitter):
         
     def _create_initial_graph(self) -> KnowledgeGraph:
         """Create initial graph with Zero and Successor."""
-        from frame.knowledge_base.initial_concepts import create_successor_concept, zero_concept
+        from frame.knowledge_base.initial_concepts import create_successor_concept, zero_concept, create_equality_concept
 
         graph = KnowledgeGraph()
         
         # Add Zero and Successor concepts
         zero = zero_concept
         successor = create_successor_concept()
+        equals = create_equality_concept()
         
         zero_id = graph.add_concept(zero)
         succ_id = graph.add_concept(successor)
+        equals_id = graph.add_concept(equals)
         
         return graph
         

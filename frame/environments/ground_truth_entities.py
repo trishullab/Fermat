@@ -22,7 +22,7 @@ import re
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
 from frame.environments.NT.operations import NT_FUNCTIONS, NT_PREDICATES, NT_NUMBERS
 from frame.environments.NT.calculations import NT_CALCULATIONS, NT_PREDICATE_CALCULATIONS
-from frame.environments.NT.conjectures import NT_CONJECTURES
+from frame.environments.NT.conjectures import NT_CONJECTURES, NT_PRED_ALWAYS_TRUE
 
 def extract_concept_parts(name: str) -> List[str]:
     """
@@ -56,6 +56,7 @@ def substitute_concept_name(name: str, name_mapping: Dict[str, str]) -> str:
         The name with substitutions applied
     """
     # First check if the entire name is a known concept
+    call_count = 0
     if name in name_mapping:
         return name_mapping[name]
   
@@ -63,13 +64,13 @@ def substitute_concept_name(name: str, name_mapping: Dict[str, str]) -> str:
     if '(' not in name:
         return name
 
-    expr = name.replace("(", "[") # so that we can recurse over nested parentheses
-    expr = expr.replace(")", "]")
+    expr = name.replace("(", "<") # so that we can recurse over nested parentheses
+    expr = expr.replace(")", ">")
 
     # Process the base case - a string with exactly one pair of brackets
     def _process_base_case(expr):
-        start_paren_idx = expr.find('[')
-        end_paren_idx = expr.find(']')
+        start_paren_idx = expr.find('<')
+        end_paren_idx = expr.find('>')
         
         before_paren = expr[:start_paren_idx]
         inside_paren = expr[start_paren_idx+1:end_paren_idx]
@@ -81,22 +82,28 @@ def substitute_concept_name(name: str, name_mapping: Dict[str, str]) -> str:
         else:
             rule_idx = underscore_positions[-2]+1
         rule = before_paren[rule_idx:]
-        innermost = rule + "(" + inside_paren + ")" # revert "[]" to "()"
+        innermost = rule + "(" + inside_paren + ")" # revert "<>" to "()"
         proc_innermost = name_mapping.get(innermost, innermost)
 
         # print(f"base | i {innermost} | p {proc_innermost}")
         return expr[:rule_idx] + proc_innermost + expr[end_paren_idx+1:]
 
     def _process_level(expr, name_mapping):
-        open_count = expr.count('[')
-        close_count = expr.count(']')
+        # Guard against excessive recursion
+        nonlocal call_count
+        call_count += 1
+        if call_count > 50:
+            print(f"WARNING: Recursion limit reached in substitute_concept_name for: {name}")
+            return expr
+        open_count = expr.count('<')
+        close_count = expr.count('>')
 
         if open_count == 1 and close_count == 1:
             return _process_base_case(expr)
         
         # Recursion: 
-        start_idx = expr.find('[', 0, expr.find(']')) #outer layer
-        end_idx = expr.rfind(']', start_idx)
+        start_idx = expr.find('<', 0, expr.find('>')) #outer layer
+        end_idx = expr.rfind('>', start_idx)
 
         # Extract the content inside the parentheses
         inner_content = expr[start_idx+1:end_idx]
@@ -170,7 +177,8 @@ GROUND_TRUTH_ENTITIES: Dict[str, GroundTruthEntity] = {
     **NT_NUMBERS,
     **NT_CALCULATIONS,
     **NT_PREDICATE_CALCULATIONS,
-    **NT_CONJECTURES
+    **NT_CONJECTURES,
+    **NT_PRED_ALWAYS_TRUE
 }
 
 def get_ground_truth_entity(name: str) -> Optional[GroundTruthEntity]:

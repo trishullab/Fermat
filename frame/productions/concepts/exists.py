@@ -539,10 +539,11 @@ class ExistsRule(ProductionRule):
         if is_function:
             num_inputs = concept.examples.example_structure.input_arity
             output_arity = len(concept.examples.example_structure.component_types) - num_inputs
+            exists_arity = num_inputs + output_arity - num_vars
             
             def impl(*args):
-                if len(args) != num_inputs:
-                    raise ValueError(f"Expected {num_inputs + output_arity} arguments, got {len(args)}")
+                if len(args) != exists_arity:
+                    raise ValueError(f"Expected {exists_arity} arguments, got {len(args)}")
 
                 # Split args into regular inputs and target outputs
                 remaining_inputs = len(args) - output_arity

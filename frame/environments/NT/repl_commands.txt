@@ -1,0 +1,48 @@
+apply iter successor
+apply iter add zero
+apply match add indices_to_match=[0,1]
+apply match multiply indices_to_match=[0,1]
+apply specialize successor zero index_to_specialize=0
+apply specialize successor one index_to_specialize=0
+apply specialize successor two index_to_specialize=0
+apply specialize successor three index_to_specialize=0
+apply iter multiply one
+apply specialize multiply three index_to_specialize=0
+apply specialize power three index_to_specialize=0
+apply exists multiply indices_to_quantify=[0]
+apply size divides indices_to_quantify=[0]
+apply compose tau tau output_to_input_map={0:0}
+apply exists double indices_to_quantify=[0]
+apply negation is_even
+apply exists square indices_to_quantify=[0]
+apply exists add indices_to_quantify=[0]
+apply negation leq
+apply negation eq
+apply compose ne leq shared_vars={0:0,1:1}
+apply negation lt
+apply match divides indices_to_match=[0,1]
+apply forall divides_reflexivity indices_to_quantify=[0]
+apply specialize eq zero index_to_specialize=0
+apply negation eq_zero
+apply compose divides ne_zero shared_vars={1:0}
+apply implication divides_and_multiple_ne_zero leq
+apply compose multiply add output_to_input_map={0:0}
+apply compose multiply product_add output_to_input_map={0:2}
+apply compose divides divides shared_vars={0:0}
+apply compose sum_two_products divides output_to_input_map={0:1}
+apply forall divides_both_numbers divides_sum_two_products indices_to_map={0:4,1:1,2:3}
+apply compose divides divides shared_vars={0:1,1:0}
+apply implication divides_each_other eq
+apply negation divides
+apply specialize tau two index_to_specialize=1
+apply compose is_prime is_square shared_vars={0:0}
+apply compose is_prime is_even shared_vars={0:0}
+apply nonexistence is_prime_square
+apply compose product_add eq output_to_input_map={0:0}
+apply compose is_product_add lt shared_vars={0:1,2:0}
+apply specialize add one index_to_specialize=0
+apply compose double add_one output_to_input_map={0:0}
+apply compose double add output_to_input_map={0:0}
+apply compose double add_with_doubled_summand1 output_to_input_map={0:1}
+apply exists sum_of_doubles indices_to_quantify=[0,1]
+apply equivalence is_sum_of_evens is_even

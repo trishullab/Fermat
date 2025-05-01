@@ -14,6 +14,7 @@ from frame.knowledge_base.entities import (
     Forall,
     Entity,
     Concept,
+    Conjecture,
     ExampleType,
     ExampleStructure,
     ConceptType,
@@ -33,18 +34,74 @@ from frame.knowledge_base.entities import (
 MAX_SEARCH_LIMIT = 100  # Maximum number of combinations to try
 MAX_VALUE_PER_VAR = 5  # Maximum value for each variable
 
+# TODO(George; 4/29): Make sure to add tests for the conjecture production path.
+# TODO(George; 4/29): For the double predicate case, perhaps we should have only a single 
+# predicate rule, and have a separate implication rule where we can use the match rule.
+
+def _validate_mapping(
+    indices_to_map: Dict[int, int], 
+    primary_concept: Concept, 
+    secondary_concept: Concept,
+    verbose: bool = False
+) -> bool:
+    """
+    Validate that a mapping for forall rule is valid.
+
+    Args:
+        output_to_input_map: Maps output indices of inner_concept to input indices of outer_concept
+        primary_concept: The first concept in the forall rule
+        secondary_concept: The second concept in the forall rule
+
+    Returns:
+        bool: True if the mapping is valid, False otherwise
+        Note(George; 4/29): We currently enforce the mapping to be one-to-one.
+    """
+    primary_arity = primary_concept.get_input_arity()
+    secondary_arity = secondary_concept.get_input_arity()
+
+    # Check that mapped indices are valid
+    if any(i >= secondary_arity for i in indices_to_map.values()) or  any(
+        i >= primary_arity for i in indices_to_map.keys()):
+        if verbose:
+            print("❌ Failed: Invalid variable map indices")
+        return False
+
+    # Calculate parameter indices (inputs not mapped from outputs)
+    param_inputs = set(
+        i for i in range(secondary_arity) if i not in indices_to_map.values()
+    )
+
+    # Check that each input is used exactly once
+    used_inputs = set(indices_to_map.values()).union(param_inputs)
+    if len(used_inputs) != secondary_arity:
+        if verbose:
+            print("❌ Failed: Invalid variable map indices")
+        return False
+
+    # check for one-to-one mapping
+    if len(set(indices_to_map.values())) != len(indices_to_map):
+        if verbose:
+            print("❌ Failed: Invalid variable map indices")
+        return False
+
+    # Check type compatibility for mapped outputs to inputs
+    # TODO(George; 4/29): Fix when we add more types.
+    primary_types = primary_concept.get_component_types()
+    secondary_types = secondary_concept.get_component_types()
+
+    return True
 
 class ForallRule(ProductionRule):
     """
     Production rule that creates a new concept by imposing a forall quantifier over arguments of one or two predicates.
 
-    Case 1 (two predicates): Given P(x₁,...,xₙ), Q(y₁,...,yₘ), and indices i₁,...,iₘ:
-      R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢₘ ∈ Dₘ, P(x₁,...,xₙ) ⇒ Q(xᵢ₁,...,xᵢₘ)
+    Case 1 (two predicates): Given P(x₁,...,xₙ), Q(y₁,...,yₘ), and indices i₁,...,ik:
+      R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢk ∈ Dk, P(x₁,...,xₙ) ⇒ Q(xᵢ₁,...,xᵢk) (k <= m)
 
     Case 2 (single predicate): Given P(x₁,...,xₙ) and indices i₁,...,iₘ:
-      R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢₘ ∈ Dₘ, P(x₁,...,xₙ)
+      R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢₘ ∈ Dₘ, P(x₁,...,xₙ) (m <= n)
 
-    Domains D₁, ..., Dₘ are inferred from the types.
+    Domains D₁, ..., Dₘ are inferred from the types. Note(Sabrina; 4/25: Right now, only conjecture support)
     """
 
     def __init__(self, verbose=False):
@@ -151,10 +208,10 @@ class ForallRule(ProductionRule):
             arity = concept.get_input_arity()
 
             # Generate all possible combinations of indices to quantify
-            # We can quantify over any subset of indices except all of them
+            # We can quantify over any subset of indices
             valid_parameterizations = [
-                {"indices": list(indices)}
-                for size in range(1, arity)  # Can't quantify over all indices
+                {"indices_to_quantify": list(indices)}
+                for size in range(1, arity+1)  
                 for indices in itertools.combinations(range(arity), size)
             ]
 
@@ -164,21 +221,77 @@ class ForallRule(ProductionRule):
             primary_arity = primary.get_input_arity()
             secondary_arity = secondary.get_input_arity()
 
-            # For two predicates, number of indices must match secondary arity
-            # and indices must be valid for primary concept
-            valid_parameterizations = [
-                {"indices": list(indices)}
-                for indices in itertools.combinations(
-                    range(primary_arity), secondary_arity
+            valid_mappings = []
+            # Note(George; 4/29): Allowing no qunatified variables to create an implication method. Also, to note, this rule can be applied many times instead of the shortcut of a larger parameterization.
+            # Generate all possible shared_vars dictionaries
+            # We'll try all possible ways to share variables between the predicates
+
+            # For simplicity, we'll generate mappings where each variable is shared at most once
+            # This is a recursive function to build all valid mappings
+            def generate_mappings(var1_idx, current_map, used_vars2):
+                if var1_idx == primary_arity:
+                    # We've mapped all variables from primary
+                    return [{"indices_to_map": current_map.copy()}]
+
+                # Option 1: Don't share this variable
+                results = generate_mappings(
+                    var1_idx + 1, current_map.copy(), used_vars2.copy()
                 )
-            ]
+
+                # Option 2: Share with an unused variable from secondary
+                for var2_idx in range(secondary_arity):
+                    if var2_idx not in used_vars2:
+                        new_map = current_map.copy()
+                        new_map[var1_idx] = var2_idx
+                        new_used = used_vars2.copy()
+                        new_used.add(var2_idx)
+                        results.extend(
+                            generate_mappings(var1_idx + 1, new_map, new_used)
+                        )
+
+                return results
+
+            # Start the recursive generation with empty map and no used variables
+            all_mappings = generate_mappings(0, {}, set())
+
+            # Filter out empty mappings (must share at least one variable)
+            all_mappings = [m for m in all_mappings if m["indices_to_map"]]
+
+            # Filter out mappings that are not one-to-one
+            all_mappings = [m for m in all_mappings if len(set(m["indices_to_map"].values())) == len(m["indices_to_map"])]
+
+            # Add all valid mappings
+            valid_mappings.extend(all_mappings)
+        
+            # for all mappings, add the indices_to_quantify part
+            for mapping in valid_mappings:
+                # Identify the distinct logical variables based on this mapping
+                distinct_vars_count = primary_arity + secondary_arity - len(mapping["indices_to_map"])
+                
+                # Generate all possible subsets of these distinct vars to quantify
+                # Note: The indices generated here (0 to distinct_vars_count-1) will match
+                # the order established in _apply_two_predicates: [primary unique, secondary unique, shared]
+                for size in range(distinct_vars_count + 1): # Allow quantifying none or all
+                    for indices in itertools.combinations(range(distinct_vars_count), size):
+                        valid_parameterizations.append({
+                            "indices_to_map": mapping["indices_to_map"],
+                            "indices_to_quantify": list(indices)
+                        })
+
+        print(f"The number of valid parameterizations is {len(valid_parameterizations)}")
+        # TODO(George; 4/29): Remove this test later
+        for param in valid_parameterizations:
+            # try can_apply with the inputs and the params
+            if not self.can_apply(*inputs, **param):
+                raise ValueError("Invalid parameterization")
 
         return valid_parameterizations
-
+    
     def can_apply(
         self,
         *inputs: Entity,
-        indices: List[int],
+        indices_to_quantify: Optional[List[int]] = None,
+        indices_to_map: Optional[Dict[int, int]] = None,
         verbose: bool = True,
     ) -> bool:
         """
@@ -201,7 +314,11 @@ class ForallRule(ProductionRule):
         if verbose:
             print("\nChecking if ForallRule can be applied:")
             print(f"Number of inputs: {len(inputs)}")
-            print(f"Indices to quantify: {indices}")
+            if indices_to_map:
+                print(f"Indices to map: {indices_to_map}")
+                print(f"Indices_to_quantify: {indices_to_quantify}")
+            else:
+                print(f"Indices to quantify: {indices_to_quantify}")
 
         # Validate input types
         if len(inputs) == 1:
@@ -234,26 +351,22 @@ class ForallRule(ProductionRule):
 
             # Concept must be a predicate with arity n ≥ 1
             n = concept.get_input_arity()
+            if verbose:
+                print(f"Input arity: {n}")
             if n < 1:
                 if verbose:
                     print("❌ Concept must have arity at least 1.")
                 return False
 
             # Need at least one index to quantify
-            if not indices:
+            if not indices_to_quantify:
                 if verbose:
                     print("❌ Must specify at least one index to quantify.")
                 return False
 
-            # Not all indices can be quantified
-            if len(indices) >= n:
-                if verbose:
-                    print("❌ Cannot quantify over all arguments.")
-                return False
-
             # Check each index is valid
-            for idx in indices:
-                if idx < 0 or idx >= n:
+            for idx in indices_to_quantify:
+                if not (idx in range(n)):
                     if verbose:
                         print(
                             f"❌ Index {idx} is out of range for concept with arity {n}."
@@ -279,164 +392,337 @@ class ForallRule(ProductionRule):
                     print("❌ Secondary concept must have arity at least 1.")
                 return False
 
-            # Number of indices must equal m
-            if len(indices) != m:
-                if verbose:
-                    print(
-                        "❌ The number of indices must equal the arity of the secondary concept."
-                    )
+            # Check that each index is valid for the primary concept
+            if not _validate_mapping(
+                indices_to_map, primary, secondary, verbose
+            ):
                 return False
 
-            # Check that each index is valid for the primary concept
-            for idx in indices:
-                if idx < 0 or idx >= n:
-                    if verbose:
-                        print(
-                            f"❌ Index {idx} is out of range for primary concept with arity {n}."
-                        )
-                    return False
+            # Check that the indices_to_quantify is valid
+
+            remaining_new_indices = set(range(n + m - len(indices_to_map.keys())))
+            print(f"Remaining new indices: {remaining_new_indices}")
+            if not all([i in remaining_new_indices for i in indices_to_quantify]):
+                if verbose:
+                    print("❌ Indices to quantify must be a subset of the remaining indices.")
+                return False
 
             return True
 
     def apply(
         self,
         *inputs: Entity,
-        indices: List[int],
+        indices_to_quantify: List[int] = None,
+        indices_to_map: Dict[int, int] = None,
     ) -> Entity:
         """
         Apply the forall rule to create a new concept.
 
         Case 1 (two predicates):
+          takes in two predicates P and Q, and a mapping from the indices of P to the indices of Q, and a list of which remaining indices to quantify over.
           R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢₘ ∈ Dₘ, P(x₁,...,xₙ) ⇒ Q(xᵢ₁,...,xᵢₘ)
 
         Case 2 (single predicate):
+          takes in a single predicate P and a list of which indices to quantify over.
           R(unquantified args) := ∀ xᵢ₁ ∈ D₁, ..., xᵢₘ ∈ Dₘ, P(x₁,...,xₙ)
         """
-        if not self.can_apply(*inputs, indices=indices):
+        if not self.can_apply(*inputs, indices_to_quantify=indices_to_quantify,
+                              indices_to_map=indices_to_map):
             raise ValueError("Cannot apply ForallRule to these inputs")
 
         if len(inputs) == 1:
             # Case 2: Single predicate
-            return self._apply_single_predicate(inputs[0], indices)
+            return self._apply_single_predicate(inputs[0], indices_to_quantify)
         else:
             # Case 1: Two predicates
-            return self._apply_two_predicates(inputs[0], inputs[1], indices)
+            return self._apply_two_predicates(inputs[0], inputs[1], indices_to_quantify, indices_to_map)
 
     def _apply_single_predicate(
         self,
         concept: Entity,
-        indices: List[int],
+        indices_to_quantify: List[int],
     ) -> Entity:
         """Apply the forall rule to a single predicate."""
+
+
         concept_arity = concept.get_input_arity()
 
-        # Determine which indices to keep (not quantified)
-        kept_indices = [i for i in range(concept_arity) if i not in indices]
+        if len(indices_to_quantify) < concept_arity:
+            # Determine which indices to keep (not quantified)
+            kept_indices = [i for i in range(concept_arity) if i not in indices_to_quantify]
 
-        # Infer domains
-        domains = self._infer_domains(concept, indices)
+            # Infer domains
+            # domains = self._infer_domains(concept, indices_to_quantify)
 
-        # Create a new concept with reduced arity
-        concept_types = concept.get_component_types()
-        new_types = tuple(concept_types[i] for i in kept_indices)
+            # Create a new concept with reduced arity
+            concept_types = concept.get_component_types()
+            new_types = tuple(concept_types[i] for i in kept_indices)
 
-        # Get verification capabilities from the rule
-        can_add_examples, can_add_nonexamples = (
-            self.determine_verification_capabilities(concept)
-        )
+            # Get verification capabilities from the rule
+            can_add_examples, can_add_nonexamples = (
+                self.determine_verification_capabilities(concept)
+            )
 
-        new_concept = Concept(
-            name=f"forall_({concept.name}_indices_{indices})",
-            description=f"Universal quantification over {concept.name}",
-            symbolic_definition=lambda *args: self._build_single_forall_expr(
-                concept, args, indices, kept_indices, domains
-            ),
-            computational_implementation=self._build_computational_impl(
-                concept,
-                indices=indices,
+            new_concept = Concept(
+                name=f"forall_({concept.name}_indices_to_quantify_{indices_to_quantify})",
+                description=f"Universal quantification over {concept.name}",
+                symbolic_definition=lambda *args: self._build_single_forall_expr(
+                    concept, args, indices_to_quantify, kept_indices#, domains
+                ),
+                computational_implementation=self._build_computational_impl(
+                    concept,
+                    indices=indices_to_quantify,
+                    kept_indices=kept_indices,
+                ),
+                example_structure=ExampleStructure(
+                    concept_type=ConceptType.PREDICATE,
+                    component_types=new_types,
+                    input_arity=len(kept_indices),
+                ),
+                can_add_examples=can_add_examples,
+                can_add_nonexamples=can_add_nonexamples,
+            )
+
+            # Store metadata for use in transform_examples
+            new_concept._indices = indices_to_quantify
+            new_concept._kept_indices = kept_indices
+            new_concept._is_implication = False
+
+            # Transform examples
+            self._transform_examples(
+                new_concept=new_concept,
+                primary=concept,
+                secondary=None,
+                indices_to_quantify=indices_to_quantify,
                 kept_indices=kept_indices,
-                domains=domains,
-            ),
-            example_structure=ExampleStructure(
-                concept_type=ConceptType.PREDICATE,
-                component_types=new_types,
-                input_arity=len(kept_indices),
-            ),
-            can_add_examples=can_add_examples,
-            can_add_nonexamples=can_add_nonexamples,
-        )
+                var_info=None, # Not needed for single predicate case
+                parameter_var_ids=None, # Use kept_indices instead
+                quantified_var_ids=None  # Use indices_to_quantify instead
+            )
 
-        # Store metadata for use in transform_examples
-        new_concept._indices = indices
-        new_concept._kept_indices = kept_indices
-        new_concept._is_implication = False
+            return new_concept
+        
+        else: # quantifying over every arg, create a conjecture
+            # Infer domains
+            # domains = self._infer_domains(concept, indices_to_quantify)
 
-        # Transform examples
-        self._transform_examples(new_concept, concept, None)
+            # Get verification capabilities from the rule
+            can_add_examples, can_add_nonexamples = (
+                self.determine_verification_capabilities(concept)
+            )
 
-        return new_concept
+            # Create variables for quantification
+            vars = [Var(f"x{i}") for i in range(concept_arity)]
+            
+            # Wrap with universal quantifiers
+            expr = ConceptApplication(concept, vars)
+            for i in reversed(range(concept_arity)):
+                expr = Forall(f"x{i}", NatDomain(), expr)
+                # expr = Forall(f"x{i}", domains, expr)
+        
+            new_conjecture = Conjecture(
+                name=f"forall_({concept.name}_indices_to_quantify_{indices_to_quantify})",
+                description=f"Universal quantification conjecture over {concept.name}",
+                symbolic_definition=lambda: expr,
+                example_structure=ExampleStructure(
+                    concept_type=ConceptType.PREDICATE,
+                    component_types=(),
+                    input_arity=0
+                ),
+                can_add_examples=can_add_examples,
+                can_add_nonexamples=can_add_nonexamples
+            )
+            return new_conjecture
 
     def _apply_two_predicates(
         self,
         primary: Entity,
         secondary: Entity,
-        indices: List[int],
+        indices_to_quantify: List[int],
+        indices_to_map: Dict[int, int],
     ) -> Entity:
         """Apply the forall rule to two predicates (P => Q)."""
+        assert indices_to_map is not None # indices_to_quantify can be empty
+
         primary_arity = primary.get_input_arity()
-
-        # Determine which indices to keep (not quantified)
-        kept_indices = [i for i in range(primary_arity) if i not in indices]
-
-        # Infer domains if not provided
-        domains = self._infer_domains(primary, indices)
-
-        # Create a new concept with reduced arity
         primary_types = primary.get_component_types()
-        new_types = tuple(primary_types[i] for i in kept_indices)
+        secondary_arity = secondary.get_input_arity()
+        secondary_types = secondary.get_component_types()
 
-        # Get verification capabilities from the rule
+        # 1. Identify and categorize all variables
+        var_info = {}
+        distinct_logical_vars_ordered_ids = [] # Maintain order [primary unique, secondary unique, shared]
+        var_counter = 0
+
+        # Store primary unique vars
+        primary_unique_indices = set(range(primary_arity)) - set(indices_to_map.keys())
+        for i in sorted(list(primary_unique_indices)):
+            var_id = f"v{var_counter}"
+            var_info[var_id] = {
+                "type": primary_types[i],
+                "origin": "primary_unique",
+                "primary_idx": i,
+                "role": None, # Determined later
+                "var_obj": Var(var_id)
+            }
+            distinct_logical_vars_ordered_ids.append(var_id)
+            var_counter += 1
+
+        # Store secondary unique vars
+        mapped_secondary_indices = set(indices_to_map.values())
+        secondary_unique_indices = set(range(secondary_arity)) - mapped_secondary_indices
+        for i in sorted(list(secondary_unique_indices)):
+            var_id = f"v{var_counter}"
+            var_info[var_id] = {
+                "type": secondary_types[i],
+                "origin": "secondary_unique",
+                "secondary_idx": i,
+                "role": None, # Determined later
+                "var_obj": Var(var_id)
+            }
+            distinct_logical_vars_ordered_ids.append(var_id)
+            var_counter += 1
+
+        # Store shared vars (use primary index as reference)
+        for i in sorted(indices_to_map.keys()):
+            var_id = f"v{var_counter}"
+            secondary_idx = indices_to_map[i]
+            # Type check (basic, assumes types match if mapped)
+            if primary_types[i] != secondary_types[secondary_idx]:
+                raise TypeError(f"Type mismatch for shared variable: P[{i}] ({primary_types[i]}) != Q[{secondary_idx}] ({secondary_types[secondary_idx]})")
+            var_info[var_id] = {
+                "type": primary_types[i], # Type from primary
+                "origin": "shared",
+                "primary_idx": i,
+                "secondary_idx": secondary_idx,
+                "role": None, # Determined later
+                "var_obj": Var(var_id)
+            }
+            distinct_logical_vars_ordered_ids.append(var_id)
+            var_counter += 1
+
+        # Total number of distinct logical variables
+        num_distinct_vars = len(distinct_logical_vars_ordered_ids)
+
+        # 2. Assign roles (quantified or parameter) based on indices_to_quantify
+        # indices_to_quantify now refers to indices in distinct_logical_vars_ordered_ids
+        quantified_var_ids = set()
+        parameter_var_ids = [] # Keep order for concept args
+
+        if indices_to_quantify is None:
+             indices_to_quantify = [] # Treat None as empty list
+
+        # --- Role Assignment V3: Based on Iterating indices_to_quantify --- 
+        target_quantified_origins = {} # Store {origin_key: True} for vars to be quantified
+                                     # origin_key format: ('P', index) or ('Q', index)
+        
+        # Determine which unique secondary indices correspond to higher quantify indices
+        mapped_secondary_indices = set(indices_to_map.values())
+        secondary_unique_indices = sorted(list(set(range(secondary_arity)) - mapped_secondary_indices))
+
+        for q_idx in indices_to_quantify:
+            if q_idx < primary_arity:
+                # Corresponds to P[q_idx]
+                target_quantified_origins[('P', q_idx)] = True
+            else:
+                # Corresponds to a unique secondary variable
+                secondary_q_map_idx = q_idx - primary_arity
+                if secondary_q_map_idx < len(secondary_unique_indices):
+                    actual_secondary_idx = secondary_unique_indices[secondary_q_map_idx]
+                    target_quantified_origins[('Q', actual_secondary_idx)] = True
+                else:
+                    # This index is out of bounds for unique secondary vars
+                    print(f"Warning: index_to_quantify {q_idx} is out of range for unique secondary variables.")
+
+        # Now assign roles based on the target_quantified_origins map
+        quantified_var_ids = set()
+        parameter_var_ids = []
+        for var_id, info in var_info.items():
+            is_quantified = False
+            if info['origin'] == 'primary_unique' or info['origin'] == 'shared':
+                if ('P', info['primary_idx']) in target_quantified_origins:
+                    is_quantified = True
+            elif info['origin'] == 'secondary_unique':
+                 if ('Q', info['secondary_idx']) in target_quantified_origins:
+                      is_quantified = True
+                      
+            if is_quantified:
+                 info["role"] = "quantified"
+                 quantified_var_ids.add(var_id)
+            else:
+                 info["role"] = "parameter"
+                 parameter_var_ids.append(var_id)
+        # --- End Role Assignment V3 ---
+
+        # 3. Determine if it's a Concept or Conjecture
+        is_conjecture = (len(parameter_var_ids) == 0)
+        new_arity = len(parameter_var_ids)
+        new_types = tuple(var_info[var_id]["type"] for var_id in parameter_var_ids)
+
+        # 4. Get verification capabilities
         can_add_examples, can_add_nonexamples = (
             self.determine_verification_capabilities(primary, secondary)
         )
 
-        new_concept = Concept(
-            name=f"forall_({primary.name}_with_{secondary.name}_indices_{indices})",
-            description=f"Universal quantification over {primary.name} implying {secondary.name}",
-            symbolic_definition=lambda *args: self._build_impl_forall_expr(
-                primary, secondary, args, indices, kept_indices, domains
-            ),
-            computational_implementation=self._build_computational_impl(
-                primary,
-                secondary,
-                indices=indices,
-                kept_indices=kept_indices,
-                domains=domains,
-            ),
-            example_structure=ExampleStructure(
-                concept_type=ConceptType.PREDICATE,
-                component_types=new_types,
-                input_arity=len(kept_indices),
-            ),
-            can_add_examples=can_add_examples,
-            can_add_nonexamples=can_add_nonexamples,
+        # 5. Build Symbolic Definition
+        symbolic_definition_lambda = self._build_symbolic_definition_two_pred(
+            primary, secondary, var_info, quantified_var_ids, parameter_var_ids, is_conjecture
         )
 
-        # Store metadata for use in transform_examples
-        new_concept._indices = indices
-        new_concept._kept_indices = kept_indices
-        new_concept._is_implication = True
+        # 6. Build Computational Implementation
+        computational_impl_lambda = self._build_computational_impl_two_pred(
+             primary, secondary, var_info, quantified_var_ids, parameter_var_ids
+        )
 
-        # Transform examples
-        self._transform_examples(new_concept, primary, secondary)
+        # 7. Create Concept or Conjecture
+        name = f"forall_({primary.name}_with_{secondary.name}_indices_to_map_{indices_to_map}_indices_to_quantify_{indices_to_quantify})"
+        description = f"Universal quantification over {primary.name} implying {secondary.name}"
 
-        return new_concept
+        if is_conjecture:
+            new_entity = Conjecture(
+                name=name,
+                description=description,
+                symbolic_definition=symbolic_definition_lambda,
+                example_structure=ExampleStructure(
+                    concept_type=ConceptType.PREDICATE,
+                    component_types=(),
+                    input_arity=0
+                ),
+                can_add_examples=can_add_examples,
+                can_add_nonexamples=can_add_nonexamples,
+            )
+        else:
+            new_entity = Concept(
+                name=name,
+                description=description,
+                symbolic_definition=symbolic_definition_lambda,
+                computational_implementation=computational_impl_lambda,
+                example_structure=ExampleStructure(
+                    concept_type=ConceptType.PREDICATE,
+                    component_types=new_types,
+                    input_arity=new_arity,
+                ),
+                can_add_examples=can_add_examples,
+                can_add_nonexamples=can_add_nonexamples,
+            )
+            
+            # Note(George; 4/30): In theory we could use this to invalidate conjectures.
+            # Transform examples using available data
+            self._transform_examples(
+                new_concept=new_entity,
+                primary=primary,
+                secondary=secondary,
+                indices_to_quantify=None, # Use quantified_var_ids instead
+                kept_indices=None,      # Use parameter_var_ids instead
+                var_info=var_info,
+                parameter_var_ids=parameter_var_ids,
+                quantified_var_ids=quantified_var_ids
+            )
 
-    def _infer_domains(self, concept: Concept, indices: List[int]) -> List[Entity]:
-        """Infer domains for the given indices based on the concept's types."""
-        component_types = concept.get_component_types()
+        return new_entity
 
-        domains = []
+    def _infer_domains(self, var_types: List[ExampleType]) -> List[Entity]:
+        """Infer domains for the given variable types."""
         # map from component type to domain
         component_to_domain_map = {
             ExampleType.NUMERIC: NatDomain(),
@@ -447,12 +733,13 @@ class ForallRule(ProductionRule):
                 "Function domains not handled yet"
             ),
         }
-
-        # Infer domains for each index
-        for idx in indices:
-            example_type = component_types[idx]
-            domains.append(component_to_domain_map[example_type])
-
+        domains = []
+        # Infer domains for each type
+        for var_type in var_types:
+            domain = component_to_domain_map.get(var_type)
+            if domain is None:
+                 raise NotImplementedError(f"Domain inference not implemented for type {var_type}")
+            domains.append(domain)
         return domains
 
     def _build_single_forall_expr(
@@ -461,7 +748,7 @@ class ForallRule(ProductionRule):
         args: Tuple[Any, ...],
         indices: List[int],
         kept_indices: List[int],
-        domains: List[Entity],
+        # domains: List[Entity],
     ) -> Expression:
         """Build symbolic expression with universal quantifiers for a single predicate."""
         # Map the unquantified (kept) arguments to their positions
@@ -485,235 +772,445 @@ class ForallRule(ProductionRule):
         # Wrap with universal quantifiers (starting from the innermost)
         for i, idx in enumerate(reversed(indices)):
             domain_idx = len(indices) - i - 1  # Adjust for reversed order
-            expr = Forall(f"x{idx}", domains[domain_idx], expr)
+            expr = Forall(f"x{idx}", NatDomain(), expr)
 
         return expr
 
-    def _build_impl_forall_expr(
+    def _build_symbolic_definition_two_pred(
         self,
         primary: Concept,
         secondary: Concept,
-        args: Tuple[Any, ...],
-        indices: List[int],
-        kept_indices: List[int],
-        domains: List[Entity],
-    ) -> Expression:
-        """Build symbolic expression with universal quantifiers and implication."""
-        # Map the unquantified (kept) arguments to their positions
-        arg_map = {}
-        for i, kept_idx in enumerate(kept_indices):
-            arg_map[kept_idx] = args[i]
+        var_info: Dict[str, Dict[str, Any]],
+        quantified_var_ids: set[str],
+        parameter_var_ids: List[str],
+        is_conjecture: bool
+    ) -> callable:
+        """Builds the symbolic definition lambda for the two-predicate case."""
 
-        # Build the primary predicate arguments
-        primary_args = []
-        for i in range(primary.get_input_arity()):
-            if i in indices:
-                # Use Var for quantified indices
-                primary_args.append(Var(f"x{i}"))
-            else:
-                # Use the actual argument for unquantified indices
-                primary_args.append(arg_map[i])
+        def build_expression(*param_values):
+            # Create argument lists for P and Q applications
+            primary_args = [None] * primary.get_input_arity()
+            secondary_args = [None] * secondary.get_input_arity()
+            value_map = {} # Maps var_id to Var obj or parameter value
 
-        # Build the secondary predicate arguments (all quantified)
-        secondary_args = [Var(f"x{idx}") for idx in indices]
+            # Populate value_map with parameter values first
+            for i, var_id in enumerate(parameter_var_ids):
+                 value_map[var_id] = param_values[i]
 
-        # Create the implication: P(...) ⇒ Q(...)
-        antecedent = ConceptApplication(primary, *primary_args)
-        consequent = ConceptApplication(secondary, *secondary_args)
-        implication = Implies(antecedent, consequent)
+            # Populate value_map with Var objects for quantified/shared vars
+            # And build argument lists
+            for var_id, info in var_info.items():
+                if var_id not in value_map: # Quantified or shared
+                     value_map[var_id] = info["var_obj"]
 
-        # Wrap with universal quantifiers (starting from the innermost)
-        expr = implication
-        for i, idx in enumerate(reversed(indices)):
-            domain_idx = len(indices) - i - 1  # Adjust for reversed order
-            expr = Forall(f"x{idx}", domains[domain_idx], expr)
+                # Assign to primary_args if applicable
+                if "primary_idx" in info:
+                    primary_args[info["primary_idx"]] = value_map[var_id]
 
-        return expr
+                # Assign to secondary_args if applicable
+                if "secondary_idx" in info:
+                    secondary_args[info["secondary_idx"]] = value_map[var_id]
+
+            # Create the core implication P(...) => Q(...)
+            antecedent = ConceptApplication(primary, *primary_args)
+            consequent = ConceptApplication(secondary, *secondary_args)
+            implication = Implies(antecedent, consequent)
+
+            # Wrap with Forall quantifiers
+            expr = implication
+            quantified_vars_ordered = sorted(list(quantified_var_ids)) # Consistent order
+            quantified_types = [var_info[vid]["type"] for vid in quantified_vars_ordered]
+            # domains = self._infer_domains(quantified_types)
+
+            for i, var_id in enumerate(reversed(quantified_vars_ordered)):
+                var_obj = var_info[var_id]["var_obj"]
+                domain = NatDomain()
+                expr = Forall(var_obj.name, domain, expr) # Use var_obj.name for consistency
+
+            return expr
+
+        if is_conjecture:
+            # For conjectures, build the expression immediately
+            static_expr = build_expression()
+            return lambda: static_expr
+        else:
+            # For concepts, return the function that takes params and builds expression
+            return build_expression
+
+    def _build_computational_impl_two_pred(
+        self,
+        primary: Concept,
+        secondary: Concept,
+        var_info: Dict[str, Dict[str, Any]], # Keep var_info for reference if needed, but don't rely solely on its roles
+        quantified_var_ids: set[str],    # Use this to know *which* logical vars were quantified
+        parameter_var_ids: List[str]    # Use this to map param_values to logical vars
+    ) -> callable:
+        """Builds the computational implementation lambda for the two-predicate case."""
+        # --- Get original parameterization info (needed for direct reconstruction) ---
+        # This assumes the instance stores this info; if not, it needs to be passed down.
+        # We might need to adjust how `apply` calls this if params aren't stored.
+        # For now, let's assume we can reconstruct which indices were mapped/quantified.
+
+        # Simplified: Let's extract necessary info directly from var_info structure if possible
+        # We need to know: which primary/secondary indices are parameters, which are quantified,
+        # and how parameter values map to parameter indices.
+
+        param_indices_map = {} # Maps parameter_var_id -> {'P_idx': [], 'Q_idx': []}
+        quantified_indices_map = {} # Maps quantified_var_id -> {'P_idx': [], 'Q_idx': []} # Should only have P_idx based on convention
+
+        for var_id, info in var_info.items():
+            role = info.get("role") # Get role assigned by V3 logic
+            if role == "parameter":
+                map_entry = {'P_idx': [], 'Q_idx': []}
+                if "primary_idx" in info: map_entry['P_idx'].append(info["primary_idx"])
+                if "secondary_idx" in info: map_entry['Q_idx'].append(info["secondary_idx"])
+                param_indices_map[var_id] = map_entry
+            elif role == "quantified":
+                 map_entry = {'P_idx': [], 'Q_idx': []}
+                 if "primary_idx" in info: map_entry['P_idx'].append(info["primary_idx"])
+                 if "secondary_idx" in info: map_entry['Q_idx'].append(info["secondary_idx"]) # Should be empty for convention?
+                 quantified_indices_map[var_id] = map_entry
+
+        ordered_quantified_ids = sorted(list(quantified_var_ids))
+        num_quantified = len(ordered_quantified_ids)
+        primary_arity = primary.get_input_arity()
+        secondary_arity = secondary.get_input_arity()
+
+        def impl(*param_values):
+            # print(f"DEBUG: Computing impl for {primary.name}=>{secondary.name} with params: {param_values}")
+
+            # Map parameter values to their logical var_ids
+            parameter_value_map = {var_id: param_values[i] for i, var_id in enumerate(parameter_var_ids)}
+
+            for i in range(MAX_SEARCH_LIMIT):
+                # Sample values for quantified variables
+                quantified_sample_values = {}
+                try:
+                    quantified_sample_values_list = [random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_quantified)]
+                    quantified_sample_values = {ordered_quantified_ids[j]: val for j, val in enumerate(quantified_sample_values_list)}
+                    # print(f"DEBUG: Sample {i}: Quantified values = {quantified_sample_values}")
+                except TypeError:
+                     print(f"Warning: Cannot perform random sampling...")
+                     return True
+                primary_args = [None] * primary_arity
+                secondary_args = [None] * secondary_arity
+
+                # Place parameter values
+                for param_var_id, param_val in parameter_value_map.items():
+                    indices = param_indices_map.get(param_var_id, {})
+                    for p_idx in indices.get('P_idx', []):
+                        if p_idx < primary_arity: primary_args[p_idx] = param_val
+                    for q_idx in indices.get('Q_idx', []):
+                         if q_idx < secondary_arity: secondary_args[q_idx] = param_val
+
+                # Place quantified values
+                for quant_var_id, quant_val in quantified_sample_values.items():
+                    indices = quantified_indices_map.get(quant_var_id, {})
+                    for p_idx in indices.get('P_idx', []):
+                         if p_idx < primary_arity: primary_args[p_idx] = quant_val
+                    for q_idx in indices.get('Q_idx', []): # Should be empty based on convention?
+                         if q_idx < secondary_arity: secondary_args[q_idx] = quant_val
+
+                # --- End Direct Argument Reconstruction ---
+
+                # print(f"DEBUG: Sample {i}: Primary args = {primary_args}, Secondary args = {secondary_args}")
+
+                # Check implication: P => Q. Counterexample is P=True and Q=False
+                try:
+                    # Check if all arguments are filled (basic sanity check)
+                    if None in primary_args or None in secondary_args:
+                        #  print(f"DEBUG: Skipping combination {i} due to None in args: P={primary_args}, Q={secondary_args}")
+                         continue
+
+                    p_result = primary.compute(*primary_args)
+                    # print(f"DEBUG: Sample {i}: P computed {p_result}")
+                    if p_result:
+                        s_result = secondary.compute(*secondary_args)
+                        # print(f"DEBUG: Sample {i}: Q computed {s_result}")
+                        if not s_result:
+                            # Found counterexample
+                            # print(f"DEBUG: Found counterexample, returning False.")
+                            return False
+                except Exception as e:
+                    # print(f"DEBUG: Skipping combination {i} due to error: {e}")
+                    continue
+
+            # No counterexample found after sampling
+            # print(f"DEBUG: No counterexample found after {MAX_SEARCH_LIMIT} samples, returning True.")
+            return True
+
+        return impl
 
     def _transform_examples(
-        self, new_concept: Entity, primary: Entity, secondary: Entity = None
+        self,
+        new_concept: Entity,
+        primary: Concept,
+        secondary: Optional[Concept] = None,
+        # Args for single-predicate case (legacy-like)
+        indices_to_quantify: Optional[List[int]] = None,
+        kept_indices: Optional[List[int]] = None,
+        # Args for two-predicate case (new structure)
+        var_info: Optional[Dict[str, Dict[str, Any]]] = None,
+        parameter_var_ids: Optional[List[str]] = None,
+        quantified_var_ids: Optional[set[str]] = None
     ):
         """
-        Transform examples from the primary concept into examples for the forall concept.
+        Use examples/non-examples from input concepts to find non-examples
+        for the newly created universally quantified concept.
+
+        - For ∀x.P(x, params): Finds params where P(x, params) is known false for some x.
+        - For ∀q. (P(q, params) => Q(q, params)): Finds params where P(q, params) is known true
+          and Q(q, params) is known false for the same q.
         """
-        indices = new_concept._indices
-        kept_indices = new_concept._kept_indices
-        is_implication = getattr(new_concept, "_is_implication", True)
-
         if self.verbose:
-            print("\nTransforming examples:")
-            print(f"Indices to quantify: {indices}")
-            print(f"Indices to keep: {kept_indices}")
-            print(f"Is implication: {is_implication}")
+            print(f"\nAttempting to transform examples/non-examples for {new_concept.name}")
 
-        aggregate_examples = {}
-        for ex in primary.examples.get_examples():
-            assert isinstance(ex.value, tuple)
+        # --- Single Predicate Case: ∀x. P(x, params) --- 
+        if secondary is None:
+            assert kept_indices is not None
+            assert indices_to_quantify is not None
+            if not primary.examples: # No examples to process
+                return
 
-            # Keep only unquantified indices
-            new_value = tuple(ex.value[i] for i in kept_indices)
-            if new_value not in aggregate_examples:
-                aggregate_examples[new_value] = []
-            aggregate_examples[new_value].append(ex.value)
+            aggregate_examples = {}
+            concept_arity = primary.get_input_arity()
+            for ex in primary.examples.get_examples():
+                if not isinstance(ex.value, tuple) or len(ex.value) != concept_arity:
+                    if self.verbose: print(f"Skipping malformed example: {ex.value}")
+                    continue # Skip malformed examples
 
-        for new_value, examples in aggregate_examples.items():
-            try:
-                # For implications, we need to check if the forall condition holds
-                # by verifying all possible values for quantified variables
-                if is_implication:
-                    result = self._check_forall_implication(
-                        primary,
-                        secondary,
-                        new_value,
-                        examples,
-                        indices,
-                    )
-                else:
-                    # For single predicate case, directly check if condition holds
-                    result = self._check_forall_single(
-                        primary, new_value, examples, indices
-                    )
+                # Parameters are the kept indices
+                params_value = tuple(ex.value[i] for i in kept_indices)
+                if params_value not in aggregate_examples:
+                    aggregate_examples[params_value] = []
+                aggregate_examples[params_value].append(ex.value) # Store full original example
 
-                # by default forall can add nonexamples since it is a universal quantification
-                if not result:
+            # Check aggregated examples for each parameter set
+            for params_value, full_examples in aggregate_examples.items():
+                found_false_p = False
+                for full_example in full_examples:
+                    try:
+                        if not primary.compute(*full_example):
+                            found_false_p = True
+                            break
+                    except Exception as e:
+                        if self.verbose:
+                            print(f"Compute error during transform for P: {e}, skipping example {full_example}")
+                        continue # Skip compute errors
+                
+                # If P(q, params) was false for any q, then ∀q.P(q, params) is false
+                if found_false_p:
                     if self.verbose:
-                        print(f"Adding nonexample: {new_value}")
-                    new_concept.add_nonexample(new_value)
+                        print(f"  Adding non-example (from P false): {params_value}")
+                    new_concept.add_nonexample(params_value)
 
-            except Exception as e:
-                if self.verbose:
-                    print(f"Failed to transform example {new_value}: {str(e)}")
+        # --- Two Predicate Case: ∀q. (P(...) ⇒ Q(...)) ---
+        else:
+            assert var_info is not None
+            assert parameter_var_ids is not None
+            assert quantified_var_ids is not None
+            if not primary.examples or not hasattr(secondary.examples, 'get_nonexamples') or not secondary.examples.get_nonexamples():
+                 if self.verbose:
+                     print("  Skipping two-predicate transform: Missing primary examples or secondary non-examples.")
+                 return
+            if not secondary.can_add_nonexamples: # Check capability flag
+                 if self.verbose:
+                     print("  Skipping two-predicate transform: Secondary concept cannot reliably provide non-examples.")
+                 return
 
-    def _check_forall_implication(
-        self,
-        primary: Entity,
-        secondary: Entity,
-        new_value: Tuple[Any, ...],
-        examples: List[Tuple[Any, ...]],
-        indices: List[int],
-    ) -> bool:
-        """Helper method to check if forall implication holds for given arguments."""
-        for example in examples:
-            if primary.compute(*example):
-                if not secondary.compute(*[example[i] for i in indices]):
-                    return False
-        return True
+            # 1. Determine how to extract params and quantified parts from P and Q examples/non-examples
+            # This maps parameter_var_ids and quantified_var_ids back to original P/Q indices
+            param_indices_p = []
+            quant_indices_p = []
+            param_indices_q = []
+            quant_indices_q = [] 
+            ordered_quant_ids = sorted(list(quantified_var_ids))
+            
+            p_arity = primary.get_input_arity()
+            q_arity = secondary.get_input_arity()
+            p_reconstruction_map = {i: None for i in range(p_arity)}
+            q_reconstruction_map = {i: None for i in range(q_arity)}
 
-    def _check_forall_single(
-        self,
-        concept: Entity,
-        new_value: Tuple[Any, ...],
-        examples: List[Tuple[Any, ...]],
-        indices: List[int],
-    ) -> bool:
-        """Helper method to check if forall condition holds for single predicate case."""
-        for example in examples:
-            if not concept.compute(*example):
-                return False
-        return True
+            # Map parameters to their original indices
+            for param_idx, var_id in enumerate(parameter_var_ids):
+                info = var_info[var_id]
+                if "primary_idx" in info:
+                    p_reconstruction_map[info["primary_idx"]] = ("param", param_idx)
+                if "secondary_idx" in info:
+                    q_reconstruction_map[info["secondary_idx"]] = ("param", param_idx)
+            
+            # Map quantified variables to their original indices
+            for quant_idx, var_id in enumerate(ordered_quant_ids):
+                info = var_info[var_id]
+                if "primary_idx" in info:
+                    p_reconstruction_map[info["primary_idx"]] = ("quant", quant_idx)
+                if "secondary_idx" in info:
+                    q_reconstruction_map[info["secondary_idx"]] = ("quant", quant_idx)
+
+            # Helper to extract parts from a full P example
+            def extract_p(full_p_value):
+                params = [None] * len(parameter_var_ids)
+                quants = [None] * len(ordered_quant_ids)
+                for p_idx, mapping in p_reconstruction_map.items():
+                    if mapping is None: continue
+                    type, target_idx = mapping
+                    if type == "param":
+                        params[target_idx] = full_p_value[p_idx]
+                    else: # quant
+                        quants[target_idx] = full_p_value[p_idx]
+                return tuple(params), tuple(quants)
+
+            # Helper to extract parts from a full Q non-example
+            def extract_q(full_q_value):
+                params = [None] * len(parameter_var_ids)
+                quants = [None] * len(ordered_quant_ids)
+                for q_idx, mapping in q_reconstruction_map.items():
+                    if mapping is None: continue
+                    type, target_idx = mapping
+                    if type == "param":
+                        params[target_idx] = full_q_value[q_idx]
+                    else: # quant
+                        quants[target_idx] = full_q_value[q_idx]
+                return tuple(params), tuple(quants)
+
+            # --- Refactored Logic: Direct Comparison ---
+            p_examples = list(primary.examples.get_examples())
+            q_non_examples = list(secondary.examples.get_nonexamples())
+            non_example_params = set()
+            
+            p_arity = primary.get_input_arity()
+            q_arity = secondary.get_input_arity()
+
+            if self.verbose:
+                print(f"Starting direct comparison: {len(p_examples)} P examples vs {len(q_non_examples)} Q non-examples.")
+
+            for ex_p in p_examples:
+                if not isinstance(ex_p.value, tuple) or len(ex_p.value) != p_arity:
+                    if self.verbose: print(f"Skipping malformed P example: {ex_p.value}")
+                    continue # Skip malformed P example
+
+                for nex_q in q_non_examples:
+                    if not isinstance(nex_q.value, tuple) or len(nex_q.value) != q_arity:
+                        if self.verbose: print(f"Skipping malformed Q non-example: {nex_q.value}")
+                        continue # Skip malformed Q non-example
+
+                    # Check if values at shared/mapped indices match
+                    match = True
+                    for var_id, info in var_info.items():
+                        if info["origin"] == "shared":
+                            p_idx = info["primary_idx"]
+                            q_idx = info["secondary_idx"]
+                            # Check bounds before accessing values
+                            if p_idx >= len(ex_p.value) or q_idx >= len(nex_q.value):
+                                 if self.verbose: print(f"WARN: Index out of bounds during shared var check. P_idx={p_idx}, Q_idx={q_idx}. P_val={ex_p.value}, Q_val={nex_q.value}")
+                                 match = False
+                                 break # Cannot compare if indices invalid for the data
+                            if ex_p.value[p_idx] != nex_q.value[q_idx]:
+                                match = False
+                                break # Mismatch found
+
+                    # If all shared variables match, extract parameters and add non-example
+                    if match:
+                        current_params = [None] * len(parameter_var_ids)
+                        valid_params = True
+                        for i, param_var_id in enumerate(parameter_var_ids):
+                            info = var_info[param_var_id]
+                            # Parameters must originate from either P or Q
+                            if "primary_idx" in info:
+                                p_idx = info["primary_idx"]
+                                if p_idx < len(ex_p.value):
+                                     current_params[i] = ex_p.value[p_idx]
+                                else:
+                                     if self.verbose: print(f"WARN: Param {param_var_id} primary_idx {p_idx} out of bounds for P example {ex_p.value}")
+                                     valid_params = False; break
+                            elif "secondary_idx" in info:
+                                q_idx = info["secondary_idx"]
+                                if q_idx < len(nex_q.value):
+                                    current_params[i] = nex_q.value[q_idx]
+                                else:
+                                     if self.verbose: print(f"WARN: Param {param_var_id} secondary_idx {q_idx} out of bounds for Q non-example {nex_q.value}")
+                                     valid_params = False; break
+                            else:
+                                 if self.verbose: print(f"WARN: Parameter variable {param_var_id} missing P/Q index in var_info.")
+                                 valid_params = False; break
+
+                        # Add the extracted parameter tuple if valid and complete
+                        if valid_params and None not in current_params:
+                            params_tuple = tuple(current_params)
+                            if params_tuple not in non_example_params: # Avoid verbose print for duplicates
+                                if self.verbose:
+                                     print(f"  Found counterexample pair: P={ex_p.value}, Q_non={nex_q.value}. Adding non-example params: {params_tuple}")
+                                non_example_params.add(params_tuple)
+                                # Optional: break # from inner nex_q loop if only one counterexample needed per ex_p
+
+            # Add all unique found non-examples to the new concept
+            if self.verbose:
+                print(f"Adding {len(non_example_params)} unique non-examples derived from P/Q pairs.")
+            for params_tuple in non_example_params:
+                new_concept.add_nonexample(params_tuple)
+
+            # --- End of Refactored Logic ---
+
+            # Remove old aggregation logic and the loop that used it
+            # Commented out instead of deleted for reference:
+            # # 2. Aggregate P examples (True P) grouped by parameters
+            # p_true_qvals_by_params = {}
+            # ... (old code for p_true_qvals_by_params) ...
+
+            # # 3. Aggregate Q non-examples (False Q) grouped by parameters
+            # q_false_qvals_by_params = {}
+            # ... (old code for q_false_qvals_by_params) ...
+
+            # # 4. Find parameter sets where P is true and Q is false for the *same* quantified values
+            # for params, p_true_qvals in p_true_qvals_by_params.items():
+            # ... (old code for comparison loop) ...
 
     def _build_computational_impl(
         self,
-        *inputs: Entity,
+        concept: Concept,
         indices: List[int],
         kept_indices: List[int],
-        domains: Optional[List[Entity]] = None,
     ) -> callable:
-        """
-        Build computational implementation for the new concept.
-
-        This implementation tries MAX_SEARCH_LIMIT randomly chosen
-        combinations of variable values, where each variable ranges from 0 to
-        MAX_VALUE_PER_VAR (inclusive).
-
-        Args:
-            *inputs: The input concept(s)
-            indices: Indices of arguments being quantified over
-            kept_indices: Indices of arguments that remain unquantified
-            domains: Optional domains for quantified variables
-
-        Returns:
-            A callable implementation for the new concept
-        """
+        """Build computational implementation for the single-predicate concept."""
         num_vars = len(indices)
 
-        # Single predicate case: ∀x∈D. P(...)
-        if len(inputs) == 1:
-            concept = inputs[0]
+        def impl(*args):
+            # Prepare arguments for compute call, with placeholders for quantified vars
+            full_args = [None] * concept.examples.example_structure.input_arity
 
-            def impl(*args):
-                # Prepare arguments for compute call, with placeholders for quantified vars
-                full_args = [None] * concept.examples.example_structure.input_arity
+            # Populate unquantified (kept) arguments
+            for i, kept_idx in enumerate(kept_indices):
+                full_args[kept_idx] = args[i]
 
-                # Populate unquantified (kept) arguments
-                for i, kept_idx in enumerate(kept_indices):
-                    full_args[kept_idx] = args[i]
-
-                # Use random sampling directly
-                for _ in range(MAX_SEARCH_LIMIT):
+            # Use random sampling directly
+            # ASSUMPTION: Quantified variables are numeric/sampleable in this range.
+            for _ in range(MAX_SEARCH_LIMIT):
+                try:
                     # Generate a random combination of values for quantified variables
                     values = tuple(
                         random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars)
                     )
-
                     # Assign values to quantified variables
                     for idx_pos, idx in enumerate(indices):
                         full_args[idx] = values[idx_pos]
+                except TypeError:
+                    # Cannot sample non-numeric types this way
+                    # TODO: Implement proper sampling based on domain type
+                    print(f"Warning: Cannot perform random sampling for non-numeric quantified variables in {concept.name}. Returning True (optimistic).")
+                    return True # Cannot falsify, return True
 
-                    # Check if this combination satisfies the predicate
-                    try:
-                        if not concept.compute(*full_args):
-                            # Found a counterexample
-                            return False
-                    except Exception:
-                        # Skip combinations that cause errors
-                        continue
+                # Check if this combination satisfies the predicate
+                try:
+                    if not concept.compute(*full_args):
+                        # Found a counterexample
+                        return False
+                except Exception as e:
+                    # Skip combinations that cause errors
+                    if self.verbose:
+                         print(f"Skipping combination due to error: {e}")
+                    continue
 
-                # No counterexample found among the sampled values
-                return True
+            # No counterexample found among the sampled values
+            return True
 
-            return impl
-
-        # Two predicate case: ∀x∈D. P(...) => Q(...)
-        elif len(inputs) == 2:
-            primary, secondary = inputs
-
-            def impl(*args):
-                # Prepare arguments for compute call, with placeholders for quantified vars
-                primary_args = [None] * primary.examples.example_structure.input_arity
-
-                # Populate unquantified (kept) arguments
-                for i, kept_idx in enumerate(kept_indices):
-                    primary_args[kept_idx] = args[i]
-
-                # Use random sampling directly
-                for _ in range(MAX_SEARCH_LIMIT):
-                    # Generate a random combination of values for quantified variables
-                    values = tuple(
-                        random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars)
-                    )
-
-                    # Assign values to quantified variables
-                    for idx_pos, idx in enumerate(indices):
-                        primary_args[idx] = values[idx_pos]
-
-                    # Check if this combination provides a counterexample
-                    try:
-                        # For P => Q, a counterexample is where P is true but Q is false
-                        if primary.compute(*primary_args):
-                            # P is true, now check if Q is true
-                            secondary_args = [primary_args[idx] for idx in indices]
-                            if not secondary.compute(*secondary_args):
-                                # Found a counterexample where P is true but Q is false
-                                return False
-                    except Exception:
-                        # Skip combinations that cause errors
-                        continue
-
-                # No counterexample found among the sampled values
-                return True
-
-            return impl
-
-        # This should not happen if the rule is applied correctly
-        raise ValueError("Invalid number of inputs for ForallRule")
+        return impl

@@ -780,26 +780,21 @@ class ComposeRule(ProductionRule):
             if len(args) < (arity1 + arity2 - len(shared_vars)):
                 return None
 
-            used_args = set()
-            arg_idx = 0
-
-            # Fill shared variables
-            for idx1, idx2 in shared_vars.items():
-                args1[idx1] = args[arg_idx]
-                args2[idx2] = args[arg_idx]
-                used_args.add(idx1)
-                arg_idx += 1
-
-            # Fill remaining variables for pred1
+            # assign args to pred1 in original order
             for i in range(arity1):
-                if i not in used_args:
-                    args1[i] = args[arg_idx]
-                    arg_idx += 1
+                args1[i] = args[i]
 
-            # Fill remaining variables for pred2
-            used_args = set(shared_vars.values())
+            # Map shared variables from pred1 to pred2
+            for idx1, idx2 in shared_vars.items():
+                args2[idx2] = args1[idx1]
+
+            # Track which pred2 arguments are already filled
+            filled_args2 = set(shared_vars.values())
+            
+            # Fill remaining arguments for pred2 from the remaining input args
+            arg_idx = arity1
             for i in range(arity2):
-                if i not in used_args:
+                if i not in filled_args2:
                     args2[i] = args[arg_idx]
                     arg_idx += 1
 

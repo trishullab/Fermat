@@ -165,10 +165,11 @@ class EquivalenceRule(ProductionRule):
             return False
             
         # Ensure there are some shared examples or nonexamples
-        if not (common_examples or common_nonexamples):
-            if verbose:
-                print("❌ Failed: Concepts have no common examples or nonexamples")
-            return False
+        # TODO(Sabrina; 4/22): We can't keep this rn, filling out (non)examples is not robust over many PR applications
+        # if not (common_examples or common_nonexamples):
+        #     if verbose:
+        #         print("❌ Failed: Concepts have no common examples or nonexamples")
+        #     return False
                 
         if verbose:
             print("✓ Valid concepts for equivalence")
@@ -225,7 +226,7 @@ class EquivalenceRule(ProductionRule):
         
         # Create the conjecture with the same example structure as the input concepts
         conjecture = Conjecture(
-            name=f"equiv_{concept1.name}_{concept2.name}",
+            name=f"equiv_({concept1.name}_{concept2.name})",
             description=f"Conjecture that {concept1.name} and {concept2.name} are equivalent",
             symbolic_definition=lambda: expr,
             example_structure=concept1.examples.example_structure,
