@@ -1839,6 +1839,16 @@ class Entity:
         # Otherwise just return the symbolic definition
         return self.symbolic(*args)
 
+    def set_z3_translation(
+        self,
+        translation: callable,
+    ):
+        """Set or update the Z3 translation after entity creation.
+        """
+        self._z3 = translation
+        self._has_z3_translation = True
+        return self
+
     def set_computational_implementation(
         self,
         implementation: callable,
