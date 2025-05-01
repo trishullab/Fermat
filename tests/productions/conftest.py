@@ -327,7 +327,7 @@ def two_concept():
         ),
         z3_translation=lambda: Z3Template(
             f"""
-            params 1;
+            params 0;
             bounded params 0;
             ReturnExpr 2;
             ReturnPred None;
