@@ -606,6 +606,17 @@ def add_three_numbers():
             ),
             input_arity=3,
         ),
+        z3_translation=lambda a, b, c: Z3Template(
+            f"""
+            params 3;
+            bounded params 0;
+            ReturnExpr x_0 + x_1 + x_2;
+            ReturnPred None;
+            """,
+            a,
+            b,
+            c,
+        ),
     )
 
     # Add examples
@@ -863,6 +874,16 @@ def divides_and_even():
             concept_type=ConceptType.PREDICATE,
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=2,
+        ),
+        z3_translation=lambda a, b: Z3Template(
+            f"""
+            params 2;
+            bounded params 0;
+            ReturnExpr None;
+            ReturnPred And(And(x_0 % x_1 == 0, x_1 % 2 == 0), Not(x_1 == 0));
+            """,
+            a,
+            b,
         ),
     )
 
