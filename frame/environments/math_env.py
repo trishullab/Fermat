@@ -165,7 +165,7 @@ class MathEnv(gym.Env):
         production_rules: List[ProductionRule],
         max_steps: int = 1000,
         enumerate_actions: bool = True,
-        update_ground_truth_implementations: bool = False,
+        update_ground_truth_implementations: bool = True,
         allow_entity_removal: bool = False,
         rule_application_timeout: float = DEFAULT_RULE_APPLICATION_TIMEOUT
     ):

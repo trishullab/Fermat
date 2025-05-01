@@ -246,7 +246,10 @@ def update_entity_implementation(entity: Any, name: str, update_implementation: 
         if purged_examples[0] or purged_examples[1]:
             print(f"Removed examples: {', '.join(str(f.value) for f in purged_examples[0])}")
             print(f"Removed nonexamples: {', '.join(str(f.value) for f in purged_examples[1])}")
-        
+    
+    if ground_truth.z3_translation and update_implementation:
+        entity.set_z3_translation(ground_truth.z3_translation)
+
     return True
 
 if __name__ == "__main__":
