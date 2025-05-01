@@ -606,6 +606,17 @@ def add_three_numbers():
             ),
             input_arity=3,
         ),
+        z3_translation=lambda a, b, c: Z3Template(
+            f"""
+            params 3;
+            bounded params 0;
+            ReturnExpr x_0 + x_1 + x_2;
+            ReturnPred None;
+            """,
+            a,
+            b,
+            c,
+        ),
     )
 
     # Add examples

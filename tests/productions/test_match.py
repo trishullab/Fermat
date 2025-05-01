@@ -10,6 +10,7 @@ from frame.knowledge_base.entities import (
     Nat,
 )
 from frame.knowledge_base.demonstrations import multiplication, addition, SetCardinality
+from frame.tools.z3_template import Z3Template
 
 @pytest.fixture
 def match_rule():
@@ -372,18 +373,57 @@ class TestMatchRuleIntegration:
 # ==============================
 
 
-# class TestMatchRuleZ3:
-#     """Test Z3 translation of match concepts."""
+class TestMatchRuleZ3:
+    """Test Z3 translation of match concepts."""
 
-#     def test_concrete_match_translation(self, match_rule, add_two_numbers):
-#         """Test Z3 translation of matching."""
-#         # Create is_odd using negate rule
-#         double = match_rule.apply(add_two_numbers, indices_to_match=[0, 1])
+    def test_two_args_match_translation(self, match_rule, add_two_numbers):
+        """Test Z3 translation of matching two arguments."""
+        # Create is_odd using negate rule
+        double = match_rule.apply(add_two_numbers, indices_to_match=[0, 1])
 
-#         # Test the translation of the negated concept
-#         program = double.to_z3(Nat(1))
-#         program.program += "== 2"
-#         # result = z3_helper.run(program + "== 2")
-#         result = program()
+        # Test the translation of the negated concept
+        program = double.to_z3(Nat(1)).program
+        predicate_program = Z3Template(
+            f"""
+            params 1;
+            bounded params 0;
+            f_0 := Func(
+            {program.dsl()}
+            );
+            ReturnExpr None;
+            ReturnPred f_0(x_0=x_0) == 2;
+            """
+        )
+        predicate_program.set_args(Nat(1))
+        result = predicate_program.run()
+        assert result.proved
 
-#         assert result.proved
+        predicate_program.set_args(Nat(2))
+        result = predicate_program.run()
+        assert not result.proved
+
+    def test_three_args_match_translation(self, match_rule, add_three_numbers):
+        """Test Z3 translation of matching three arguments."""
+        # Create is_odd using negate rule
+        matched_add_three_numbers = match_rule.apply(add_three_numbers, indices_to_match=[0, 2])
+
+        # Test the translation of the negated concept
+        program = matched_add_three_numbers.to_z3(Nat(1), Nat(2)).program
+        predicate_program = Z3Template(
+            f"""
+            params 2;
+            bounded params 0;
+            f_0 := Func(
+            {program.dsl()}
+            );
+            ReturnExpr None;
+            ReturnPred f_0(x_0=x_0, x_1=x_1) == 4;
+            """
+        )
+        predicate_program.set_args(Nat(1), Nat(2))
+        result = predicate_program.run()
+        assert result.proved
+
+        predicate_program.set_args(Nat(1), Nat(3))
+        result = predicate_program.run()
+        assert not result.proved
