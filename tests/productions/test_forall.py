@@ -1,5 +1,5 @@
 import pytest
-from frame.knowledge_base.entities import ConceptType
+from frame.knowledge_base.entities import ConceptType, Nat
 from frame.productions.concepts.forall import ForallRule
 
 # ==============================
@@ -401,3 +401,39 @@ class TestForallRuleIntegration:
                 assert not result_concept.compute(
                     6
                 ), "6 should not have all even divisors"
+
+
+# ==============================
+# Z3 Translation Tests
+# ==============================
+
+
+class TestForallRuleZ3:
+    """Test Z3 translation of forall concepts."""
+
+    def test_z3_translate_forall_single_predicate(self, forall_rule, divisor_mod_k_equals_r):
+        """Test Z3 translation of forall with single predicate."""
+        result_concept = forall_rule.apply(
+            divisor_mod_k_equals_r,
+            indices_to_quantify=[1],
+        )
+
+        result = result_concept.to_z3(Nat(1), Nat(2), Nat(3)).run()
+        assert not result.proved, "Should not prove the concept"
+        
+
+    def test_z3_translate_forall_two_predicates(self, forall_rule, is_proper_divisor, is_odd):
+        """Test Z3 translation of forall with two predicates."""
+        result_concept = forall_rule.apply(
+            is_proper_divisor,
+            is_odd,
+            indices_to_quantify=[0],
+            indices_to_map={1: 0},
+        )
+
+        result = result_concept.to_z3(Nat(5)).run()
+        assert result.proved, "Should prove the concept"
+
+        result = result_concept.to_z3(Nat(6)).run()
+        assert not result.proved, "Should not prove the concept"
+

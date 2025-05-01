@@ -29,6 +29,8 @@ from frame.knowledge_base.entities import (
     GroupElementDomain,
 )
 
+from frame.tools.z3_template import Z3Template, _format_args
+
 # Maximum limit for searching counterexamples in universal quantification
 # TODO(future): Extract this to a configuration file or make it configurable per rule
 MAX_SEARCH_LIMIT = 100  # Maximum number of combinations to try
@@ -481,6 +483,11 @@ class ForallRule(ProductionRule):
                 ),
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
+                z3_translation = lambda *args: (
+                    self._z3_translate_forall_single_predicate(
+                        concept, indices_to_quantify, *args
+                    )
+                ),
             )
 
             # Store metadata for use in transform_examples
@@ -530,9 +537,55 @@ class ForallRule(ProductionRule):
                     input_arity=0
                 ),
                 can_add_examples=can_add_examples,
-                can_add_nonexamples=can_add_nonexamples
+                can_add_nonexamples=can_add_nonexamples,
+                z3_translation = lambda *args: (
+                    self._z3_translate_forall_single_predicate(
+                        concept, indices_to_quantify, *args
+                    )
+                ),
             )
             return new_conjecture
+
+    def _z3_translate_forall_single_predicate(self, concept, indices_to_quantify, *args):
+        template = concept.to_z3(*([None] * concept.get_input_arity()))
+        program = template.program
+
+        code = f"""
+        params {program.params - len(indices_to_quantify)};
+        bounded params {len(indices_to_quantify)};
+        """
+
+        code += f"""
+        p_0 := Pred(
+            {program.dsl()}
+        );
+        """
+
+        existential_quantifier = "[" + ", ".join([f"b_{i}" for i in range(len(indices_to_quantify))]) + "]"
+
+        params = [None] * program.params
+        
+        x_params_start = 0 
+        b_params_start = 0
+        for i in range(program.params):
+            if i not in indices_to_quantify: 
+                params[i] = f"x_{x_params_start}"
+                x_params_start += 1
+            else:
+                params[i] = f"b_{b_params_start}"
+                b_params_start += 1
+        
+        args_string = _format_args(params)
+        code += f"""
+        ReturnExpr None;
+        ReturnPred ForAll({existential_quantifier}, p_0({args_string}));
+        """
+
+        template = Z3Template(code)
+        template.set_args(*args)
+        return template
+
+
 
     def _apply_two_predicates(
         self,
@@ -690,6 +743,11 @@ class ForallRule(ProductionRule):
                 ),
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
+                z3_translation = lambda *args: (
+                    self._z3_translate_forall_two_predicates(
+                        primary, secondary, indices_to_quantify, indices_to_map, *args
+                    )
+                ),
             )
         else:
             new_entity = Concept(
@@ -704,6 +762,11 @@ class ForallRule(ProductionRule):
                 ),
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
+                z3_translation = lambda *args: (
+                    self._z3_translate_forall_two_predicates(
+                        primary, secondary, indices_to_quantify, indices_to_map, *args
+                    )
+                ),
             )
             
             # Note(George; 4/30): In theory we could use this to invalidate conjectures.
@@ -741,6 +804,78 @@ class ForallRule(ProductionRule):
                  raise NotImplementedError(f"Domain inference not implemented for type {var_type}")
             domains.append(domain)
         return domains
+    
+    def _z3_translate_forall_two_predicates(
+            self,
+            primary,
+            secondary, 
+            indices_to_quantify,
+            indices_to_map,
+            *args
+        ):
+        primary_template = primary.to_z3(*([None] * primary.get_input_arity()))
+        primary_program = primary_template.program
+
+        secondary_template = secondary.to_z3(*([None] * secondary.get_input_arity()))
+        secondary_program = secondary_template.program
+
+        existential_quantifier = "[" + ", ".join([f"b_{i}" for i in range(len(indices_to_quantify))]) + "]"
+
+        # params = [None] * (primary_program.params + secondary_program.params)
+        primary_params = [None] * primary_program.params
+        secondary_params = [None] * secondary_program.params
+
+        
+        b_params_start = 0
+        for i in indices_to_quantify:
+            if i < primary_program.params:
+                primary_params[i] = f"b_{b_params_start}"
+            else:
+                secondary_params[i - primary_program.params] = f"b_{b_params_start}"
+            
+            b_params_start += 1
+
+
+        x_params_start = 0
+        for i in range(primary_program.params):
+            if i not in indices_to_quantify: 
+                primary_params[i] = f"x_{x_params_start}"
+                x_params_start += 1
+        
+        for i in indices_to_map:
+            secondary_params[indices_to_map[i]] = primary_params[i]
+        
+        for i in range(secondary_program.params):
+            if secondary_params[i] is None:
+                secondary_params[i] = f"x_{x_params_start}"
+                x_params_start += 1
+
+        primary_args_string = _format_args(primary_params)
+        secondary_args_string = _format_args(secondary_params)
+
+        code = f"""
+        params {len(set([i for i in primary_params + secondary_params if i.startswith("x_")]))};
+        bounded params {len(indices_to_quantify)};
+        """
+
+        code += f"""
+        p_0 := Pred(
+            {primary_program.dsl()}
+        );
+        p_1 := Pred(
+            {secondary_program.dsl()}
+        );
+        """
+
+        code += f"""
+        ReturnExpr None;
+        ReturnPred ForAll({existential_quantifier}, Implies(p_0({primary_args_string}), p_1({secondary_args_string})));
+        """
+
+        template = Z3Template(code)
+        template.set_args(*args)
+        return template
+
 
     def _build_single_forall_expr(
         self,
