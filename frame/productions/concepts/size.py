@@ -234,7 +234,7 @@ class SizeRule(ProductionRule):
                 ),
                 lean4_translation=lambda *args: f"(Finset.card {concept.to_lean4(*args)})",
                 prolog_translation=lambda *args: f"length({concept.to_prolog(*args)}, Result)",
-                z3_translation=lambda *args: f"(card {concept.to_z3(*args)})",
+                z3_translation=None,
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
             )
@@ -313,9 +313,7 @@ class SizeRule(ProductionRule):
             prolog_translation=lambda *args: (
                 f"length({concept.to_prolog(*self._insert_quantified_placeholders(args, indices_to_quantify, input_arity, bound_vars))}, Result)"
             ),
-            z3_translation=lambda *args: (
-                f"(card {concept.to_z3(*self._insert_quantified_placeholders(args, indices_to_quantify, input_arity, bound_vars))})"
-            ),
+            z3_translation=None,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
         )

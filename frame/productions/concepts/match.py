@@ -239,6 +239,8 @@ class MatchRule(ProductionRule):
         
         def _z3_translate_match(*args):
             """Helper function to convert matched arguments to Z3"""
+            if not concept.has_z3_translation():
+                return None
             # Expand args back to original arity
             expanded_args = []
             for i in range(input_arity):  # Only expand input indices

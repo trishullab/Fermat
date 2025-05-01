@@ -1667,6 +1667,7 @@ class Entity:
         self._lean4 = lean4_translation
         self._prolog = prolog_translation
         self._z3 = z3_translation
+        self._has_z3_translation = z3_translation is not None # Added flag
         self.examples = ExampleCollection(example_structure)
 
         # Flags indicating whether computational implementation can reliably
@@ -1800,6 +1801,10 @@ class Entity:
     def has_computational_implementation(self) -> bool:
         """Returns True if this entity has a computational implementation, False otherwise."""
         return self._has_computational_implementation
+
+    def has_z3_translation(self) -> bool:
+        """Returns True if this entity has a Z3 translation defined, False otherwise."""
+        return self._has_z3_translation
 
     def to_lean4(
         self,

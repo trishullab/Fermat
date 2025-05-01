@@ -279,6 +279,8 @@ class EquivalenceRule(ProductionRule):
             can_add_nonexamples=can_add_nonexamples,
             z3_translation=lambda *args: # Added z3_translation
                 self._z3_translate_equivalence(concept1, concept2, *args)
+                if concept1.has_z3_translation() and concept2.has_z3_translation()
+                else None
         )
         
         return conjecture
