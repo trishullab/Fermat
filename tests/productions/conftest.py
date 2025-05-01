@@ -329,8 +329,8 @@ def two_concept():
             f"""
             params 1;
             bounded params 0;
-            ReturnExpr None;
-            ReturnPred x_0 == 2;
+            ReturnExpr 2;
+            ReturnPred None;
             """,
         )
     )
