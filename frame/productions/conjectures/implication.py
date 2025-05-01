@@ -10,6 +10,7 @@ from frame.knowledge_base.entities import (
     Equals, Implies, And, Exists, Nat, Fold, Lambda
 )
 import logging
+from frame.tools.z3_template import Z3Template, _format_args
 
 class ImplicationRule(ProductionRule):
     """
@@ -227,10 +228,42 @@ class ImplicationRule(ProductionRule):
             symbolic_definition=lambda: expr,
             example_structure=concept1.examples.example_structure,
             can_add_examples=can_add_examples,
-            can_add_nonexamples=can_add_nonexamples
+            can_add_nonexamples=can_add_nonexamples,
+            z3_translation=lambda *args: self._z3_translate_implication(concept1, concept2, *args)
         )
         
         return conjecture
+
+    def _z3_translate_implication(self, concept1: Concept, concept2: Concept, *args) -> Z3Template:
+        """Translate an implication P -> Q to a Z3 program."""
+        try:
+            arity = concept1.get_input_arity() # Arity should be the same for both
+            
+            template1 = concept1.to_z3(*([None] * arity))
+            program1 = template1.program
+            template2 = concept2.to_z3(*([None] * arity))
+            program2 = template2.program
+
+            quantified_args = "[" + ", ".join([f"b_{i}" for i in range(arity)]) + "]"
+            params = [f"b_{i}" for i in range(arity)]
+            args_string = _format_args(params)
+
+            template = Z3Template(
+                code=f"""
+                params 0;
+                bounded params {arity};
+                p_0 := Pred({program1.dsl()});
+                p_1 := Pred({program2.dsl()});
+                ReturnExpr None;
+                ReturnPred ForAll({quantified_args}, Implies(p_0({args_string}), p_1({args_string})));
+                """
+            )
+            template.set_args(*args) # Pass any top-level args if needed (usually none for implication)
+            return template
+        except Exception as e:
+            print(f"Error translating implication {concept1.name} -> {concept2.name}: {e}")
+            # Potentially re-raise or return a specific error template
+            raise # Re-raise for now to see the error during testing
 
 # ==============================
 # TEST CONCEPTS AND FUNCTIONS
@@ -379,5 +412,84 @@ def test_implication():
         return conjecture
     return None
 
+def test_implication_z3():
+    """Test the Implication production rule with Z3"""
+    print("\n=== Testing Implication Production Rule with Z3 ===")
+    
+    # Create concepts
+
+    is_even = Concept(
+        name="is_even",
+        description="Tests if a number is even",
+        symbolic_definition=lambda n: n % 2 == 0,
+        computational_implementation=lambda n: n % 2 == 0,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1
+        ),
+        z3_translation=lambda n: Z3Template(
+            f"""
+            params 1;
+            bounded params 0;
+            ReturnExpr None;
+            ReturnPred x_0 % 2 == 0;
+            """,
+            n
+        )
+    )
+    # add examples
+    is_even.add_example((2,))
+    is_even.add_example((4,))
+    is_even.add_nonexample((1,))
+    is_even.add_nonexample((3,))
+
+    is_divisible_by_4 = Concept(
+        name="is_divisible_by_4",
+        description="Tests if a number is divisible by 4",
+        symbolic_definition=lambda n: n % 4 == 0,
+        computational_implementation=lambda n: n % 4 == 0,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=1
+        ),
+        z3_translation=lambda n: Z3Template(
+            f"""
+            params 1;
+            bounded params 0;
+            ReturnExpr None;
+            ReturnPred x_0 % 4 == 0;
+            """,
+            n
+        )
+    )
+    # add examples
+    is_divisible_by_4.add_example((4,))
+    is_divisible_by_4.add_example((8,))
+    is_divisible_by_4.add_nonexample((1,))
+    # is_divisible_by_4.add_nonexample((2,))
+    is_divisible_by_4.add_nonexample((3,))
+    
+    # create implication
+    incorrect_implication = ImplicationRule()
+    incorrect_conjecture = incorrect_implication.apply(is_even, is_divisible_by_4)
+    template = incorrect_conjecture.to_z3()
+    result = template.run()
+    print(f"Z3 Result Proved: {result.proved}")
+    assert not result.proved, "Z3 should falsify that is_even implies is_divisible_by_4"
+    print("✓ Z3 Test Passed")
+
+    # create incorrect implication
+    correct_implication = ImplicationRule()
+    correct_conjecture = correct_implication.apply(is_divisible_by_4, is_even)
+    template = correct_conjecture.to_z3()
+    result = template.run()
+    print(f"Z3 Result Proved: {result.proved}")
+    assert result.proved, "Z3 should prove that is_divisible_by_4 implies is_even"
+    print("✓ Z3 Test Passed")
+
+
 if __name__ == "__main__":
     test_implication() 
+    test_implication_z3()
