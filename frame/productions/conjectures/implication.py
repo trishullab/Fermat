@@ -258,7 +258,6 @@ class ImplicationRule(ProductionRule):
                 ReturnPred ForAll({quantified_args}, Implies(p_0({args_string}), p_1({args_string})));
                 """
             )
-            print(f"Template: {template}")
             template.set_args(*args) # Pass any top-level args if needed (usually none for implication)
             return template
         except Exception as e:
