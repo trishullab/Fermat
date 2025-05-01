@@ -157,7 +157,6 @@ class EquivalenceRule(ProductionRule):
         nonexamples1 = set(ex.value for ex in concept1.examples.get_nonexamples())
         nonexamples2 = set(ex.value for ex in concept2.examples.get_nonexamples())
         common_nonexamples = nonexamples1.intersection(nonexamples2)
-        
         # Check for contradictions
         if examples1.intersection(nonexamples2) or examples2.intersection(nonexamples1):
             if verbose:
