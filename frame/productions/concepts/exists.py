@@ -4,6 +4,9 @@ This module implements the Exists production rule for factoring out arguments vi
 
 from typing import List, Tuple, Any, Dict, Type
 from frame.productions.base import ProductionRule
+import itertools
+import random
+
 from frame.knowledge_base.entities import (
     Expression,
     Exists,
@@ -24,8 +27,7 @@ from frame.knowledge_base.demonstrations import (
     addition,
     multiplication,
 )
-import itertools
-import random
+from frame.tools.z3_template import Z3Template, _format_args
 
 # Maximum limit for searching witnesses in existential quantification
 # TODO(George; 3/25): Extract this to a configuration file or make it configurable per rule
@@ -304,6 +306,11 @@ class ExistsRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
+            z3_translate=lambda *args: (
+                self._z3_translate_exists_predicate(concept, indices_to_quantify, *args) 
+                if not is_function 
+                else self._z3_translate_exists_function(concept, indices_to_quantify, *args)
+            ),
         )
 
         # Store metadata for use in transform_examples
@@ -314,6 +321,63 @@ class ExistsRule(ProductionRule):
         self._transform_examples(new_concept, concept)
 
         return new_concept
+    
+    def _z3_translate_exists_predicate(self, concept, indices, *args):
+        template = concept.to_z3(*([None] * concept.get_input_arity()))
+        program = template.program
+    
+        code = f"""
+        params {program.params - len(indices)};
+        bounded params {len(indices)};
+        p_0 := Pred(
+            {program.dsl()}
+        );
+        """
+
+        existential_quantifier = "[" + ", ".join([f"b_{i}" for i in range(len(indices))]) + "]"
+
+
+        args = [f"x_{i}" if i not in indices 
+                else f"b_{i - (program.params - len(indices))}" 
+                for i in range(program.params)]
+        
+        args_string = _format_args(args)
+        code += f"""
+        ReturnExpr None;
+        ReturnPred Exists({existential_quantifier}, p_0({args_string}));
+        """
+
+        template = Z3Template(code)
+        template.set_args(*args)
+        return template
+
+    def _z3_translate_exists_function(self, concept, indices, *args): 
+        template = concept.to_z3(*([None] * concept.get_input_arity()))
+        program = template.program
+    
+        code = f"""
+        params {program.params - len(indices)};
+        bounded params {len(indices)} + 1;
+        f_0 := Func(
+            {program.dsl()}
+        );
+        """
+
+        existential_quantifier = "[" + ", ".join([f"b_{i}" for i in range(len(indices))]) + "]"
+
+        args = [f"x_{i}" if i not in indices 
+                else f"b_{i - (program.params - len(indices))}" 
+                for i in range(program.params)]
+        
+        args_string = _format_args(args)
+        code += f"""
+        ReturnExpr None;
+        ReturnPred Exists({existential_quantifier}, f_0({args_string}) == );
+        """
+
+        template = Z3Template(code)
+        template.set_args(*args)
+        return template
 
     def _transform_examples(self, new_concept: Entity, concept: Entity):
         """Transform examples from the base concept into examples for the existential concept.
@@ -373,9 +437,8 @@ class ExistsRule(ProductionRule):
     ) -> Expression:
         """Build symbolic expression with existential quantifiers.
 
-        For functions f(x1,...,xn) = (y1,...,ym), we have several cases:
+        For functions f(x1,...,xn) = (y1,...,ym), we have:
         1. Quantify over some inputs: Creates predicate P(...,y1,...,ym) = ∃xi. f(...,xi,...) = (y1,...,ym)
-        2. Quantify over all inputs: Creates predicate P(y1,...,ym) = ∃x1,...,xn. f(x1,...,xn) = (y1,...,ym)
 
         For predicates P(x1,...,xn), we have:
         1. Quantify over some inputs: Creates predicate Q(...) = ∃xi. P(...,xi,...)
