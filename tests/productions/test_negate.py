@@ -71,8 +71,9 @@ class TestNegateRulePredicate:
     def test_negate_predicate(self, negate_rule, is_even):
         """Test negating a predicate argument"""
 
+        print(f"is_even has z3 translation: {is_even.has_z3_translation()}")
         is_odd = negate_rule.apply(is_even)
-
+        
         assert (
             is_odd.examples.example_structure == is_even.examples.example_structure
         ), "Negated concept should preserve example structure"
