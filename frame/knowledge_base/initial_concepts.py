@@ -8,7 +8,7 @@ from frame.knowledge_base.entities import (
     Zero, Succ, Nat, Fold, Lambda, Var, Exists, NatDomain, Equals,
     ConceptApplication
 )
-
+from frame.tools.z3_template import Z3Template
 
 def create_successor_concept():
     """Factory function to create the successor concept."""
@@ -23,7 +23,16 @@ def create_successor_concept():
             input_arity=1,
         ),
         can_add_examples=True,
-        can_add_nonexamples=True
+        can_add_nonexamples=True,
+        z3_translation=lambda n: Z3Template(
+            """
+            params 1;
+            bounded_params 0;
+            ReturnExpr x_0 + 1;
+            ReturnPred None;
+            """,
+            n
+        )
     )
     # Add examples
     for i in range(10):
@@ -46,7 +55,15 @@ def create_zero_concept():
             input_arity=0,
         ),
         can_add_examples=True,
-        can_add_nonexamples=True
+        can_add_nonexamples=True,
+        z3_translation=lambda: Z3Template(
+            """
+            params 0;
+            bounded_params 0;
+            ReturnExpr 0;
+            ReturnPred None;
+            """,
+        )
     )
     zero.add_example((0,))
     return zero
@@ -65,10 +82,17 @@ def create_one_concept():
             input_arity=0,
         ),
         can_add_examples=True,
-        can_add_nonexamples=True
+        can_add_nonexamples=True,
+        z3_translation=lambda: Z3Template(
+            """
+            params 0;
+            bounded_params 0;
+            ReturnExpr 1;
+            ReturnPred None;
+            """,
+        )
     )
     one.add_example((1,))
-    return one
 
 
 def create_addition_concept():
@@ -83,11 +107,17 @@ def create_addition_concept():
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=2,
         ),
-        lean4_translation=lambda a, b: f"({a} + {b})",
-        prolog_translation=lambda a, b: f"plus({a}, {b}, Result)",
-        z3_translation=lambda a, b: f"(+ {a} {b})",
         can_add_examples=True,
-        can_add_nonexamples=True
+        can_add_nonexamples=True,
+        z3_translation=lambda a, b: Z3Template(
+            """
+            params 2;
+            bounded_params 0;
+            ReturnExpr x_0 + x_1;
+            ReturnPred None;
+            """,
+            a, b
+        )
     )
     # Add examples (identity, commutativity, small values)
     for i in range(5):
@@ -116,11 +146,17 @@ def create_multiplication_concept():
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=2,
         ),
-        lean4_translation=lambda a, b: f"({a} * {b})",
-        prolog_translation=lambda a, b: f"times({a}, {b}, Result)",
-        z3_translation=lambda a, b: f"(* {a} {b})",
         can_add_examples=True,
-        can_add_nonexamples=True
+        can_add_nonexamples=True,
+        z3_translation=lambda a, b: Z3Template(
+            """
+            params 2;
+            bounded_params 0;
+            ReturnExpr x_0 * x_1;
+            ReturnPred None;
+            """,
+            a, b
+        )
     )
     # Add examples (zero, identity, commutativity, small values)
     for i in range(5):
@@ -150,11 +186,17 @@ def create_divides_concept():
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=2,
         ),
-        lean4_translation=lambda a, b: f"(∃ n : ℕ, {b} = {a} * n)",
-        prolog_translation=lambda a, b: f"(0 is {b} mod {a})",
-        z3_translation=lambda a, b: f"(exists ((n Int)) (= {b} (* {a} n)))",
         can_add_examples=True,
-        can_add_nonexamples=True
+        can_add_nonexamples=True,
+        z3_translation=lambda a, b: Z3Template(
+            """
+            params 2;
+            bounded_params 0;
+            ReturnExpr None;
+            ReturnPred Exists([b_0], b_0 * x_0 = x_1);
+            """,
+            a, b
+        )
     )
     # Add examples (reflexive, 1 divides all, a divides 0, etc.)
     div.add_example((0, 0))
@@ -187,11 +229,17 @@ def create_leq_than_concept():
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=2,
         ),
-        lean4_translation=lambda a, b, ctx=None: f"({a} ≤ {b})",
-        prolog_translation=lambda a, b: f"({a} =< {b})",
-        z3_translation=lambda a, b: f"(<= {a} {b})",
         can_add_examples=True,
-        can_add_nonexamples=True
+        can_add_nonexamples=True,
+        z3_translation=lambda a, b: Z3Template(
+            """
+            params 2;
+            bounded_params 0;
+            ReturnExpr None;
+            ReturnPred (x_0 <= x_1);
+            """,
+            a, b
+        )
     )
     # Add examples (reflexive, transitive hint, specific cases)
     for i in range(5):
@@ -217,11 +265,17 @@ def create_equality_concept():
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
             input_arity=2,
         ),
-        lean4_translation=lambda a, b: f"({a} = {b})",
-        prolog_translation=lambda a, b: f"({a} =:= {b})",
-        z3_translation=lambda a, b: f"(= {a} {b})",
         can_add_examples=True,
-        can_add_nonexamples=True
+        can_add_nonexamples=True,
+        z3_translation=lambda a, b: Z3Template(
+            """
+            params 2;
+            bounded_params 0;
+            ReturnExpr None;
+            ReturnPred x_0 == x_1;
+            """,
+            a, b
+        )
     )
     # Add examples (reflexive)
     for i in range(5):
