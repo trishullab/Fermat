@@ -6,6 +6,7 @@ import itertools
 from typing import Optional, Any, Tuple, List, Dict, Type, Union
 
 import random
+import math # Added import
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
@@ -34,9 +35,21 @@ from frame.knowledge_base.entities import (
 MAX_SEARCH_LIMIT = 100  # Maximum number of combinations to try
 MAX_VALUE_PER_VAR = 5  # Maximum value for each variable
 
+NUM_PARAMETERIZATIONS = 100 # Limit for sampled parameterizations
+
 # TODO(George; 4/29): Make sure to add tests for the conjecture production path.
 # TODO(George; 4/29): For the double predicate case, perhaps we should have only a single 
 # predicate rule, and have a separate implication rule where we can use the match rule.
+
+def _factorial(n):
+    """Helper for factorial."""
+    return math.factorial(n)
+
+def _combinations(n, k):
+    """Helper for combinations (n choose k). Handles k > n case."""
+    if k < 0 or k > n:
+        return 0
+    return math.comb(n, k)
 
 def _validate_mapping(
     indices_to_map: Dict[int, int], 
@@ -196,103 +209,192 @@ class ForallRule(ProductionRule):
         ]
 
     def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
-        """Generate valid parameter combinations for the given inputs."""
+        """Generate valid parameter combinations for the given inputs, sampling if necessary."""
         if not inputs:
             return []
 
-        valid_parameterizations = []
-
-        # Case 1: Single predicate
+        # Case 1: Single predicate (No sampling applied here, typically small)
         if len(inputs) == 1:
             concept = inputs[0]
             arity = concept.get_input_arity()
-
-            # Generate all possible combinations of indices to quantify
-            # We can quantify over any subset of indices
             valid_parameterizations = [
                 {"indices_to_quantify": list(indices)}
-                for size in range(1, arity+1)  
+                for size in range(1, arity + 1)
                 for indices in itertools.combinations(range(arity), size)
             ]
+            print(f"Generated {len(valid_parameterizations)} parameterizations for single predicate.")
+            # Optional: Add check for single predicate case if needed
+            # for param in valid_parameterizations:
+            #     if not self.can_apply(*inputs, **param):
+            #         raise ValueError("Invalid single-predicate parameterization.")
+            return valid_parameterizations
 
         # Case 2: Two predicates
         elif len(inputs) == 2:
             primary, secondary = inputs
-            primary_arity = primary.get_input_arity()
-            secondary_arity = secondary.get_input_arity()
+            n = primary.get_input_arity()
+            m = secondary.get_input_arity()
+            min_arity = min(n, m)
 
-            valid_mappings = []
-            # Note(George; 4/29): Allowing no qunatified variables to create an implication method. Also, to note, this rule can be applied many times instead of the shortcut of a larger parameterization.
-            # Generate all possible shared_vars dictionaries
-            # We'll try all possible ways to share variables between the predicates
+            # --- Calculate total number of parameterizations --- 
+            counts_per_k = []
+            total_parameterizations = 0
+            for k in range(1, min_arity + 1):
+                num_mappings_k = _combinations(n, k) * _combinations(m, k) * _factorial(k)
+                if num_mappings_k == 0:
+                    counts_per_k.append(0)
+                    continue
+                num_quantifications_k = 1 << (n + m - k) # 2^(n+m-k)
+                count_k = num_mappings_k * num_quantifications_k
+                counts_per_k.append(count_k)
+                total_parameterizations += count_k
+            
+            # Include case k=0 (no shared vars) if we allow pure implication without quantification
+            # For now, matching previous logic requires k >= 1
+            # If k=0 was allowed: 
+            #   num_mappings_0 = 1 (the empty map)
+            #   num_quantifications_0 = 1 << (n + m) 
+            #   count_0 = num_quantifications_0
+            #   total_parameterizations += count_0 
+            #   counts_per_k.insert(0, count_0) # Add at the beginning
 
-            # For simplicity, we'll generate mappings where each variable is shared at most once
-            # This is a recursive function to build all valid mappings
-            def generate_mappings(var1_idx, current_map, used_vars2):
-                if var1_idx == primary_arity:
-                    # We've mapped all variables from primary
-                    return [{"indices_to_map": current_map.copy()}]
+            print(f"Total possible parameterizations calculated: {total_parameterizations}")
 
-                # Option 1: Don't share this variable
-                results = generate_mappings(
-                    var1_idx + 1, current_map.copy(), used_vars2.copy()
-                )
+            # --- Decide whether to sample or generate all ---
+            if total_parameterizations == 0:
+                 return [] # No valid parameterizations possible
+                 
+            if total_parameterizations <= NUM_PARAMETERIZATIONS:
+                print(f"Generating all {total_parameterizations} parameterizations.")
+                # Fallback to original generation logic if total is small
+                valid_parameterizations = self._generate_all_two_predicate_params(primary, secondary)
+                # Check all generated parameterizations
+                for param in valid_parameterizations:
+                    if not self.can_apply(primary, secondary, **param):
+                        # This should ideally not happen if generation logic is correct
+                        print(f"Warning: Generated parameterization failed can_apply check: {param}")
+                        # raise ValueError("Invalid parameterization found during generation check.") 
+                return valid_parameterizations
+            else:
+                print(f"Sampling {NUM_PARAMETERIZATIONS} parameterizations from {total_parameterizations}.")
+                return self._sample_two_predicate_params(primary, secondary, counts_per_k, total_parameterizations)
 
-                # Option 2: Share with an unused variable from secondary
-                for var2_idx in range(secondary_arity):
-                    if var2_idx not in used_vars2:
-                        new_map = current_map.copy()
-                        new_map[var1_idx] = var2_idx
-                        new_used = used_vars2.copy()
-                        new_used.add(var2_idx)
-                        results.extend(
-                            generate_mappings(var1_idx + 1, new_map, new_used)
-                        )
+    def _generate_all_two_predicate_params(self, primary: Concept, secondary: Concept) -> List[Dict[str, Any]]:
+        """Generates all valid parameterizations for the two-predicate case."""
+        # This is the original logic moved to a helper function
+        primary_arity = primary.get_input_arity()
+        secondary_arity = secondary.get_input_arity()
+        valid_parameterizations = []
+        valid_mappings = []
 
-                return results
+        def generate_mappings(var1_idx, current_map, used_vars2):
+             if var1_idx == primary_arity:
+                 return [{"indices_to_map": current_map.copy()}]
+             results = generate_mappings(var1_idx + 1, current_map.copy(), used_vars2.copy())
+             for var2_idx in range(secondary_arity):
+                 if var2_idx not in used_vars2:
+                     new_map = current_map.copy()
+                     new_map[var1_idx] = var2_idx
+                     new_used = used_vars2.copy()
+                     new_used.add(var2_idx)
+                     results.extend(generate_mappings(var1_idx + 1, new_map, new_used))
+             return results
 
-            # Start the recursive generation with empty map and no used variables
-            all_mappings = generate_mappings(0, {}, set())
+        all_mappings = generate_mappings(0, {}, set())
+        all_mappings = [m for m in all_mappings if m["indices_to_map"]] # k >= 1
+        all_mappings = [m for m in all_mappings if len(set(m["indices_to_map"].values())) == len(m["indices_to_map"])]
+        valid_mappings.extend(all_mappings)
 
-            # Filter out empty mappings (must share at least one variable)
-            all_mappings = [m for m in all_mappings if m["indices_to_map"]]
-
-            # Filter out mappings that are not one-to-one
-            all_mappings = [m for m in all_mappings if len(set(m["indices_to_map"].values())) == len(m["indices_to_map"])]
-
-            # Add all valid mappings
-            valid_mappings.extend(all_mappings)
-        
-            # for all mappings, add the indices_to_quantify part
-            for mapping in valid_mappings:
-                # Identify the distinct logical variables based on this mapping
-                distinct_vars_count = primary_arity + secondary_arity - len(mapping["indices_to_map"])
-                
-                # Generate all possible subsets of these distinct vars to quantify
-                # Note: The indices generated here (0 to distinct_vars_count-1) will match
-                # the order established in _apply_two_predicates: [primary unique, secondary unique, shared]
-                for size in range(distinct_vars_count + 1): # Allow quantifying none or all
-                    for indices in itertools.combinations(range(distinct_vars_count), size):
-                        valid_parameterizations.append({
-                            "indices_to_map": mapping["indices_to_map"],
-                            "indices_to_quantify": list(indices)
-                        })
-
-        print(f"The number of valid parameterizations is {len(valid_parameterizations)}")
-        # TODO(George; 4/29): Remove this test later
-        for param in valid_parameterizations:
-            # try can_apply with the inputs and the params
-            if not self.can_apply(*inputs, **param):
-                raise ValueError("Invalid parameterization")
-
+        for mapping_dict in valid_mappings:
+            mapping = mapping_dict["indices_to_map"]
+            k = len(mapping)
+            distinct_vars_count = primary_arity + secondary_arity - k
+            for size in range(distinct_vars_count + 1):
+                for indices in itertools.combinations(range(distinct_vars_count), size):
+                    valid_parameterizations.append({
+                        "indices_to_map": mapping,
+                        "indices_to_quantify": list(indices)
+                    })
         return valid_parameterizations
-    
+
+    def _sample_two_predicate_params(self, primary: Concept, secondary: Concept, counts_per_k: List[int], total_parameterizations: int) -> List[Dict[str, Any]]:
+        """Samples NUM_PARAMETERIZATIONS parameterizations uniformly without generating all."""
+        n = primary.get_input_arity()
+        m = secondary.get_input_arity()
+        min_arity = min(n, m)
+        sampled_list = []
+        sampled_keys = set()
+        
+        # Adjust counts_per_k to match k values (indices 0 to min_arity-1 correspond to k=1 to min_arity)
+        mapping_sizes = list(range(1, min_arity + 1))
+        
+        if not counts_per_k or sum(counts_per_k) == 0:
+            print("Warning: No parameterizations to sample from based on counts.")
+            return []
+
+        max_sampling_attempts = total_parameterizations * 2 # Heuristic limit to prevent infinite loops
+        attempts = 0
+        while len(sampled_list) < NUM_PARAMETERIZATIONS:
+            attempts += 1
+            if attempts > max_sampling_attempts:
+                print(f"Warning: Exceeded maximum sampling attempts ({max_sampling_attempts}). Returning {len(sampled_list)} samples.")
+                break # Safety break
+
+            # 1. Choose mapping size 'k' based on weights
+            chosen_k = random.choices(mapping_sizes, weights=counts_per_k, k=1)[0]
+
+            # 2. Generate a random mapping of size 'k'
+            # Ensure we don't get stuck if generation fails repeatedly (though unlikely for k >= 1)
+            map_attempts = 0
+            while map_attempts < 100: # Safety break
+                primary_indices = random.sample(range(n), k=chosen_k)
+                secondary_indices = random.sample(range(m), k=chosen_k)
+                random.shuffle(secondary_indices) # Create random permutation
+                indices_to_map = dict(zip(primary_indices, secondary_indices))
+                # Basic check: Ensure it's a valid mapping structure (already ensured by sampling k from n and m)
+                if len(indices_to_map) == chosen_k: 
+                    break
+                map_attempts += 1
+            else:
+                print("Warning: Failed to generate a valid random map after multiple attempts.")
+                continue # Try sampling again
+
+            # 3. Generate random quantification subset
+            distinct_vars_count = n + m - chosen_k
+            indices_to_quantify = []
+            for i in range(distinct_vars_count):
+                if random.random() < 0.5: # Equal probability for each var to be quantified
+                    indices_to_quantify.append(i)
+            
+            # 4. Store if unique
+            param = {"indices_to_map": indices_to_map, "indices_to_quantify": indices_to_quantify}
+            # Create a hashable key for the set
+            param_key = (tuple(sorted(indices_to_map.items())), tuple(sorted(indices_to_quantify)))
+
+            if param_key not in sampled_keys:
+                # Final check if the sampled param is valid according to can_apply
+                if not self.can_apply(primary, secondary, **param):
+                    print(f"Warning: Sampled an invalid parameterization according to can_apply: {param}. Skipping.")
+                    continue # Skip this sample and try again
+                    
+                sampled_keys.add(param_key)
+                sampled_list.append(param)
+                # print(f"Sampled {len(sampled_list)}/{NUM_PARAMETERIZATIONS}") # Debug print
+        
+        # Optional: Check final list validity
+        # for param in sampled_list:
+        #    if not self.can_apply(primary, secondary, **param):
+        #        # This check should be redundant if the check inside the loop is active
+        #        raise ValueError("Invalid parameterization found in final sampled list.") 
+
+        return sampled_list
+
     def can_apply(
         self,
         *inputs: Entity,
         indices_to_quantify: Optional[List[int]] = None,
         indices_to_map: Optional[Dict[int, int]] = None,
-        verbose: bool = True,
+        verbose: bool = False,
     ) -> bool:
         """
         Check if this rule can be applied to the inputs.
@@ -378,9 +480,9 @@ class ForallRule(ProductionRule):
             # Case 1: Two predicates (original case)
             primary, secondary = inputs
 
-            # Primary must be a predicate with arity n ≥ 2
+            # Primary must be a predicate with arity n ≥ 1
             n = primary.get_input_arity()
-            if n < 2:
+            if n < 1:
                 if verbose:
                     print("❌ Primary concept must have arity at least 2.")
                 return False
@@ -401,7 +503,6 @@ class ForallRule(ProductionRule):
             # Check that the indices_to_quantify is valid
 
             remaining_new_indices = set(range(n + m - len(indices_to_map.keys())))
-            print(f"Remaining new indices: {remaining_new_indices}")
             if not all([i in remaining_new_indices for i in indices_to_quantify]):
                 if verbose:
                     print("❌ Indices to quantify must be a subset of the remaining indices.")
