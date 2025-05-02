@@ -229,7 +229,7 @@ class ImplicationRule(ProductionRule):
             example_structure=concept1.examples.example_structure,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
-            z3_translation=lambda *args: self._z3_translate_implication(concept1, concept2, *args)
+            z3_translation=(lambda *args: self._z3_translate_implication(concept1, concept2, *args))
             if concept1.has_z3_translation() and concept2.has_z3_translation()
             else None
         )

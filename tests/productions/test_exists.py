@@ -391,6 +391,7 @@ class TestExistsRuleZ3:
 
         # Test the translation of the concept
         template = has_factor.to_z3(Nat(1), Nat(2))
+        print(template)
         result = template.run()
         assert result.proved
 

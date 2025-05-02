@@ -411,7 +411,7 @@ class SpecializeRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
-            z3_translation=lambda *args: self._z3_translate_output_specialized(concept, fixed_value, *args)
+            z3_translation=(lambda *args: self._z3_translate_output_specialized(concept, fixed_value, *args))
             if concept.has_z3_translation()
             else None,
         )
@@ -490,19 +490,9 @@ class SpecializeRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
-            z3_translation=(lambda *args: self._z3_translate_input_specialized_predicate(
-                concept, 
-                index_to_specialize, 
-                fixed_value, 
-                *args
-            )
-            if concept_type == ConceptType.PREDICATE 
-            else self._z3_translate_input_specialized_function(
-                concept, 
-                index_to_specialize, 
-                fixed_value, 
-                *args
-            ))
+            z3_translation=(lambda *args: self._z3_translate_input_specialized_predicate(concept, index_to_specialize, fixed_value, *args))
+            if concept_type == ConceptType.PREDICATE and concept.has_z3_translation()
+            else (lambda *args: self._z3_translate_input_specialized_function(concept, index_to_specialize, fixed_value, *args))
             if concept.has_z3_translation()
             else None,
         )
@@ -513,8 +503,6 @@ class SpecializeRule(ProductionRule):
             index_to_specialize: int, 
             fixed_value: Any, 
             *args) -> Z3Template:
-        if not concept.has_z3_translation():
-            return None
         concept_template = concept.to_z3(*([None] * concept.get_input_arity()))
         program = concept_template.program
         full_args = [f"x_{i}" for i in range(len(args))]
@@ -545,8 +533,6 @@ class SpecializeRule(ProductionRule):
             index_to_specialize: int, 
             fixed_value: Any, 
             *args) -> Z3Template:
-        if not concept.has_z3_translation():
-            return None
         concept_template = concept.to_z3(*([None] * concept.get_input_arity()))
         program = concept_template.program
         full_args = [f"x_{i}" for i in range(len(args))]

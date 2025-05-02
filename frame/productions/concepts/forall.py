@@ -584,11 +584,12 @@ class ForallRule(ProductionRule):
                 ),
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
-                z3_translation = lambda *args: (
+                z3_translation = (lambda *args: (
                     self._z3_translate_forall_single_predicate(
                         concept, indices_to_quantify, *args
                     )
-                ),
+                )) if concept.has_z3_translation()
+                else None,
             )
 
             # Store metadata for use in transform_examples
@@ -639,11 +640,12 @@ class ForallRule(ProductionRule):
                 ),
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
-                z3_translation = lambda *args: (
+                z3_translation = (lambda *args: (
                     self._z3_translate_forall_single_predicate(
                         concept, indices_to_quantify, *args
                     )
-                ),
+                )) if concept.has_z3_translation()
+                else None,
             )
             return new_conjecture
 
@@ -844,11 +846,12 @@ class ForallRule(ProductionRule):
                 ),
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
-                z3_translation = lambda *args: (
+                z3_translation = (lambda *args: (
                     self._z3_translate_forall_two_predicates(
                         primary, secondary, indices_to_quantify, indices_to_map, *args
                     )
-                ),
+                )) if primary.has_z3_translation() and secondary.has_z3_translation()
+                else None,
             )
         else:
             new_entity = Concept(
@@ -863,11 +866,12 @@ class ForallRule(ProductionRule):
                 ),
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
-                z3_translation = lambda *args: (
+                z3_translation = (lambda *args: (
                     self._z3_translate_forall_two_predicates(
                         primary, secondary, indices_to_quantify, indices_to_map, *args
                     )
-                ),
+                )) if primary.has_z3_translation() and secondary.has_z3_translation()
+                else None,
             )
             
             # Note(George; 4/30): In theory we could use this to invalidate conjectures.

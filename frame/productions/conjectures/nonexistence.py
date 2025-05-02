@@ -272,10 +272,11 @@ class NonexistenceRule(ProductionRule):
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
             z3_translation=
-                    lambda *args:
-                    self._z3_translate_nonexistence_predicate(concept, *args)
-                    if concept.examples.example_structure.concept_type == ConceptType.PREDICATE 
-                    else self._z3_translate_nonexistence_function(concept, target_concept, *args)
+                (lambda *args:
+                    self._z3_translate_nonexistence_predicate(concept, *args))
+                if concept.examples.example_structure.concept_type == ConceptType.PREDICATE and concept.has_z3_translation()
+                else (lambda *args:
+                    self._z3_translate_nonexistence_function(concept, target_concept, *args))
                 if concept.has_z3_translation()
                 else None
         )

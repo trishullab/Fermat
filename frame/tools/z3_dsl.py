@@ -1271,7 +1271,7 @@ class Z3Program(Z3ComposableDslParseNode):
         assert len(smt_program) > 0, "Compiler Bug: SMT2 program should not be empty"
         return smt_program
     
-    def run(self, timeout: typing.Optional[int] = 5) -> 'Z3DslRunResult':
+    def run(self, timeout: typing.Optional[int] = 10) -> 'Z3DslRunResult':
         assert self.params == 0, "Runtime Error: To run prover, the number of parameters should be 0"
         smt2 = self.smt2()
         assert isinstance(smt2, str), "Compiler Bug: SMT2 program should be a string"
