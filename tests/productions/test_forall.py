@@ -1,6 +1,6 @@
 import pytest
 from frame.knowledge_base.entities import ConceptType
-from frame.productions.concepts.forall import ForallRule
+from frame.productions.concepts.forall import ForallRule, NUM_PARAMETERIZATIONS
 
 # ==============================
 # Fixtures
@@ -125,7 +125,7 @@ class TestForallRuleBasics:
         # For two predicates, number of indices must match secondary arity (3)
         # So we need combinations of size 3 from indices 0,1,2
         # Only [0,1,2] is valid
-        assert len(valid_params) == 624, f"Should return only one valid parameterization but got {len(valid_params)}"
+        assert len(valid_params) == NUM_PARAMETERIZATIONS, f"Should return {NUM_PARAMETERIZATIONS} parameterizations but got {len(valid_params)}"
 
     def test_can_apply_single_predicate(self, forall_rule, is_proper_divisor):
         """Test that can_apply returns True for valid single predicate case."""
