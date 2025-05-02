@@ -35,7 +35,7 @@ NT_CONJECTURES = {
         canonical_name='forall_divides_reflexivity',
         entity_type=EntityType.CONJECTURE,
         description='Divides is reflexive for all n!=0',
-        discovered_names={"forall_(divides_reflexivity_indices_[0])"}
+        discovered_names={"forall_(divides_reflexivity_indices_to_quantify_[0])"}
     ),
     "divisor_leq_multiple": GroundTruthEntity(
         canonical_name="divisor_leq_multiple",
@@ -47,7 +47,7 @@ NT_CONJECTURES = {
         canonical_name="common_divisor_two_numbers",
         entity_type=EntityType.CONJECTURE,
         description='if x | y and x | z then x | ay + bz for all ints a and b',
-        discovered_names={"forall_(divides_both_numbers_then_divides_sum_two_products_indices_to_map_{0: 4, 1: 1, 2: 3})"}
+        discovered_names={"forall_(divides_both_numbers_then_divides_sum_two_products_indices_to_map_{0: 4, 1: 1, 2: 3}_indices_to_quantify_[0, 1, 2, 3, 4])"}
     ),
     "no_prime_square": GroundTruthEntity(
         canonical_name="no_prime_square",
