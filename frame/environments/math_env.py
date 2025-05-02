@@ -22,7 +22,8 @@ import os
 
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType, ConstructionStep
 from frame.productions.base import ProductionRule
-from frame.knowledge_base.entities import Concept, Conjecture, Theorem, ConceptType
+from frame.knowledge_base.entities import Entity, Concept, Conjecture, Theorem, ConceptType
+from frame.provers.proof import Proof, Z3Proof
 from frame.environments.ground_truth_entities import (
     get_ground_truth_entity,
     update_entity_implementation,
@@ -35,6 +36,9 @@ logger = logging.getLogger(__name__)
 # Default timeout for rule applications in seconds
 # This can be overridden by the configuration
 DEFAULT_RULE_APPLICATION_TIMEOUT = 0.5
+
+# Default timeout for Z3 prover calls within a step (in seconds)
+DEFAULT_Z3_PROVER_TIMEOUT = 1.0
 
 class TimeoutError(Exception):
     """Custom exception for timeout errors."""
@@ -180,6 +184,7 @@ class MathEnv(gym.Env):
         self.update_ground_truth_implementations = update_ground_truth_implementations
         self.allow_entity_removal = allow_entity_removal
         self.rule_application_timeout = rule_application_timeout
+        self.z3_prover_timeout = DEFAULT_Z3_PROVER_TIMEOUT # TODO(Make this configurable)
         
         # Log the configured timeout
         logger.info(f"Rule application timeout set to {self.rule_application_timeout} seconds")
@@ -241,12 +246,13 @@ class MathEnv(gym.Env):
         
         return self.graph, {}
         
-    def step(self, action: Union[int, ValidAction]) -> Tuple[KnowledgeGraph, float, bool, bool, Dict]:
+    def step(self, action: Union[int, ValidAction], is_simulation: bool = False) -> Tuple[KnowledgeGraph, float, bool, bool, Dict]:
         """
         Take a step in the environment by applying a production rule.
         
         Args:
             action: Either an index into valid_actions list or a ValidAction object
+            is_simulation: If True, skips potentially expensive operations like Z3 proving.
                 
         Returns:
             observation: New knowledge graph state
@@ -319,52 +325,145 @@ class MathEnv(gym.Env):
                 execution_time = time.time() - start_time
                 logger.info(f"Rule {rule.name} completed in {execution_time:.3f} seconds")
                     
-                # Check for name override
-                if hasattr(new_entity, 'name'):
-                    override_name = self._check_name_override(new_entity)
-                    if override_name:
-                        logger.info(f"Applying name override: {new_entity.name} -> {override_name}")
-                        new_entity.name = override_name
-                        has_override = True  # Track if we need to set the flag
-                        reward = 1.0  # Found a ground truth entity
-                        logger.info(f"Found ground truth entity: {new_entity.name}")
+                # Default reward and status
+                reward = 0.0
+                new_entity_id = None # Will store the ID of the added/promoted entity
+                entity_to_add_or_check = new_entity # Start with the entity returned by the rule
+
+                # --- Z3 Proof Attempt for New Conjectures (if not simulation) ---
+                assert isinstance(new_entity, Entity)
+                if not is_simulation and isinstance(new_entity, Conjecture) and new_entity.has_z3_translation():
+                    logger.info(f"New conjecture {new_entity.name} has Z3 translation. Attempting proof...")
+                    z3_executor = None
+                    z3_future = None
+                    z3_start_time = time.time()
+                    z3_proved = False # Track if Z3 succeeded
+                    try:
+                        z3_template = new_entity.to_z3()
+                        logger.info(f"Z3 template: {z3_template}")
+                        z3_executor = ThreadPoolExecutor(max_workers=1)
+                        # Ensure program attribute exists before calling run
+                        if hasattr(z3_template, 'program') and hasattr(z3_template.program, 'run'):
+                             z3_future = z3_executor.submit(z3_template.program.run)
+                        else:
+                             logger.error(f"Z3 template for {new_entity.name} is missing 'program' or 'program.run'. Skipping Z3 check.")
+                             raise AttributeError("Z3 template structure incorrect.")
+
+                        try:
+                            z3_result = z3_future.result(timeout=self.z3_prover_timeout)
+                            z3_execution_time = time.time() - z3_start_time
+                            logger.info(f"Z3 Result for {new_entity.name}: Proved={z3_result.proved} (took {z3_execution_time:.3f}s)")
+
+                            if z3_result.proved:
+                                z3_proved = True # Mark as proved for node modification
+                                logger.info(f"Conjecture {new_entity.name} proven by Z3! Promoting to Theorem.")
+                                proof = Z3Proof(conjecture=new_entity.name, proof_object=z3_result)
+                                # Create Theorem object - this will become the entity in the node
+                                theorem = Theorem(
+                                    name=new_entity.name,
+                                    description=new_entity.description,
+                                    symbolic_definition=new_entity._symbolic,
+                                    proof=proof,
+                                    example_structure=new_entity.examples.example_structure,
+                                    lean4_translation=new_entity._lean4,
+                                    prolog_translation=new_entity._prolog,
+                                    z3_translation=new_entity._z3,
+                                    computational_implementation=new_entity._compute,
+                                    can_add_examples=new_entity.can_add_examples,
+                                    can_add_nonexamples=new_entity.can_add_nonexamples,
+                                )
+                                # Update the entity we'll add/check later
+                                entity_to_add_or_check = theorem
+
+                        except FuturesTimeoutError:
+                            z3_execution_time = time.time() - z3_start_time
+                            logger.warning(f"Z3 proof attempt for {new_entity.name} timed out after {z3_execution_time:.3f}s (limit: {self.z3_prover_timeout}s)")
+                            if z3_future: z3_future.cancel()
+                        except Exception as z3_run_error:
+                            logger.error(f"Error running Z3 for conjecture {new_entity.name}: {z3_run_error}")
+                            logger.error(f"Z3 template code: {z3_template.code if z3_template else 'N/A'}")
+                            if z3_future: z3_future.cancel()
+
+                    except Exception as z3_setup_error:
+                        logger.error(f"Error setting up Z3 check for {new_entity.name}: {z3_setup_error}")
+                    finally:
+                        if z3_executor:
+                            z3_executor.shutdown(wait=False)
+
+                    # --- Modify Node In Place If Proved ---
+                    if z3_proved:
+                        # Add original conjecture first to get ID - essential step
+                        construction_step_for_promo = ConstructionStep(
+                            rule=rule,
+                            input_node_ids=action_obj.input_nodes,
+                            parameters=action_obj.params,
+                            timestamp=datetime.now()
+                        )
+                        # Add the *original* entity to secure the node ID
+                        conjecture_id = self.graph.add_conjecture(new_entity, construction_step_for_promo)
+                        new_entity_id = conjecture_id # Store the ID
+
+                        # Now modify the node data with the Theorem
+                        self.graph.nodes[conjecture_id]['entity'] = entity_to_add_or_check # Use the created Theorem object
+                        self.graph.nodes[conjecture_id]['node_type'] = NodeType.THEOREM
+                        self.graph.nodes[conjecture_id]['proof'] = proof # Add proof object
+                        info['promoted_to_theorem'] = True # Still useful info
+                        # Add construction edges (might be redundant)
+                        for input_id in action_obj.input_nodes:
+                            self.graph.add_construction_edge(input_id, new_entity_id)
+                # --- End Z3 Proof Attempt ---
+
+
+                # --- Add Entity / Check Override ---
+                # If Z3 ran and promoted, new_entity_id is already set. Otherwise, add the entity.
+                if new_entity_id is None:
+                    # Add the entity (original Concept/Conjecture or Theorem if Z3 failed but entity was somehow Theorem)
+                    construction_step = ConstructionStep(
+                        rule=rule,
+                        input_node_ids=action_obj.input_nodes,
+                        parameters=action_obj.params,
+                        timestamp=datetime.now()
+                    )
+                    if isinstance(entity_to_add_or_check, Concept):
+                        new_entity_id = self.graph.add_concept(entity_to_add_or_check, construction_step)
+                    elif isinstance(entity_to_add_or_check, Conjecture):
+                        new_entity_id = self.graph.add_conjecture(entity_to_add_or_check, construction_step)
+                    elif isinstance(entity_to_add_or_check, Theorem): # Should only happen if Z3 proved it but adding failed above somehow
+                         logger.warning(f"Adding a Theorem entity ({entity_to_add_or_check.name}) that wasn't added during promotion step.")
+                         new_entity_id = self.graph.add_theorem(entity_to_add_or_check, construction_step)
                     else:
-                        has_override = False
-                        reward = 0.0
-                        # Note(George; 3/25): We can make the result computation more fine-grained and extract it out into another method.
-                else:
-                    raise ValueError(f"New entity {new_entity} does not have a name")
-                    
-                # Add the new entity to the graph with construction information
-                construction_step = ConstructionStep(
-                    rule=rule,
-                    input_node_ids=action_obj.input_nodes,
-                    parameters=action_obj.params,
-                    timestamp=datetime.now()
-                )
-                    
-                if isinstance(new_entity, Concept):
-                    new_entity_id = self.graph.add_concept(new_entity, construction_step)
-                elif isinstance(new_entity, Conjecture):
-                    new_entity_id = self.graph.add_conjecture(new_entity, construction_step)
-                elif isinstance(new_entity, Theorem):
-                    new_entity_id = self.graph.add_theorem(new_entity, construction_step)
-                else:
-                    raise ValueError(f"Unknown entity type: {type(new_entity)}")
-                        
-                # Set the manual override flag if needed
-                if has_override:
-                    self.graph.nodes[new_entity_id]['has_manual_override'] = True
-                        
-                # Add construction edges
-                for input_id in action_obj.input_nodes:
-                    self.graph.add_construction_edge(input_id, new_entity_id)
-                        
-                # Add this action to the applied actions set
-                self.applied_actions.add(action_obj)
-                        
-                # Update valid actions if enumeration is enabled
-                if self.enumerate_actions:
+                         # Should not happen
+                         logger.error(f"Entity to add has unexpected type: {type(entity_to_add_or_check)}")
+                         # Handle error appropriately, maybe raise or return error state
+
+                    # Add construction edges if entity was newly added
+                    if new_entity_id:
+                        for input_id in action_obj.input_nodes:
+                            self.graph.add_construction_edge(input_id, new_entity_id)
+
+                # Now that the node exists (either added or modified), check for override
+                # Make sure we have a valid ID before proceeding
+                if new_entity_id:
+                    current_entity_in_node = self.graph.nodes[new_entity_id]['entity']
+                    override_name = self._check_name_override(current_entity_in_node) # Check the entity now in the node
+                    has_override = False
+                    if override_name:
+                        logger.info(f"Applying name override: {current_entity_in_node.name} -> {override_name}")
+                        # Update the name *in the node's entity object*
+                        self.graph.nodes[new_entity_id]['entity'].name = override_name
+                        has_override = True
+                        reward = 1.0 # Reward for ground truth
+                        self.graph.nodes[new_entity_id]['has_manual_override'] = True
+
+
+                # Add this action to the applied actions set only if entity was successfully added/promoted
+                if new_entity_id:
+                    self.applied_actions.add(action_obj)
+                    info['new_entities'] = [new_entity_id] # Update info with the actual ID
+                    info['rule_applied'] = rule.name # Indicate which rule was successfully applied
+
+                # Update valid actions if enumeration is enabled and entity was added/promoted
+                if self.enumerate_actions and new_entity_id:
                     try:
                         self._update_valid_actions([new_entity_id])
                             
