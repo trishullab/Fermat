@@ -31,7 +31,7 @@ The mapping must satisfy:
 - Each input index of g must appear exactly once in output_to_input_map values
   or be handled as a parameter (not in output_to_input_map.values())
 """
-
+import random
 from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
@@ -1133,6 +1133,17 @@ class ComposeRule(ProductionRule):
 
                     try:
                         new_concept.add_example(new_example)
+
+                        # modify the output values to have at least one difference
+                        new_concept_output_arity = len(new_concept.examples.example_structure.component_types) - new_concept.get_input_arity()
+                        # pick a random output index
+                        output_index = random.randint(0, new_concept_output_arity - 1)
+                        # modify the value at the output index
+                        modified_output_value = new_example[output_index]
+                        modified_output_value = random.randint(0, 10)
+                        new_nonexample = new_example[:output_index] + (modified_output_value,) + new_example[output_index + 1:]
+                        if modified_output_value != new_example[output_index]:
+                            new_concept.add_nonexample(new_nonexample)
                     except ValueError:
                         continue
 
