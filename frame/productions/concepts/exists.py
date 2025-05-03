@@ -446,7 +446,7 @@ class ExistsRule(ProductionRule):
 
             try:
                 new_concept.add_example(new_value)
-                print(f"Successfully added example: {new_value}")
+                # print(f"Successfully added example: {new_value}")
             except Exception as e:
                 print(f"Failed to add example: {str(e)}")
 
