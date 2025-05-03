@@ -306,12 +306,11 @@ class ExistsRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
-            z3_translation=lambda *args: (
-                self._z3_translate_exists_predicate(concept, indices_to_quantify, *args) 
-                if not is_function 
-                else self._z3_translate_exists_function(concept, indices_to_quantify, *args)
-            ) if concept.has_z3_translation()
-            else None,
+            z3_translation=(lambda *args: self._z3_translate_exists_predicate(concept, indices_to_quantify, *args)) 
+                if (not is_function) and concept.has_z3_translation()
+                else (lambda *args: self._z3_translate_exists_function(concept, indices_to_quantify, *args))
+                if (is_function) and concept.has_z3_translation()
+                else None
         )
 
         # Store metadata for use in transform_examples
@@ -324,8 +323,6 @@ class ExistsRule(ProductionRule):
         return new_concept
     
     def _z3_translate_exists_predicate(self, concept, indices, *args):
-        if not concept.has_z3_translation():
-            return None
         template = concept.to_z3(*([None] * concept.get_input_arity()))
         program = template.program
     
@@ -362,8 +359,6 @@ class ExistsRule(ProductionRule):
         return template
 
     def _z3_translate_exists_function(self, concept, indices, *args): 
-        if not concept.has_z3_translation():
-            return None
         template = concept.to_z3(*([None] * concept.get_input_arity()))
         program = template.program
     

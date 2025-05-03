@@ -672,13 +672,9 @@ class ComposeRule(ProductionRule):
                 return None
             
         def _z3_translate_compose_functions(*args):
-            if not inner.has_z3_translation():
-                return None
             inner_template = inner.to_z3(*([None] * inner.get_input_arity()))
             inner_program = inner_template.program
 
-            if not outer.has_z3_translation():
-                return None
             outer_template = outer.to_z3(*([None] * outer.get_input_arity()))
             outer_program = outer_template.program
 

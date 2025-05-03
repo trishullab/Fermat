@@ -244,7 +244,7 @@ class ConstantRule(ProductionRule):
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
                  # Add Z3 translation
-                z3_translation=lambda val=constant_value: self._z3_translate_constant(val)
+                z3_translation=(lambda val=constant_value: self._z3_translate_constant(val))
                 if concept.has_z3_translation()
                 else None,
             )
