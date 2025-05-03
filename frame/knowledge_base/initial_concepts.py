@@ -74,7 +74,7 @@ def create_one_concept():
     one = Concept(
         name="one",
         description="The constant one",
-        symbolic_definition=lambda: Nat(1),
+        symbolic_definition=lambda: Succ(Zero()),
         computational_implementation=lambda: 1,
         example_structure=ExampleStructure(
             concept_type=ConceptType.CONSTANT,
@@ -93,6 +93,7 @@ def create_one_concept():
         )
     )
     one.add_example((1,))
+    return one
 
 
 def create_addition_concept():
