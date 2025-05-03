@@ -27,7 +27,7 @@ def create_successor_concept():
         z3_translation=lambda n: Z3Template(
             """
             params 1;
-            bounded_params 0;
+            bounded params 0;
             ReturnExpr x_0 + 1;
             ReturnPred None;
             """,
@@ -35,10 +35,18 @@ def create_successor_concept():
         )
     )
     # Add examples
-    for i in range(10):
+    for i in range(20):
         succ.add_example((i, i + 1))
     # Add non-example
     succ.add_nonexample((3, 5))
+    succ.add_nonexample((0, 2))
+    succ.add_nonexample((0, 0))
+    succ.add_nonexample((1, 1))
+    succ.add_nonexample((2, 2))
+    succ.add_nonexample((3, 3))
+    succ.add_nonexample((4, 4))
+    succ.add_nonexample((5, 5))
+    succ.add_nonexample((2, 4))
     return succ
 
 
@@ -59,13 +67,17 @@ def create_zero_concept():
         z3_translation=lambda: Z3Template(
             """
             params 0;
-            bounded_params 0;
+            bounded params 0;
             ReturnExpr 0;
             ReturnPred None;
             """,
         )
     )
     zero.add_example((0,))
+    zero.add_nonexample((1,))
+    zero.add_nonexample((2,))
+    zero.add_nonexample((3,))
+    zero.add_nonexample((4,))
     return zero
 
 
@@ -86,13 +98,17 @@ def create_one_concept():
         z3_translation=lambda: Z3Template(
             """
             params 0;
-            bounded_params 0;
+            bounded params 0;
             ReturnExpr 1;
             ReturnPred None;
             """,
         )
     )
     one.add_example((1,))
+    one.add_nonexample((0,))
+    one.add_nonexample((2,))
+    one.add_nonexample((3,))
+    one.add_nonexample((4,))
     return one
 
 
@@ -113,7 +129,7 @@ def create_addition_concept():
         z3_translation=lambda a, b: Z3Template(
             """
             params 2;
-            bounded_params 0;
+            bounded params 0;
             ReturnExpr x_0 + x_1;
             ReturnPred None;
             """,
@@ -130,6 +146,16 @@ def create_addition_concept():
     # Add non-examples
     add.add_nonexample((2, 3, 6))
     add.add_nonexample((1, 1, 3))
+    add.add_nonexample((0, 2, 1))
+    add.add_nonexample((0, 0, 1))
+    add.add_nonexample((0, 1, 2))
+    add.add_nonexample((1, 0, 2))
+    add.add_nonexample((1, 1, 3))
+    add.add_nonexample((1, 2, 4))
+    add.add_nonexample((2, 1, 4))
+    add.add_nonexample((2, 2, 5))
+    add.add_nonexample((2, 3, 6))
+    add.add_nonexample((3, 2, 6))
     return add
 
 
@@ -152,7 +178,7 @@ def create_multiplication_concept():
         z3_translation=lambda a, b: Z3Template(
             """
             params 2;
-            bounded_params 0;
+            bounded params 0;
             ReturnExpr x_0 * x_1;
             ReturnPred None;
             """,
@@ -167,9 +193,16 @@ def create_multiplication_concept():
         mult.add_example((1, i, i))
     mult.add_example((2, 3, 6))
     mult.add_example((3, 2, 6))
+    mult.add_example((4, 5, 20))
+    mult.add_example((5, 4, 20))
     # Add non-examples
     mult.add_nonexample((2, 3, 5))
     mult.add_nonexample((4, 1, 5))
+    mult.add_nonexample((0, 0, 1))
+    mult.add_nonexample((1, 0, 1))
+    mult.add_nonexample((0, 1, 1))
+    mult.add_nonexample((1, 1, 2))
+    
     return mult
 
 
@@ -192,7 +225,7 @@ def create_divides_concept():
         z3_translation=lambda a, b: Z3Template(
             """
             params 2;
-            bounded_params 0;
+            bounded params 0;
             ReturnExpr None;
             ReturnPred Exists([b_0], b_0 * x_0 = x_1);
             """,
@@ -213,6 +246,7 @@ def create_divides_concept():
     div.add_nonexample((5, 1))
     div.add_nonexample((2, 5))
     div.add_nonexample((3, 5))
+    div.add_nonexample((2, 3))
     return div
 
 
@@ -235,7 +269,7 @@ def create_leq_than_concept():
         z3_translation=lambda a, b: Z3Template(
             """
             params 2;
-            bounded_params 0;
+            bounded params 0;
             ReturnExpr None;
             ReturnPred (x_0 <= x_1);
             """,
@@ -247,10 +281,18 @@ def create_leq_than_concept():
         leq.add_example((i, i))
         leq.add_example((i, i + 1))
     leq.add_example((2, 5))
+    leq.add_example((0, 2))
+    leq.add_example((0, 3))
+    leq.add_example((0, 4))
+    leq.add_example((0, 5))
     # Add non-examples
     for i in range(1, 5):
         leq.add_nonexample((i + 1, i))
     leq.add_nonexample((5, 2))
+    leq.add_nonexample((2, 0))
+    leq.add_nonexample((3, 0))
+    leq.add_nonexample((4, 0))
+    leq.add_nonexample((5, 0))
     return leq
 
 
@@ -271,7 +313,7 @@ def create_equality_concept():
         z3_translation=lambda a, b: Z3Template(
             """
             params 2;
-            bounded_params 0;
+            bounded params 0;
             ReturnExpr None;
             ReturnPred x_0 == x_1;
             """,
@@ -285,6 +327,13 @@ def create_equality_concept():
     eq.add_nonexample((2, 3))
     eq.add_nonexample((0, 1))
     eq.add_nonexample((4, 0))
+    eq.add_nonexample((0, 2))
+    eq.add_nonexample((0, 3))
+    eq.add_nonexample((0, 4))
+    eq.add_nonexample((0, 5))
+    eq.add_nonexample((1, 2))
+    eq.add_nonexample((1, 3))
+    eq.add_nonexample((1, 4))
     return eq
 
 # =============================================================================
