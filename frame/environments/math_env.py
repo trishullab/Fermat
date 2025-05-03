@@ -152,6 +152,15 @@ class MathEnv(gym.Env):
                 input_nodes[0] == input_nodes[1])
     
     @classmethod
+    def _pattern_compose_predicates_same_concept(cls, graph: KnowledgeGraph, rule: ProductionRule, input_nodes: List[str]) -> bool:
+        """Check for P(x) ∧ P(x) pattern."""
+        return (rule.name == "compose" and 
+                len(input_nodes) == 2 and 
+                input_nodes[0] == input_nodes[1] and
+                graph.nodes[input_nodes[0]]['entity'].is_predicate() and
+                graph.nodes[input_nodes[1]]['entity'].is_predicate())
+    
+    @classmethod
     def _get_forbidden_patterns(cls):
         """Get the list of forbidden pattern checking methods."""
         return [
@@ -161,6 +170,7 @@ class MathEnv(gym.Env):
             cls._pattern_implication_to_negation,
             cls._pattern_equivalence_to_negation,
             cls._pattern_self_forall,
+            cls._pattern_compose_predicates_same_concept,
         ]
 
     def __init__(
@@ -320,11 +330,16 @@ class MathEnv(gym.Env):
             # Wait for the result with timeout
             try:
                 new_entity = future.result(timeout=self.rule_application_timeout)
-                    
+
                 # Log execution time
                 execution_time = time.time() - start_time
                 logger.info(f"Rule {rule.name} completed in {execution_time:.3f} seconds")
-                    
+
+                # TODO(George; 5/3): Log the new entity examples and nonexamples for debugging purposes.
+                if not isinstance(new_entity, Conjecture):
+                    logger.info(f"New entity examples: {[ex.value for ex in new_entity.get_examples()]}")
+                    logger.info(f"New entity nonexamples: {[ex.value for ex in new_entity.get_nonexamples()]}")
+
                 # Default reward and status
                 reward = 0.0
                 new_entity_id = None # Will store the ID of the added/promoted entity
@@ -357,7 +372,11 @@ class MathEnv(gym.Env):
                             if z3_result.proved:
                                 z3_proved = True # Mark as proved for node modification
                                 logger.info(f"Conjecture {new_entity.name} proven by Z3! Promoting to Theorem.")
-                                proof = Z3Proof(conjecture=new_entity.name, proof_object=z3_result)
+                                proof = Z3Proof(
+                                    conjecture=new_entity.name, 
+                                    timestamp=datetime.now(),
+                                    proof_object=z3_result
+                                )
                                 # Create Theorem object - this will become the entity in the node
                                 theorem = Theorem(
                                     name=new_entity.name,
