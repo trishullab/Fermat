@@ -16,6 +16,7 @@ from frame.knowledge_base.entities import (
     ConceptType,
     ConceptApplication,
 )
+from frame.tools.z3_template import Z3Template
 
 
 class ConstantRule(ProductionRule):
@@ -153,6 +154,32 @@ class ConstantRule(ProductionRule):
 
         return True, True
 
+    def _z3_translate_constant(self, constant_value: Any) -> Z3Template:
+        """Translate a constant value to a Z3 program template."""
+        try:
+            # Basic translation: assumes the value can be directly represented in Z3/DSL.
+            # More complex objects might need specific handling.
+            # For now, we assume numeric or boolean constants primarily.
+            if isinstance(constant_value, bool):
+                value_str = str(constant_value).lower() # Z3 uses 'true'/'false'
+            else:
+                # Attempt to convert other types directly to string. Might need refinement.
+                value_str = str(constant_value)
+
+            code = f"""
+            params 0;
+            bounded params 0;
+            ReturnExpr {value_str};
+            ReturnPred None;
+            """
+            # No arguments needed for a constant template itself, but the value is embedded.
+            template = Z3Template(code=code)
+            return template
+        except Exception as e:
+            print(f"Error translating constant value {constant_value} to Z3: {e}")
+            # Depending on desired behavior, could return None or raise
+            raise # Re-raise for now
+
     def apply(self, *inputs: Entity, example: Optional[Example] = None) -> Entity:
         """
         Apply the constant rule to create a new concept.
@@ -193,17 +220,21 @@ class ConstantRule(ProductionRule):
                     print(f"Using concept types: {component_types}")
 
             def constant_compute():
-                return value[
-                    -1
-                ]  # Return the last value (output for functions, value for others)
+                # Return the actual value used for the constant
+                return value[-1] 
 
             # Constants created from examples are inherently verifiable
             can_add_examples, can_add_nonexamples = True, True
+            
+            # Extract the actual constant value
+            constant_value = value[-1]
 
             new_concept = Concept(
-                name=f"constant_({value[-1]}_from_{concept.name})",
-                description=f"Constant value {value[-1]} derived from {concept.name}",
-                symbolic_definition=lambda: value[-1],
+                name=f"constant_({constant_value}_from_{concept.name})",
+                description=f"Constant value {constant_value} derived from {concept.name}",
+                # Symbolic definition should ideally use a proper Constant entity if available
+                # For now, using the value directly might suffice for simple cases
+                symbolic_definition=lambda val=constant_value: val, 
                 computational_implementation=constant_compute,
                 example_structure=ExampleStructure(
                     concept_type=ConceptType.CONSTANT,
@@ -212,10 +243,14 @@ class ConstantRule(ProductionRule):
                 ),
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
+                 # Add Z3 translation
+                z3_translation=(lambda val=constant_value: self._z3_translate_constant(val))
+                if concept.has_z3_translation()
+                else None,
             )
 
-            # Add the value as an example
-            new_concept.add_example(value[-1:])
+            # Add the value as an example (ensure it's a tuple)
+            new_concept.add_example((constant_value,))
 
             if self.verbose:
                 print(f"✓ Successfully created constant concept: {new_concept.name}")

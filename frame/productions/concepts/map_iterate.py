@@ -314,6 +314,7 @@ class MapIterateRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
+            z3_translation=None,
         )
 
         # Transform examples

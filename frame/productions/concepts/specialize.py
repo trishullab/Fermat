@@ -411,7 +411,9 @@ class SpecializeRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
-            z3_translation=lambda *args: self._z3_translate_output_specialized(concept, fixed_value, *args),
+            z3_translation=(lambda *args: self._z3_translate_output_specialized(concept, fixed_value, *args))
+            if concept.has_z3_translation()
+            else None,
         )
     
     def _z3_translate_output_specialized(self, concept: Concept, fixed_value: Any, *args) -> Z3Template:
@@ -488,16 +490,11 @@ class SpecializeRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
-            z3_translation=lambda *args: self._z3_translate_input_specialized_predicate(
-                concept, 
-                index_to_specialize, 
-                fixed_value, 
-                *args
-            ) 
-            if concept_type == ConceptType.PREDICATE 
-            else self._z3_translate_input_specialized_function(
-                concept, 
-                index_to_specialize, fixed_value, *args),
+            z3_translation=(lambda *args: self._z3_translate_input_specialized_predicate(concept, index_to_specialize, fixed_value, *args))
+            if concept_type == ConceptType.PREDICATE and concept.has_z3_translation()
+            else (lambda *args: self._z3_translate_input_specialized_function(concept, index_to_specialize, fixed_value, *args))
+            if concept.has_z3_translation()
+            else None,
         )
     
     def _z3_translate_input_specialized_predicate(

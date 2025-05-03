@@ -753,7 +753,7 @@ class ComposeRule(ProductionRule):
             ),
             z3_translation=(
                 _z3_translate_compose_functions
-                if inner_out_arity == 1 
+                if inner_out_arity == 1 and inner.has_z3_translation() and outer.has_z3_translation()
                 else None
             ),
         )
@@ -930,6 +930,8 @@ class ComposeRule(ProductionRule):
             ),
             z3_translation=(
                 _z3_translate_compose_predicates
+                if pred1.has_z3_translation() and pred2.has_z3_translation()
+                else None
             ),
         )
 
@@ -1064,6 +1066,8 @@ class ComposeRule(ProductionRule):
             ),
             z3_translation=(
                 _z3_translate_compose_function_to_predicate
+                if func.has_z3_translation() and pred.has_z3_translation()
+                else None
             ),
         )
 

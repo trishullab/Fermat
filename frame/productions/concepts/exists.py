@@ -306,11 +306,11 @@ class ExistsRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
-            z3_translation=lambda *args: (
-                self._z3_translate_exists_predicate(concept, indices_to_quantify, *args) 
-                if not is_function 
-                else self._z3_translate_exists_function(concept, indices_to_quantify, *args)
-            ),
+            z3_translation=(lambda *args: self._z3_translate_exists_predicate(concept, indices_to_quantify, *args)) 
+                if (not is_function) and concept.has_z3_translation()
+                else (lambda *args: self._z3_translate_exists_function(concept, indices_to_quantify, *args))
+                if (is_function) and concept.has_z3_translation()
+                else None
         )
 
         # Store metadata for use in transform_examples
@@ -441,7 +441,7 @@ class ExistsRule(ProductionRule):
 
             try:
                 new_concept.add_example(new_value)
-                print(f"Successfully added example: {new_value}")
+                # print(f"Successfully added example: {new_value}")
             except Exception as e:
                 print(f"Failed to add example: {str(e)}")
 

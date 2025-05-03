@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 # Run the experiment with the standard policy config
 python -m frame.theory_builder \
   --config-name succ_zero_standard_experiment \
-  experiment.num_episodes=100 \
+  experiment.num_episodes=1 \
   ++policy.params.interestingness_function_path="frame/interestingness/learning/baselines/all_zero.py"
 
 

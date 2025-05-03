@@ -148,7 +148,9 @@ class NegateRule(ProductionRule):
                 negate_compute if concept.has_computational_implementation() else None
             ),
             example_structure=concept.examples.example_structure,  # Negation preserves structure
-            z3_translation=lambda *args: self._z3_translate_negation(concept, *args),
+            z3_translation=(lambda *args: self._z3_translate_negation(concept, *args))
+            if concept.has_z3_translation()
+            else None,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
         )

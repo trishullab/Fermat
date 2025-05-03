@@ -318,7 +318,9 @@ class MatchRule(ProductionRule):
             ),
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
-            z3_translation=lambda *args: _z3_translate_match(*args),
+            z3_translation=(lambda *args: _z3_translate_match(*args))
+                if concept.has_z3_translation()
+                else None,
         )
 
         # Store indices_to_match for use in transform_examples

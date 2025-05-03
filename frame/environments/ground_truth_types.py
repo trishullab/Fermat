@@ -15,7 +15,8 @@ class GroundTruthEntity:
     description: str
     computational_implementation: Optional[Callable] = None
     discovered_names: Set[str] = None  # Names that can be discovered for this entity
-    
+    z3_translation: Optional[Callable] = None
+
     def __post_init__(self):
         if self.discovered_names is None:
             self.discovered_names = set() 
