@@ -1719,6 +1719,30 @@ class Entity:
         """Get the n smallest nonexamples"""
         return self.examples.get_smallest_nonexamples(n)
 
+    def get_examples(self) -> "Set[Example]":
+        """Get all examples"""
+        return self.examples.get_examples()
+
+    def get_nonexamples(self) -> "Set[Example]":
+        """Get all nonexamples"""
+        return self.examples.get_nonexamples()
+
+    def is_predicate(self) -> bool:
+        """Check if the concept is a predicate"""
+        return self.examples.example_structure.concept_type == ConceptType.PREDICATE
+    
+    def is_function(self) -> bool:
+        """Check if the concept is a function"""
+        return self.examples.example_structure.concept_type == ConceptType.FUNCTION
+    
+    def is_constant(self) -> bool:
+        """Check if the concept is a constant"""
+        return self.examples.example_structure.concept_type == ConceptType.CONSTANT
+    
+    def is_relation(self) -> bool:
+        """Check if the concept is a relation"""
+        return self.examples.example_structure.concept_type == ConceptType.RELATION
+
     def get_input_arity(self) -> int:
         """Get the arity of the input"""
         return self.examples.example_structure.input_arity
