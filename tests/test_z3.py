@@ -183,5 +183,52 @@ class TestZ3Program(unittest.TestCase):
         """
         self.assertProved(gcd_of)
 
+    def test7(self):
+        code = """
+        params 0;
+        bounded params 2;
+
+        p_0 := Pred(
+            params 1;
+            bounded params 0;
+
+            p_0 := Pred(
+                params 1;
+                bounded params 1;
+
+                f_0 := Func(
+                    params 1;
+                    bounded params 0;
+                    ReturnExpr x_0 + 1;
+                    ReturnPred None;
+                );
+
+                ReturnExpr None;
+                ReturnPred Exists([b_0], f_0(x_0 = b_0) == x_0);
+            );
+
+            ReturnExpr None;
+            ReturnPred Not(p_0(x_0 = x_0));
+        );
+
+        p_1 := Pred(
+            params 2;
+            bounded params 1;
+
+            f_0 := Func(
+                params 2;
+                bounded params 0;
+                ReturnExpr x_0 + x_1;
+                ReturnPred None;
+            );
+
+            ReturnExpr None;
+            ReturnPred Exists([b_0], f_0(x_0 = x_0, x_1 = b_0) == x_1);
+        );
+
+        ReturnExpr None;
+        ReturnPred ForAll([b_0, b_1], Implies(p_0(x_0 = b_0), p_1(x_0 = b_1, x_1 = b_0)));
+        """
+        self.assertProved(code)
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,11 @@ class Z3Template:
     """A template for Z3 programs."""
     def __init__(self, code: str, *args):
         self.code = code
-        self.program = Z3Program.from_code(code)
+        try:
+            self.program = Z3Program.from_code(code)
+        except Exception as e:
+            print(f"Error parsing Z3 code: {e}")
+            raise Exception(f"Error parsing Z3 code: {e}\nCode:\n{code}")
         self.args = args
 
     def __str__(self):

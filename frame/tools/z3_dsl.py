@@ -1274,6 +1274,7 @@ class Z3Program(Z3ComposableDslParseNode):
     def run(self, timeout: typing.Optional[int] = 10) -> 'Z3DslRunResult':
         assert self.params == 0, "Runtime Error: To run prover, the number of parameters should be 0"
         smt2 = self.smt2()
+        print(smt2)
         assert isinstance(smt2, str), "Compiler Bug: SMT2 program should be a string"
         assert len(smt2) > 0, "Compiler Bug: SMT2 program should not be empty"
         z3_runtime = Z3DslRuntime()
