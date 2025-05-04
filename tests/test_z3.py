@@ -232,5 +232,4 @@ class TestZ3Program(unittest.TestCase):
         self.assertNotProved(code)
 
 if __name__ == "__main__":
-    test_program = TestZ3Program()
-    test_program.test7()
+    unittest.main()
