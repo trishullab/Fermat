@@ -1056,13 +1056,13 @@ class Z3Program(Z3ComposableDslParseNode):
         assert isinstance(self._parent_executable, Z3Program), "Compiler Bug: Parent executable should be a Z3Program"
         return self._parent_executable
     
-    def _add_all_sub_programs_to_symbol_table_recursive(self, idx: int = 0):
+    def _add_all_sub_programs_to_symbol_table_recursive(self, idx: int = 0) -> int:
         idx = self._add_all_sub_programs_to_symbol_table(idx)
         if self.function_decls is not None:
             for func_decl in self.function_decls.children:
                 assert isinstance(func_decl, FunctionDeclaration), "Compiler Bug: Function declaration should be a FunctionDeclaration"
                 function_prog = func_decl.sub_program
-                function_prog._add_all_sub_programs_to_symbol_table_recursive(idx)
+                idx = function_prog._add_all_sub_programs_to_symbol_table_recursive(idx)
                 for _, sub_program in function_prog.symbol_table.items():
                     assert isinstance(sub_program, Z3Program), "Compiler Bug: Sub program should be a Z3Program"
                     self.symbol_table[sub_program.name] = sub_program
@@ -1071,12 +1071,13 @@ class Z3Program(Z3ComposableDslParseNode):
             for pred_decl in self.predicate_decls.children:
                 assert isinstance(pred_decl, PredicateDeclaration), "Compiler Bug: Predicate declaration should be a PredicateDeclaration"
                 predicate_prog = pred_decl.sub_program
-                predicate_prog._add_all_sub_programs_to_symbol_table_recursive(idx)
+                idx = predicate_prog._add_all_sub_programs_to_symbol_table_recursive(idx)
                 for _, sub_program in predicate_prog.symbol_table.items():
                     assert isinstance(sub_program, Z3Program), "Compiler Bug: Sub program should be a Z3Program"
                     self.symbol_table[sub_program.name] = sub_program
                 idx += 1
         self._populated = True
+        return idx
     
     def _assign_parent_executable(self):
         assert self._populated, "Compiler Bug: Symbol table should be populated"
