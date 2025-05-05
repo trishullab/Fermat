@@ -73,7 +73,7 @@ class TestForallRuleBasics:
         )
 
         assert (
-            len(valid_params) == 8
+            len(valid_params) == 6
         ), "Should return parameterizations for each valid index"
 
         # Check that we have parameterizations for [0] and [1]

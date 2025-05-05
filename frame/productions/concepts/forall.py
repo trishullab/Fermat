@@ -37,7 +37,7 @@ from frame.tools.z3_template import Z3Template, _format_args
 MAX_SEARCH_LIMIT = 100  # Maximum number of combinations to try
 MAX_VALUE_PER_VAR = 5  # Maximum value for each variable
 
-NUM_PARAMETERIZATIONS = 100 # Limit for sampled parameterizations
+NUM_PARAMETERIZATIONS = 50 # Limit for sampled parameterizations
 
 # TODO(George; 4/29): Make sure to add tests for the conjecture production path.
 # TODO(George; 4/29): For the double predicate case, perhaps we should have only a single 
@@ -224,11 +224,7 @@ class ForallRule(ProductionRule):
                 for size in range(1, arity + 1)
                 for indices in itertools.combinations(range(arity), size)
             ]
-            print(f"Generated {len(valid_parameterizations)} parameterizations for single predicate.")
-            # Optional: Add check for single predicate case if needed
-            # for param in valid_parameterizations:
-            #     if not self.can_apply(*inputs, **param):
-            #         raise ValueError("Invalid single-predicate parameterization.")
+            # print(f"Generated {len(valid_parameterizations)} parameterizations for single predicate.")
             return valid_parameterizations
 
         # Case 2: Two predicates
@@ -260,14 +256,14 @@ class ForallRule(ProductionRule):
             #   total_parameterizations += count_0 
             #   counts_per_k.insert(0, count_0) # Add at the beginning
 
-            print(f"Total possible parameterizations calculated: {total_parameterizations}")
+            # print(f"Total possible parameterizations calculated: {total_parameterizations} with primary arity {n} and secondary arity {m}")
 
             # --- Decide whether to sample or generate all ---
             if total_parameterizations == 0:
                  return [] # No valid parameterizations possible
                  
             if total_parameterizations <= NUM_PARAMETERIZATIONS:
-                print(f"Generating all {total_parameterizations} parameterizations.")
+                # print(f"Generating all {total_parameterizations} parameterizations.")
                 # Fallback to original generation logic if total is small
                 valid_parameterizations = self._generate_all_two_predicate_params(primary, secondary)
                 # Check all generated parameterizations
@@ -278,7 +274,7 @@ class ForallRule(ProductionRule):
                         # raise ValueError("Invalid parameterization found during generation check.") 
                 return valid_parameterizations
             else:
-                print(f"Sampling {NUM_PARAMETERIZATIONS} parameterizations from {total_parameterizations}.")
+                # print(f"Sampling {NUM_PARAMETERIZATIONS} parameterizations from {total_parameterizations}.")
                 return self._sample_two_predicate_params(primary, secondary, counts_per_k, total_parameterizations)
 
     def _generate_all_two_predicate_params(self, primary: Concept, secondary: Concept) -> List[Dict[str, Any]]:
@@ -311,7 +307,8 @@ class ForallRule(ProductionRule):
             mapping = mapping_dict["indices_to_map"]
             k = len(mapping)
             distinct_vars_count = primary_arity + secondary_arity - k
-            for size in range(distinct_vars_count + 1):
+            # Generate all non-empty subsets of indices to quantify
+            for size in range(1, distinct_vars_count + 1):  # Start from 1 to ensure non-empty
                 for indices in itertools.combinations(range(distinct_vars_count), size):
                     valid_parameterizations.append({
                         "indices_to_map": mapping,
@@ -361,12 +358,11 @@ class ForallRule(ProductionRule):
                 print("Warning: Failed to generate a valid random map after multiple attempts.")
                 continue # Try sampling again
 
-            # 3. Generate random quantification subset
+            # 3. Generate random quantification subset - ensure it's non-empty
             distinct_vars_count = n + m - chosen_k
-            indices_to_quantify = []
-            for i in range(distinct_vars_count):
-                if random.random() < 0.5: # Equal probability for each var to be quantified
-                    indices_to_quantify.append(i)
+            # Generate a random size between 1 and distinct_vars_count
+            quant_size = random.randint(1, distinct_vars_count)
+            indices_to_quantify = random.sample(range(distinct_vars_count), k=quant_size)
             
             # 4. Store if unique
             param = {"indices_to_map": indices_to_map, "indices_to_quantify": indices_to_quantify}
@@ -383,12 +379,6 @@ class ForallRule(ProductionRule):
                 sampled_list.append(param)
                 # print(f"Sampled {len(sampled_list)}/{NUM_PARAMETERIZATIONS}") # Debug print
         
-        # Optional: Check final list validity
-        # for param in sampled_list:
-        #    if not self.can_apply(primary, secondary, **param):
-        #        # This check should be redundant if the check inside the loop is active
-        #        raise ValueError("Invalid parameterization found in final sampled list.") 
-
         return sampled_list
 
     def can_apply(
@@ -402,7 +392,7 @@ class ForallRule(ProductionRule):
         Check if this rule can be applied to the inputs.
 
         Requirements for both cases:
-        1. Indices to quantify must be valid
+        1. Indices to quantify must be valid and non-empty
         2. If domains provided, length must match number of indices
 
         Case 1 (two predicates):
@@ -448,6 +438,12 @@ class ForallRule(ProductionRule):
                 print("❌ ForallRule requires either one or two input concepts")
             return False
 
+        # Check that indices_to_quantify is not empty
+        if not indices_to_quantify:
+            if verbose:
+                print("❌ Must specify at least one index to quantify.")
+            return False
+
         # Rest of the existing can_apply logic...
         if len(inputs) == 1:
             # Case 2: Single predicate
@@ -460,12 +456,6 @@ class ForallRule(ProductionRule):
             if n < 1:
                 if verbose:
                     print("❌ Concept must have arity at least 1.")
-                return False
-
-            # Need at least one index to quantify
-            if not indices_to_quantify:
-                if verbose:
-                    print("❌ Must specify at least one index to quantify.")
                 return False
 
             # Check each index is valid
@@ -1216,37 +1206,27 @@ class ForallRule(ProductionRule):
             if not primary.examples: # No examples to process
                 return
 
-            aggregate_examples = {}
+            # Derive non-examples for the new concept:
+            # If P(q, p) is false for *any* q (given p),
+            # then ∀q.P(q, p) is false for that p.
+            # So, extract the parameters (kept_indices) from each primary non-example.
             concept_arity = primary.get_input_arity()
-            for ex in primary.examples.get_examples():
+            added_non_examples = set() # Track added non-examples to avoid duplicates
+
+            for ex in primary.examples.get_nonexamples():
                 if not isinstance(ex.value, tuple) or len(ex.value) != concept_arity:
-                    if self.verbose: print(f"Skipping malformed example: {ex.value}")
+                    if self.verbose: print(f"Skipping malformed non-example: {ex.value}")
                     continue # Skip malformed examples
 
-                # Parameters are the kept indices
+                # Parameters are the values at the kept indices
                 params_value = tuple(ex.value[i] for i in kept_indices)
-                if params_value not in aggregate_examples:
-                    aggregate_examples[params_value] = []
-                aggregate_examples[params_value].append(ex.value) # Store full original example
 
-            # Check aggregated examples for each parameter set
-            for params_value, full_examples in aggregate_examples.items():
-                found_false_p = False
-                for full_example in full_examples:
-                    try:
-                        if not primary.compute(*full_example):
-                            found_false_p = True
-                            break
-                    except Exception as e:
-                        if self.verbose:
-                            print(f"Compute error during transform for P: {e}, skipping example {full_example}")
-                        continue # Skip compute errors
-                
-                # If P(q, params) was false for any q, then ∀q.P(q, params) is false
-                if found_false_p:
+                # Add the parameter tuple as a non-example if not already added
+                if params_value not in added_non_examples:
                     if self.verbose:
-                        print(f"  Adding non-example (from P false): {params_value}")
+                        print(f"  Adding non-example (derived from P non-example {ex.value}): {params_value}")
                     new_concept.add_nonexample(params_value)
+                    added_non_examples.add(params_value)
 
         # --- Two Predicate Case: ∀q. (P(...) ⇒ Q(...)) ---
         else:

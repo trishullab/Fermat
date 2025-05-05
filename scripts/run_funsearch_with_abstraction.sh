@@ -21,7 +21,7 @@ echo "  Abstraction: ENABLED"
 # Run the FunSearch main script using Hydra overrides
 # Only enabling abstraction explicitly.
 python -m frame.funsearch.main \
-  --config-name mid \
+  --config-name funsearch-mid \
   abstraction.enabled=true
 
 echo "FunSearch experiment with abstraction completed!"
