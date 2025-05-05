@@ -102,7 +102,7 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda n: len([d for d in range(1, len([k for k in range(1, n+1) if n % k == 0]) + 1) if len([k for k in range(1, n+1) if n % k== 0]) % d == 0]),
         discovered_names={"compose_(tau_with_tau_output_to_input_map={0: 0})"}
     ),
-    "product_add": GroundTruthEntity(
+    "product_add": GroundTruthEntity( #Note(Sabrina; 5/3): Doesn't have commutative version 
         canonical_name="product_add",
         entity_type=EntityType.CONCEPT,
         description='Take product then add',
@@ -115,7 +115,21 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         description='Sum the products of two pairs of numbers',
         computational_implementation=lambda a,b,c,d: a*b + c*d,
         discovered_names={"compose_(multiply_with_product_add_output_to_input_map={0: 2})"}
-    )
+    ),
+    "power_add": GroundTruthEntity(
+      canonical_name="power_add",
+      entity_type=EntityType.CONCEPT,
+      description="Take power and add",
+      computational_implementation=lambda a,b,c: a**b + c,
+      discovered_names={"compose_(power_with_add_output_to_input_map={0: 0})"}
+    ),
+    "sum_two_powers": GroundTruthEntity(
+      canonical_name="sum_two_powers",
+      entity_type=EntityType.CONCEPT,
+      description="Sum of two numbers to respective powers",
+      computational_implementation=lambda a,b,c,d: a**b + c**d,
+      discovered_names={"compose_(power_with_power_add_output_to_input_map={0: 2})"}
+    ),
 }
 
 NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
@@ -292,7 +306,35 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         description='aq +r = b ^ r < a',
         computational_implementation=lambda a, q,r, b: a*q + r == b and r <a,
         discovered_names={"compose_(is_product_add_with_lt_shared_vars={0: 1, 2: 0})"}
-    )
+    ),
+    "sum_two_powers_eq": GroundTruthEntity(
+      canonical_name="sum_two_powers_eq",
+      entity_type=EntityType.CONCEPT,
+      description="Sum of the two powers is equal to final arg",
+      computational_implementation=lambda a,b,c,d,n: a**b + c**d == n,
+      discovered_names={"compose_(sum_two_powers_with_eq_output_to_input_map={0: 0})"}
+    ),
+    "sum_two_powers_eq_power": GroundTruthEntity(
+      canonical_name="sum_two_powers_eq_power",
+      entity_type=EntityType.CONCEPT,
+      description="sum of two powers is equal to power",
+      computational_implementation=lambda a,b,c,d,m,n: a**b == c**d + m**n,
+      discovered_names={"compose_(power_with_sum_two_powers_eq_output_to_input_map={0: 4})"}
+    ),
+    "sum_two_powers_eq_power_match_exp": GroundTruthEntity(
+      canonical_name="sum_two_powers_eq_power_match_exp",
+      entity_type=EntityType.CONCEPT,
+      description="sum of two powers is equal to power, all exponents held equal",
+      computational_implementation=lambda a,n,b,c: a**n == b**n + c**n,
+      discovered_names={"matched_(sum_two_powers_eq_power_indices_[1, 3, 5])"}
+    ),
+    "fermats_last_thm_pred": GroundTruthEntity(
+      canonical_name="fermats_last_thm_pred",
+      entity_type=EntityType.CONCEPT,
+      description="c^n = a^n + b^n for n > 2",
+      computational_implementation=lambda a,n,b,c: a**n == b**n + c**n and n>2,
+      discovered_names={"compose_(gt_two_with_sum_two_powers_eq_power_match_exp_shared_vars={0: 1})"}
+    ),
 
 
 }
