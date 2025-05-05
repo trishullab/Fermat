@@ -2273,6 +2273,18 @@ files = [
 ]
 
 [[package]]
+name = "pebble"
+version = "5.1.1"
+description = "Threading and multiprocessing eye-candy."
+optional = false
+python-versions = ">=3.8"
+groups = ["main"]
+files = [
+    {file = "pebble-5.1.1-py3-none-any.whl", hash = "sha256:c262c94159cf6419fd4ac27ff72408650a16d6c3cf000171fb2a0386038c416e"},
+    {file = "pebble-5.1.1.tar.gz", hash = "sha256:4e91a5b8e48b30b26eaa5391ba2cf65fbb3594fba17b88bc0b3351cf849d0305"},
+]
+
+[[package]]
 name = "pexpect"
 version = "4.9.0"
 description = "Pexpect allows easy control of interactive console applications."
@@ -3946,4 +3958,4 @@ type = ["pytest-mypy"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10"
-content-hash = "f5a7ccd4f037ade2472b6e94f79018094fc1a78c7a92d7ac37365f81542a228d"
+content-hash = "b9144c253e995bddf0f5736c02f98e2c6497837cda83b6b557c192fc220d15ea"
