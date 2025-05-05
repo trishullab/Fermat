@@ -47,7 +47,7 @@ NT_CONJECTURES = {
         canonical_name="common_divisor_two_numbers",
         entity_type=EntityType.CONJECTURE,
         description='if x | y and x | z then x | ay + bz for all ints a and b',
-        discovered_names={"forall_(divides_both_numbers_then_divides_sum_two_products_indices_to_map_{0: 4, 1: 1, 2: 3}_indices_to_quantify_[0, 1, 2, 3, 4])"}
+        discovered_names={"forall_(divides_both_numbers_then_divides_sum_two_products_indices_to_map_{0: 4, 1: 1, 2: 3}_indices_to_quantify_[0, 2])"}
     ),
     "no_prime_square": GroundTruthEntity(
         canonical_name="no_prime_square",
@@ -59,7 +59,13 @@ NT_CONJECTURES = {
         canonical_name="divides_each_other_equals",
         entity_type=EntityType.CONJECTURE,
         description='If two numbers divide each other then they are equal',
-        discovered_names={"implies_(divides_each_other_eq) "}
+        discovered_names={"implies_(divides_each_other_eq)"}
+    ),
+    "fermats_last_thm": GroundTruthEntity(
+        canonical_name="fermats_last_thm",
+        entity_type=EntityType.CONJECTURE,
+        description='No three pos ints a, b, c satisfy a^n + b^n = c^n for n > 2',
+        discovered_names={"no_(fermats_last_thm_pred)"}
     )
 }
 

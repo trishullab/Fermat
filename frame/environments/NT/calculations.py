@@ -139,6 +139,7 @@ NT_PREDICATE_CALCULATIONS = {
         computational_implementation=lambda a: a >= 0,
         discovered_names={"specialized_(leq_at_0_to_zero)"}
     ),
+    #TODO(Sabrina; 5/4): Unify geq/gt and leq/lt?
     "geq_two": GroundTruthEntity(
         canonical_name="geq_two",
         entity_type=EntityType.CONCEPT,
@@ -152,6 +153,13 @@ NT_PREDICATE_CALCULATIONS = {
         description="Greater than one predicate",
         computational_implementation=lambda a: a > 1,
         discovered_names={"specialized_(gt_at_1_to_one)"}
+    ),
+    "gt_two": GroundTruthEntity(
+        canonical_name="gt_two",
+        entity_type=EntityType.CONCEPT,
+        description="Greater than two predicate",
+        computational_implementation=lambda a: a > 2,
+        discovered_names={"specialized_(gt_at_1_to_two)"}
     ),
     "is_0_mod_3": GroundTruthEntity(
         canonical_name="is_0_mod_3",
