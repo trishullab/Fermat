@@ -83,7 +83,8 @@ class TheoryBuilderSandbox:
         main_run_output_dir: Optional[Union[str, Path]] = None,
         prompt_yaml_path: Optional[str] = None,
         abstractions_dir_path: Optional[Path] = None,
-        save_visualizations: bool = False
+        save_visualizations: bool = False,
+        shared_db_path: Optional[str] = None
     ):
         """
         Initialize the TheoryBuilder sandbox.
@@ -96,6 +97,7 @@ class TheoryBuilderSandbox:
             prompt_yaml_path: Path to the interestingness prompt YAML file.
             abstractions_dir_path: Absolute path to the directory containing island abstraction files.
             save_visualizations: Flag to enable/disable visualizations during evaluation runs.
+            shared_db_path: Path to the shared episodic cache database file.
         """
         # Store the received config fragment directly
         # Ensure we store a DictConfig
@@ -108,7 +110,14 @@ class TheoryBuilderSandbox:
         
         # Store the visualization flag
         self.save_visualizations = save_visualizations
-        
+
+        # Store the shared DB path
+        self.shared_db_path = shared_db_path
+        if self.shared_db_path:
+            logger.info(f"Sandbox initialized to use shared DB path: {self.shared_db_path}")
+        else:
+            logger.warning("Sandbox initialized WITHOUT a shared DB path. TheoryBuilder will create its own.")
+
         # Output directory for TB logs/results
         if evals_base_dir is None:
             self.evals_dir = Path("./evaluations") # Default relative to CWD
@@ -201,7 +210,11 @@ class TheoryBuilderSandbox:
             elif 'run' not in cfg.hydra: cfg.hydra.run = {}
             # Ensure initial_state and production_rules are present if needed by TheoryBuilder,
             # even if empty, to avoid errors in _process_config. Let TB handle defaults.
-            if 'initial_state' not in cfg: cfg.initial_state = {}
+            if 'initial_state' not in cfg: 
+                if 'theory_building.initial_state' in cfg:
+                    cfg.initial_state = cfg.theory_building.initial_state
+                else:
+                    cfg.initial_state = {}
             if 'production_rules' not in cfg: cfg.production_rules = {}
 
             # Ensure nested dicts are modifiable DictConfigs if they exist
@@ -272,6 +285,17 @@ class TheoryBuilderSandbox:
             OmegaConf.set_struct(cfg.output, False)
             cfg.output.save_visualizations = self.save_visualizations # Use the flag passed to sandbox
             OmegaConf.set_struct(cfg.output, True)
+
+            # *** Add the DB path override ***
+            if self.shared_db_path:
+                # Ensure cfg is mutable at the top level
+                OmegaConf.set_struct(cfg, False)
+                cfg.episodic_cache_db_path = self.shared_db_path
+                logger.info(f"Injecting shared DB path into TheoryBuilder config: {self.shared_db_path}")
+                # Re-enable struct mode at the top level
+                OmegaConf.set_struct(cfg, True)
+            else:
+                logger.error("No shared DB path available for sandbox; TheoryBuilder will use its default.")
 
             # Re-enable struct mode
             OmegaConf.set_struct(cfg.experiment, True)
