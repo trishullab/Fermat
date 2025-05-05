@@ -926,40 +926,44 @@ class ForallRule(ProductionRule):
 
         existential_quantifier = "[" + ", ".join([f"b_{i}" for i in range(len(indices_to_quantify))]) + "]"
 
-        # params = [None] * (primary_program.params + secondary_program.params)
-        primary_params = [None] * primary_program.params
-        secondary_params = [None] * secondary_program.params
+        mapped_q = list(indices_to_map.values())
+        unmatched_q = [j for j in range(secondary_program.params) if j not in mapped_q]
 
-        
-        b_params_start = 0
-        for i in indices_to_quantify:
-            if i < primary_program.params:
-                primary_params[i] = f"b_{b_params_start}"
+        # 2. Build the merged list (“P vars then unmatched Q vars”)
+        merged = [("primary", i) for i in range(primary_program.params)] + [("secondary", j) for j in unmatched_q]
+
+        # 3. Assign names x0,x1,… or b0,b1,… along merged order
+        name_table, x_ctr, b_ctr = {}, 0, 0
+        quantify_set = indices_to_quantify
+
+        for idx, var in enumerate(merged):
+            if idx in quantify_set:
+                name = f"b_{b_ctr}"
+                b_ctr += 1
             else:
-                secondary_params[i - primary_program.params] = f"b_{b_params_start}"
-            
-            b_params_start += 1
+                name = f"x_{x_ctr}"
+                x_ctr += 1
+            name_table[var] = name
+
+        # 4. Primary args: just look up ("P", i)
+        primary_args = [name_table[("primary", i)] for i in range(primary_program.params)]
+
+        # 5. Secondary args
+        secondary_args = [""] * secondary_program.params
+        for j in range(secondary_program.params):
+            # If shared, copy the P counterpart’s name
+            if j in mapped_q:
+                i = {v: k for k, v in indices_to_map.items()}[j]
+                secondary_args[j] = name_table[("primary", i)]
+            else:  # unmatched
+                secondary_args[j] = name_table[("secondary", j)]
 
 
-        x_params_start = 0
-        for i in range(primary_program.params):
-            if i not in indices_to_quantify: 
-                primary_params[i] = f"x_{x_params_start}"
-                x_params_start += 1
-        
-        for i in indices_to_map:
-            secondary_params[indices_to_map[i]] = primary_params[i]
-        
-        for i in range(secondary_program.params):
-            if secondary_params[i] is None:
-                secondary_params[i] = f"x_{x_params_start}"
-                x_params_start += 1
-
-        primary_args_string = _format_args(primary_params)
-        secondary_args_string = _format_args(secondary_params)
+        primary_args_string = _format_args(primary_args)
+        secondary_args_string = _format_args(secondary_args)
 
         code = f"""
-        params {len(set([i for i in primary_params + secondary_params if i.startswith("x_")]))};
+        params {len(set([i for i in primary_args + secondary_args if i.startswith("x_")]))};
         bounded params {len(indices_to_quantify)};
         """
 
