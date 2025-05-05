@@ -1202,37 +1202,27 @@ class ForallRule(ProductionRule):
             if not primary.examples: # No examples to process
                 return
 
-            aggregate_examples = {}
+            # Derive non-examples for the new concept:
+            # If P(q, p) is false for *any* q (given p),
+            # then ∀q.P(q, p) is false for that p.
+            # So, extract the parameters (kept_indices) from each primary non-example.
             concept_arity = primary.get_input_arity()
-            for ex in primary.examples.get_examples():
+            added_non_examples = set() # Track added non-examples to avoid duplicates
+
+            for ex in primary.examples.get_nonexamples():
                 if not isinstance(ex.value, tuple) or len(ex.value) != concept_arity:
-                    if self.verbose: print(f"Skipping malformed example: {ex.value}")
+                    if self.verbose: print(f"Skipping malformed non-example: {ex.value}")
                     continue # Skip malformed examples
 
-                # Parameters are the kept indices
+                # Parameters are the values at the kept indices
                 params_value = tuple(ex.value[i] for i in kept_indices)
-                if params_value not in aggregate_examples:
-                    aggregate_examples[params_value] = []
-                aggregate_examples[params_value].append(ex.value) # Store full original example
 
-            # Check aggregated examples for each parameter set
-            for params_value, full_examples in aggregate_examples.items():
-                found_false_p = False
-                for full_example in full_examples:
-                    try:
-                        if not primary.compute(*full_example):
-                            found_false_p = True
-                            break
-                    except Exception as e:
-                        if self.verbose:
-                            print(f"Compute error during transform for P: {e}, skipping example {full_example}")
-                        continue # Skip compute errors
-                
-                # If P(q, params) was false for any q, then ∀q.P(q, params) is false
-                if found_false_p:
+                # Add the parameter tuple as a non-example if not already added
+                if params_value not in added_non_examples:
                     if self.verbose:
-                        print(f"  Adding non-example (from P false): {params_value}")
+                        print(f"  Adding non-example (derived from P non-example {ex.value}): {params_value}")
                     new_concept.add_nonexample(params_value)
+                    added_non_examples.add(params_value)
 
         # --- Two Predicate Case: ∀q. (P(...) ⇒ Q(...)) ---
         else:
