@@ -20,6 +20,13 @@ NT_CALCULATIONS = {
         computational_implementation=lambda a: a + 1,
         discovered_names={"specialized_(add_at_0_to_one)", "specialized_(add_at_1_to_one)"}
     ),
+    "add_two": GroundTruthEntity(
+        canonical_name="add_two",
+        entity_type=EntityType.CONCEPT,
+        description="Addition of two",
+        computational_implementation=lambda a: a + 2,
+        discovered_names={"specialized_(add_at_0_to_two)", "specialized_(add_at_1_to_two)"}
+    ),
     "multiply_zero": GroundTruthEntity(
         canonical_name="multiply_zero",
         entity_type=EntityType.CONCEPT,
@@ -139,7 +146,6 @@ NT_PREDICATE_CALCULATIONS = {
         computational_implementation=lambda a: a >= 0,
         discovered_names={"specialized_(leq_at_0_to_zero)"}
     ),
-    #TODO(Sabrina; 5/4): Unify geq/gt and leq/lt?
     "geq_two": GroundTruthEntity(
         canonical_name="geq_two",
         entity_type=EntityType.CONCEPT,

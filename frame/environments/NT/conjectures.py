@@ -66,7 +66,13 @@ NT_CONJECTURES = {
         entity_type=EntityType.CONJECTURE,
         description='No three pos ints a, b, c satisfy a^n + b^n = c^n for n > 2',
         discovered_names={"no_(fermats_last_thm_pred)"}
-    )
+    ),
+    "twin_primes_conjecture": GroundTruthEntity(
+        canonical_name="twin_primes_conjecture",
+        entity_type=EntityType.CONJECTURE,
+        description='There exist infinitely many twin primes',
+        discovered_names={"forall_(exists_(gt_is_twin_prime_indices_[0])_indices_to_quantify_[0])"}
+    ),    
 }
 
 NT_PRED_ALWAYS_TRUE={
