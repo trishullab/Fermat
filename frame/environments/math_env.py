@@ -6,7 +6,7 @@ This environment allows an agent to explore mathematical concepts by:
 3. Receiving rewards based on interestingness measures
 """
 
-from typing import List, Dict, Any, Tuple, Optional, Union, Set
+from typing import List, Dict, Any, Tuple, Optional, Union, Set, Literal
 import gymnasium as gym
 from gymnasium import spaces
 import numpy as np
@@ -22,8 +22,9 @@ import os
 
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType, ConstructionStep
 from frame.productions.base import ProductionRule
-from frame.knowledge_base.entities import Entity, Concept, Conjecture, Theorem, ConceptType
+from frame.knowledge_base.entities import Entity, Concept, Conjecture, Theorem, ConceptType, Nat
 from frame.provers.proof import Proof, Z3Proof
+from frame.tools.cache import EpisodicCache, ProofStatus
 from frame.environments.ground_truth_entities import (
     get_ground_truth_entity,
     update_entity_implementation,
@@ -38,7 +39,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_RULE_APPLICATION_TIMEOUT = 0.5
 
 # Default timeout for Z3 prover calls within a step (in seconds)
-DEFAULT_Z3_PROVER_TIMEOUT = 1.0
+DEFAULT_Z3_PROVER_TIMEOUT = 2.50
 
 class TimeoutError(Exception):
     """Custom exception for timeout errors."""
@@ -181,7 +182,12 @@ class MathEnv(gym.Env):
         enumerate_actions: bool = True,
         update_ground_truth_implementations: bool = True,
         allow_entity_removal: bool = False,
-        rule_application_timeout: float = DEFAULT_RULE_APPLICATION_TIMEOUT
+        rule_application_timeout: float = DEFAULT_RULE_APPLICATION_TIMEOUT,
+        episodic_cache: EpisodicCache = None,
+        z3_prover_timeout: float = DEFAULT_Z3_PROVER_TIMEOUT,
+        z3_example_search_timeout: float = 0.5, # Default timeout for Z3 example search
+        use_z3_prover: bool = True, # Flag to enable/disable Z3 prover for conjectures
+        use_z3_example_search: bool = True # Flag to enable/disable Z3 example search
     ):
         super().__init__()
         
@@ -194,7 +200,11 @@ class MathEnv(gym.Env):
         self.update_ground_truth_implementations = update_ground_truth_implementations
         self.allow_entity_removal = allow_entity_removal
         self.rule_application_timeout = rule_application_timeout
-        self.z3_prover_timeout = DEFAULT_Z3_PROVER_TIMEOUT # TODO(Make this configurable)
+        self.z3_prover_timeout = z3_prover_timeout
+        self.episodic_cache = episodic_cache # Store episodic cache instance
+        self.z3_example_search_timeout = z3_example_search_timeout # Store Z3 example search timeout
+        self.use_z3_prover = use_z3_prover # Store Z3 prover usage flag
+        self.use_z3_example_search = use_z3_example_search # Store Z3 example search usage flag
         
         # Log the configured timeout
         logger.info(f"Rule application timeout set to {self.rule_application_timeout} seconds")
@@ -345,44 +355,24 @@ class MathEnv(gym.Env):
                 new_entity_id = None # Will store the ID of the added/promoted entity
                 entity_to_add_or_check = new_entity # Start with the entity returned by the rule
 
-                # --- Z3 Proof Attempt for New Conjectures (if not simulation) ---
+                # --- Z3 Proof Attempt for New Conjectures (if enabled and not simulation) ---
                 assert isinstance(new_entity, Entity)
-                if not is_simulation and isinstance(new_entity, Conjecture) and new_entity.has_z3_translation():
-                    logger.info(f"New conjecture {new_entity.name} has Z3 translation. Attempting proof...")
-                    z3_executor = None
-                    z3_future = None
-                    z3_start_time = time.time()
-                    z3_proved = False # Track if Z3 succeeded
-                    try:
-                        z3_template = new_entity.to_z3()
-                        logger.info(f"Z3 template: {z3_template}")
-                        z3_executor = ThreadPoolExecutor(max_workers=1)
-                        # Ensure program attribute exists before calling run
-                        if hasattr(z3_template, 'program') and hasattr(z3_template.program, 'run'):
-                             z3_future = z3_executor.submit(z3_template.program.run)
-                        else:
-                             logger.error(f"Z3 template for {new_entity.name} is missing 'program' or 'program.run'. Skipping Z3 check.")
-                             raise AttributeError("Z3 template structure incorrect.")
+                skip_z3 = False # Flag to skip Z3 block if cache hit
 
-                        try:
-                            z3_result = z3_future.result(timeout=self.z3_prover_timeout)
-                            z3_execution_time = time.time() - z3_start_time
-                            logger.info(f"Z3 Result for {new_entity.name}: Proved={z3_result.proved} (took {z3_execution_time:.3f}s)")
-
-                            if z3_result.proved:
-                                z3_proved = True # Mark as proved for node modification
-                                logger.info(f"Conjecture {new_entity.name} proven by Z3! Promoting to Theorem.")
-                                proof = Z3Proof(
-                                    conjecture=new_entity.name, 
-                                    timestamp=datetime.now(),
-                                    proof_object=z3_result
-                                )
-                                # Create Theorem object - this will become the entity in the node
+                if self.use_z3_prover: # Check if Z3 proving is enabled
+                    # --- Check Proof Cache before Z3 Call --- 
+                    if isinstance(new_entity, Conjecture) and self.episodic_cache:
+                        cached_status = self.episodic_cache.get_proof_status(new_entity.name)
+                        if cached_status in ["Proven", "Disproven"]:
+                            logger.info(f"Cache hit for {new_entity.name}: Status '{cached_status}'. Skipping Z3.")
+                            if cached_status == "Proven":
+                                # Promote to Theorem using cached status
+                                cached_proof = Z3Proof(conjecture=new_entity.name, timestamp=datetime.now(), proof_object="Proven from Cache") 
                                 theorem = Theorem(
                                     name=new_entity.name,
                                     description=new_entity.description,
                                     symbolic_definition=new_entity._symbolic,
-                                    proof=proof,
+                                    proof=cached_proof,
                                     example_structure=new_entity.examples.example_structure,
                                     lean4_translation=new_entity._lean4,
                                     prolog_translation=new_entity._prolog,
@@ -391,49 +381,115 @@ class MathEnv(gym.Env):
                                     can_add_examples=new_entity.can_add_examples,
                                     can_add_nonexamples=new_entity.can_add_nonexamples,
                                 )
-                                # Update the entity we'll add/check later
                                 entity_to_add_or_check = theorem
+                                z3_proved = True # Use existing flag to trigger node modification logic below
+                            skip_z3 = True # Set flag to skip the Z3 block
+                    # --- End Cache Check --- 
 
-                        except FuturesTimeoutError:
-                            z3_execution_time = time.time() - z3_start_time
-                            logger.warning(f"Z3 proof attempt for {new_entity.name} timed out after {z3_execution_time:.3f}s (limit: {self.z3_prover_timeout}s)")
-                            if z3_future: z3_future.cancel()
-                        except Exception as z3_run_error:
-                            logger.error(f"Error running Z3 for conjecture {new_entity.name}: {z3_run_error}")
-                            logger.error(f"Z3 template code: {z3_template.code if z3_template else 'N/A'}")
-                            if z3_future: z3_future.cancel()
+                    # --- Z3 Prover Call --- 
+                    if not is_simulation and isinstance(new_entity, Conjecture) and new_entity.has_z3_translation() and not skip_z3:
+                        logger.info(f"New conjecture {new_entity.name} has Z3 translation. Attempting proof (Z3 prover enabled)... ")
+                        z3_executor = None
+                        z3_future = None
+                        z3_start_time = time.time()
+                        z3_proved = False # Track if Z3 succeeded
+                        z3_final_status: ProofStatus = "Unknown" # Track status for cache update
+                        try:
+                            z3_template = new_entity.to_z3()
+                            logger.info(f"Z3 template: {z3_template}")
+                            z3_executor = ThreadPoolExecutor(max_workers=1)
+                            # Ensure program attribute exists before calling run
+                            z3_future = z3_executor.submit(z3_template.run)
+                            
+                            try:
+                                z3_result = z3_future.result(timeout=self.z3_prover_timeout)
+                                z3_execution_time = time.time() - z3_start_time
+                                logger.info(f"Z3 Result for {new_entity.name}: Proved={z3_result.proved} (took {z3_execution_time:.3f}s)")
 
-                    except Exception as z3_setup_error:
-                        logger.error(f"Error setting up Z3 check for {new_entity.name}: {z3_setup_error}")
-                    finally:
-                        if z3_executor:
-                            z3_executor.shutdown(wait=False)
+                                if z3_result.proved:
+                                    z3_proved = True # Mark as proved for node modification
+                                    z3_final_status = "Proven"
+                                    logger.info(f"Conjecture {new_entity.name} proven by Z3! Promoting to Theorem.")
+                                    proof = Z3Proof(
+                                        conjecture=new_entity.name, 
+                                        timestamp=datetime.now(),
+                                        proof_object=z3_result
+                                    )
+                                    # Create Theorem object - this will become the entity in the node
+                                    theorem = Theorem(
+                                        name=new_entity.name,
+                                        description=new_entity.description,
+                                        symbolic_definition=new_entity._symbolic,
+                                        proof=proof,
+                                        example_structure=new_entity.examples.example_structure,
+                                        lean4_translation=new_entity._lean4,
+                                        prolog_translation=new_entity._prolog,
+                                        z3_translation=new_entity._z3,
+                                        computational_implementation=new_entity._compute,
+                                        can_add_examples=new_entity.can_add_examples,
+                                        can_add_nonexamples=new_entity.can_add_nonexamples,
+                                    )
+                                    # Update the entity we'll add/check later
+                                    entity_to_add_or_check = theorem
+                                else:
+                                    if z3_result.timed_out:
+                                        z3_final_status = "Unknown"
+                                        logger.info(f"Conjecture {new_entity.name} Z3 Unknown due to timeout.")
+                                    else:
+                                        z3_final_status = "Disproven"
+                                        logger.info(f"Conjecture {new_entity.name} disproven.")
 
-                    # --- Modify Node In Place If Proved ---
-                    if z3_proved:
-                        # Add original conjecture first to get ID - essential step
-                        construction_step_for_promo = ConstructionStep(
-                            rule=rule,
-                            input_node_ids=action_obj.input_nodes,
-                            parameters=action_obj.params,
-                            timestamp=datetime.now()
-                        )
-                        # Add the *original* entity to secure the node ID
-                        conjecture_id = self.graph.add_conjecture(new_entity, construction_step_for_promo)
-                        new_entity_id = conjecture_id # Store the ID
+                            except FuturesTimeoutError:
+                                z3_execution_time = time.time() - z3_start_time
+                                z3_final_status = "Unknown"
+                                logger.warning(f"Z3 proof attempt for {new_entity.name} timed out after {z3_execution_time:.3f}s (limit: {self.z3_prover_timeout}s)")
+                                if z3_future: z3_future.cancel()
+                            except Exception as z3_run_error:
+                                logger.error(f"Error running Z3 for conjecture {new_entity.name}: {z3_run_error}")
+                                z3_final_status = "Unknown"
+                                logger.error(f"Z3 template code: {z3_template.code if z3_template else 'N/A'}")
+                                if z3_future: z3_future.cancel()
 
-                        # Now modify the node data with the Theorem
-                        self.graph.nodes[conjecture_id]['entity'] = entity_to_add_or_check # Use the created Theorem object
-                        self.graph.nodes[conjecture_id]['node_type'] = NodeType.THEOREM
-                        self.graph.nodes[conjecture_id]['proof'] = proof # Add proof object
-                        info['promoted_to_theorem'] = True # Still useful info
-                        # Add construction edges (might be redundant)
-                        for input_id in action_obj.input_nodes:
-                            self.graph.add_construction_edge(input_id, new_entity_id)
-                # --- End Z3 Proof Attempt ---
+                        except Exception as z3_setup_error:
+                            logger.error(f"Error setting up Z3 check for {new_entity.name}: {z3_setup_error}")
+                            z3_final_status = "Unknown"
+                        finally:
+                            if z3_executor:
+                                z3_executor.shutdown(wait=False)
+                        # --- End Z3 Prover Call ---
 
+                        # --- Modify Node In Place If Proved (Inside Z3 Prover Check) ---
+                        if z3_proved:
+                            # Add original conjecture first to get ID - essential step
+                            construction_step_for_promo = ConstructionStep(
+                                rule=rule,
+                                input_node_ids=action_obj.input_nodes,
+                                parameters=action_obj.params,
+                                timestamp=datetime.now()
+                            )
+                            # Add the *original* entity to secure the node ID
+                            conjecture_id = self.graph.add_conjecture(new_entity, construction_step_for_promo)
+                            new_entity_id = conjecture_id # Store the ID
 
-                # --- Add Entity / Check Override ---
+                            # Now modify the node data with the Theorem
+                            self.graph.nodes[conjecture_id]['entity'] = entity_to_add_or_check # Use the created Theorem object
+                            self.graph.nodes[conjecture_id]['node_type'] = NodeType.THEOREM
+                            self.graph.nodes[conjecture_id]['proof'] = proof # Add proof object
+                            info['promoted_to_theorem'] = True # Still useful info
+                            # Add construction edges (might be redundant)
+                            for input_id in action_obj.input_nodes:
+                                self.graph.add_construction_edge(input_id, new_entity_id)
+                        # --- End Modify Node --- 
+
+                        # --- Update Proof Cache After Z3 Attempt (if Z3 was run and enabled) ---
+                        if self.episodic_cache and z3_final_status != "Unknown": # Only update if Z3 ran and produced a result
+                            logger.info(f"Updating proof status for {new_entity.name} to {z3_final_status} in cache")
+                            self.episodic_cache.update_proof_status(new_entity.name, "Conjecture", z3_final_status)
+                        # --- End Cache Update --- 
+                    # --- End of Z3 Prover Logic within use_z3_prover check ---
+                # --- End Z3 Proof Attempt Check --- 
+
+                # --- Add Entity / Check Override (Outside Z3 Prover Check) ---
                 # If Z3 ran and promoted, new_entity_id is already set. Otherwise, add the entity.
                 if new_entity_id is None:
                     # Add the entity (original Concept/Conjecture or Theorem if Z3 failed but entity was somehow Theorem)
@@ -448,22 +504,104 @@ class MathEnv(gym.Env):
                     elif isinstance(entity_to_add_or_check, Conjecture):
                         new_entity_id = self.graph.add_conjecture(entity_to_add_or_check, construction_step)
                     elif isinstance(entity_to_add_or_check, Theorem): # Should only happen if Z3 proved it but adding failed above somehow
-                         logger.warning(f"Adding a Theorem entity ({entity_to_add_or_check.name}) that wasn't added during promotion step.")
-                         new_entity_id = self.graph.add_theorem(entity_to_add_or_check, construction_step)
+                        new_entity_id = self.graph.add_theorem(entity_to_add_or_check, construction_step)
                     else:
-                         # Should not happen
-                         logger.error(f"Entity to add has unexpected type: {type(entity_to_add_or_check)}")
-                         # Handle error appropriately, maybe raise or return error state
+                        # Should not happen
+                        logger.error(f"Entity to add has unexpected type: {type(entity_to_add_or_check)}")
+                        # Handle error appropriately, maybe raise or return error state
 
                     # Add construction edges if entity was newly added
                     if new_entity_id:
                         for input_id in action_obj.input_nodes:
                             self.graph.add_construction_edge(input_id, new_entity_id)
 
-                # Now that the node exists (either added or modified), check for override
+                # Now that the node exists (either added or modified), apply post-processing
                 # Make sure we have a valid ID before proceeding
                 if new_entity_id:
                     current_entity_in_node = self.graph.nodes[new_entity_id]['entity']
+
+                    # --- Z3-Based Example/Non-Example Finding (if enabled) ---
+                    if self.use_z3_example_search: # Check if Z3 example search is enabled
+                        if isinstance(current_entity_in_node, Concept) and \
+                           current_entity_in_node.has_z3_translation() and \
+                           (not current_entity_in_node.get_examples() or not current_entity_in_node.get_nonexamples()) and not is_simulation:
+
+                            needs_example = not current_entity_in_node.get_examples()
+                            needs_nonexample = not current_entity_in_node.get_nonexamples()
+
+                            # --- Check Cache Before Z3 Search --- 
+                            if self.episodic_cache:
+                                cached_pos, cached_neg = self.episodic_cache.get_examples(current_entity_in_node.name)
+                                if needs_example and cached_pos:
+                                    logger.info(f"Found {len(cached_pos)} cached example(s) for '{current_entity_in_node.name}'. Adding them.")
+                                    added_from_cache = 0
+                                    for example_to_add in cached_pos:
+                                        try:
+                                            current_entity_in_node.add_example(example_to_add, override=True)
+                                            added_from_cache += 1
+                                        except Exception as cache_add_err:
+                                            logger.warning(f"Failed to add cached example {example_to_add} to '{current_entity_in_node.name}': {cache_add_err}")
+                                    if added_from_cache > 0:
+                                        needs_example = False # No longer need to search Z3 if we added at least one
+
+                                if needs_nonexample and cached_neg:
+                                    logger.info(f"Found {len(cached_neg)} cached non-example(s) for '{current_entity_in_node.name}'. Adding them.")
+                                    added_from_cache = 0
+                                    for nonexample_to_add in cached_neg:
+                                        try:
+                                            current_entity_in_node.add_nonexample(nonexample_to_add, override=True)
+                                            added_from_cache += 1
+                                        except Exception as cache_add_err:
+                                            logger.warning(f"Failed to add cached non-example {nonexample_to_add} to '{current_entity_in_node.name}': {cache_add_err}")
+                                    if added_from_cache > 0:
+                                        needs_nonexample = False # No longer need to search Z3 if we added at least one
+                            # --- End Cache Check --- 
+
+                            # --- Proceed with Z3 Search if Still Needed --- 
+                            if needs_example or needs_nonexample:
+                                logger.info(f"Concept '{current_entity_in_node.name}' still lacks examples/nonexamples after cache check. Attempting Z3 search (timeout: {self.z3_example_search_timeout}s)...")
+                                try:
+                                    # Note(George; 5/4): Works for Nat types right, would need to change for other types.
+                                    arity = len(current_entity_in_node.examples.example_structure.component_types)
+                                    if arity is None:
+                                        logger.warning(f"Cannot perform Z3 example search for '{current_entity_in_node.name}': Invalid or missing arity ({arity}).")
+                                    else:
+                                        z3_template = current_entity_in_node.to_z3()
+                                        if hasattr(z3_template, 'program') and hasattr(z3_template, 'check_example'):
+                                            max_attempts = 50 # Limit attempts per search type
+
+                                            if needs_example:
+                                                logger.debug(f"Searching for example for '{current_entity_in_node.name}'...")
+                                                found_example = self._find_example_with_z3(
+                                                    entity=current_entity_in_node,
+                                                    search_type='example',
+                                                    arity=arity,
+                                                    z3_template=z3_template,
+                                                    timeout_seconds=self.z3_example_search_timeout / 2, # Split timeout
+                                                    max_attempts=max_attempts
+                                                )
+                                                if not found_example:
+                                                    logger.warning(f"Failed to find Z3 example for '{current_entity_in_node.name}'.")
+
+                                            if needs_nonexample:
+                                                logger.debug(f"Searching for non-example for '{current_entity_in_node.name}'...")
+                                                found_nonexample = self._find_example_with_z3(
+                                                    entity=current_entity_in_node,
+                                                    search_type='nonexample',
+                                                    arity=arity,
+                                                    z3_template=z3_template,
+                                                    timeout_seconds=self.z3_example_search_timeout / 2, # Split timeout
+                                                    max_attempts=max_attempts
+                                                )
+                                                if not found_nonexample:
+                                                    logger.warning(f"Failed to find Z3 non-example for '{current_entity_in_node.name}'.")
+                                        else:
+                                            logger.warning(f"Concept '{current_entity_in_node.name}' has Z3 translation but no suitable 'check_example' method found in Z3 program.")
+                                except Exception as search_setup_err:
+                                    logger.error(f"Error during Z3 example search setup for '{current_entity_in_node.name}': {search_setup_err}")
+                    # --- End Z3-Based Example Finding ---
+
+                    # --- Name Override Check ---
                     override_name = self._check_name_override(current_entity_in_node) # Check the entity now in the node
                     has_override = False
                     if override_name:
@@ -473,6 +611,7 @@ class MathEnv(gym.Env):
                         has_override = True
                         reward = 1.0 # Reward for ground truth
                         self.graph.nodes[new_entity_id]['has_manual_override'] = True
+                    # --- End Name Override Check ---
 
 
                 # Add this action to the applied actions set only if entity was successfully added/promoted
@@ -938,6 +1077,90 @@ class MathEnv(gym.Env):
             logger.error(f"Error in _check_rule_with_new_entity for rule {rule.name} with new entity {new_entity_id}: {e}")
             logger.error(error_traceback)
     
+    def _find_example_with_z3(
+        self,
+        entity: Concept,
+        search_type: Literal['example', 'nonexample'],
+        arity: int,
+        z3_template: Any, # Should be Z3Template, avoid circular import
+        timeout_seconds: float,
+        max_attempts: int
+    ) -> bool:
+        """
+        Attempts to find and add an example or non-example for a concept using its Z3 representation.
+
+        Args:
+            entity: The Concept entity to find an example/non-example for.
+            search_type: 'example' or 'nonexample'.
+            arity: The number of arguments the concept takes.
+            z3_template: The Z3Template object for the concept.
+            timeout_seconds: Maximum time allowed for this search.
+            max_attempts: Maximum number of random tuples to check.
+
+        Returns:
+            True if an example/non-example of the specified type was found and added, False otherwise.
+        """
+        search_start_time = time.time()
+        found = False
+        attempts = 0
+
+        while time.time() - search_start_time < timeout_seconds and attempts < max_attempts:
+            attempts += 1
+            # Note(George; 5/4): Works for Nat types right, would need to change for other types.
+            # Range chosen so that comparable examples can be found for concepts, preventing some irrelevant conjectures.
+            # Generate random ar within [0, 5] range (inclusive)
+            random_tuple = np.random.randint(0, 6, size=arity)
+            # Convert to Nat
+            random_tuple = [Nat(int(t)) for t in random_tuple]
+            # also tuple with no Nat
+            random_tuple_as_example = tuple([t.value for t in random_tuple])
+
+            try:
+                # Assumes program.check_example(tuple) -> bool exists
+                logger.info(f"Checking {[t.value for t in random_tuple]} for {entity.name}") # TODO(George; 5/4): Remove after debugging.
+                result = z3_template.check_example(entity.is_function() or entity.is_constant(), random_tuple)
+                is_satisfying = result.proved
+                timed_out = result.timed_out
+                if timed_out:
+                    logger.debug(f"Z3 check for {random_tuple_as_example} timed out.")
+                    continue # Skip if check timed out
+
+                if is_satisfying is None:
+                    logger.debug(f"Z3 check for {random_tuple_as_example} returned Unknown.")
+                    continue # Skip if check returns Unknown
+
+                if search_type == 'example' and is_satisfying:
+                    logger.info(f"Z3 search found example for '{entity.name}': {random_tuple_as_example}")
+                    entity.add_example(random_tuple_as_example, override=True)
+                    # --- Store Found Example in Cache --- 
+                    if self.episodic_cache:
+                        self.episodic_cache.add_example(entity.name, random_tuple_as_example)
+                    # --- End Store Example --- 
+                    found = True
+                    break
+                elif search_type == 'nonexample' and not is_satisfying:
+                    logger.info(f"Z3 search found non-example for '{entity.name}': {random_tuple_as_example}")
+                    entity.add_nonexample(random_tuple_as_example, override=True)
+                    # --- Store Found Non-Example in Cache --- 
+                    if self.episodic_cache:
+                        self.episodic_cache.add_nonexample(entity.name, random_tuple_as_example)
+                    # --- End Store Non-Example --- 
+                    found = True
+                    break
+
+            except Exception as check_err:
+                logger.warning(f"Error checking Z3 {search_type} {random_tuple} for '{entity.name}': {check_err}")
+                # Continue searching even if one check fails
+
+        elapsed_time = time.time() - search_start_time
+        if not found:
+            if attempts >= max_attempts:
+                logger.warning(f"Z3 {search_type} search for '{entity.name}' reached max attempts ({max_attempts}).")
+            elif elapsed_time >= timeout_seconds:
+                logger.warning(f"Z3 {search_type} search for '{entity.name}' timed out after {elapsed_time:.3f}s (limit: {timeout_seconds}s).")
+
+        return found
+
     def render(self, mode='human'):
         """Render the current state."""
         logger.info(f"\nCurrent State (Step {self.current_step}):")
