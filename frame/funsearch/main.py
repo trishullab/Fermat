@@ -122,8 +122,12 @@ class FunSearchManager:
         # Load or create ProgramsDatabase
         db_created, initial_function_obj = self.load_or_create_database()
         
-        # Set up the sandbox -> PASS the abstractions_dir path
-        self.setup_sandbox(abstractions_dir_path=self.abstractions_dir)
+        # Determine shared DB path (using absolute path)
+        self.shared_db_path = str((self.output_dir / "episodic_cache.db").resolve())
+        logger.info(f"Shared Episodic Cache DB will be at: {self.shared_db_path}")
+        
+        # Set up the sandbox -> PASS the abstractions_dir path AND shared_db_path
+        self.setup_sandbox(abstractions_dir_path=self.abstractions_dir, shared_db_path=self.shared_db_path)
         
         # Evaluate the initial function if the database was just created
         if db_created and initial_function_obj and initial_function_code_str:
@@ -142,7 +146,7 @@ class FunSearchManager:
                 function_to_run="calculate_interestingness",
                 inputs=[], 
                 timeout_seconds=self.cfg.frame.evaluation_timeout_seconds,
-                sandbox=self.sandbox 
+                sandbox=self.sandbox # Pass the sandbox instance here
             ))
             
         logger.info(f"Initialized {len(self.evaluators)} evaluators.")
@@ -309,8 +313,8 @@ class FunSearchManager:
         # Return the new DB and the initial function object for evaluation
         return programs_db, initial_function_obj
     
-    def setup_sandbox(self, abstractions_dir_path: Optional[Path] = None):
-        """Set up the TheoryBuilder sandbox, passing the abstractions directory path."""
+    def setup_sandbox(self, abstractions_dir_path: Optional[Path] = None, shared_db_path: Optional[str] = None):
+        """Set up the TheoryBuilder sandbox, passing the abstractions directory path and shared DB path."""
         try:
             # Use the path provided via configuration (and command-line override)
             base_config_path = self.tb_config_path 
@@ -341,7 +345,8 @@ class FunSearchManager:
                 main_run_output_dir=self.output_dir, # Pass the Hydra run dir
                 prompt_yaml_path=self.cfg.prompt_yaml_path,
                 abstractions_dir_path=abstractions_dir_path, # Pass the path
-                save_visualizations=save_visualizations_flag # Pass the flag
+                save_visualizations=save_visualizations_flag, # Pass the flag
+                shared_db_path=shared_db_path # Pass the shared DB path
             )
             logger.info("TheoryBuilder sandbox initialized.")
         except FileNotFoundError as fnf:
@@ -712,7 +717,7 @@ class FunSearchManager:
         end_time = time.time()
         logger.info(f"Concurrent abstraction step finished in {end_time - start_time:.2f} seconds.")
 
-@hydra.main(config_path="../configs/funsearch", config_name="low")
+@hydra.main(config_path="../configs", config_name="funsearch-mid")
 def main(cfg: DictConfig):
     """
     Main entry point for the FunSearch process.
