@@ -6,6 +6,10 @@ import re
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
 from frame.tools.z3_template import Z3Template
 
+def is_prime(n):
+    result = len([d for d in range(1, n+1) if n % d == 0]) == 2
+    return result
+
 NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
     # Arithmetic concepts
     "add": GroundTruthEntity(
@@ -273,7 +277,7 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         canonical_name="is_prime",
         entity_type=EntityType.CONCEPT,
         description='Only divisors are itself and one',
-        computational_implementation=lambda n: len([d for d in range(1, n+1) if n % d == 0]) == 2,
+        computational_implementation=lambda n: is_prime(n),
         discovered_names={"specialized_(tau_output_eq_two)"}
     ),
     "is_prime_square": GroundTruthEntity(
@@ -335,6 +339,28 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
       computational_implementation=lambda a,n,b,c: a**n == b**n + c**n and n>2,
       discovered_names={"compose_(gt_two_with_sum_two_powers_eq_power_match_exp_shared_vars={0: 1})"}
     ),
+    "is_prime_minus_two": GroundTruthEntity(
+        canonical_name="is_prime_minus_two",
+        entity_type=EntityType.CONCEPT,
+        description='Result of adding two is prime',
+        computational_implementation=lambda n: is_prime(n+2),
+        discovered_names={"compose_(add_two_with_is_prime_output_to_input_map={0: 0})"}
+    ),
+    "is_twin_prime": GroundTruthEntity(
+        canonical_name="is_twin_prime",
+        entity_type=EntityType.CONCEPT,
+        description='n and n+2 is prime',
+        computational_implementation=lambda n: is_prime(n) and is_prime(n+2),
+        discovered_names={"compose_(is_prime_minus_two_with_is_prime_shared_vars={0: 0})",
+                          "compose_(is_prime_with_is_prime_minus_two_shared_vars={0: 0})"}
+    ),    
+    "gt_is_twin_prime": GroundTruthEntity(
+        canonical_name="gt_is_twin_prime",
+        entity_type=EntityType.CONCEPT,
+        description='n and n+2 is prime composed with gt',
+        computational_implementation=lambda m, n: m > n and is_prime(n) and is_prime(n+2),
+        discovered_names={"compose_(gt_with_is_twin_prime_shared_vars={0: 0})"}
+    ),    
 
 
 }

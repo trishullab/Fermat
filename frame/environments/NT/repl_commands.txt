@@ -54,3 +54,9 @@ apply match sum_two_powers_eq_power indices_to_match=[1,3,5]
 apply specialize gt two index_to_specialize=1
 apply compose gt_two sum_two_powers_eq_power_match_exp shared_vars={0:1}
 apply nonexistence fermats_last_thm_pred
+apply specialize add two index_to_specialize=0
+apply compose add_two is_prime output_to_input_map={0:0}
+apply compose is_prime is_prime_minus_two shared_vars={0:0}
+apply compose gt is_twin_prime shared_vars={0:0}
+apply exists gt_is_twin_prime indices_to_quantify=[0]
+apply forall exists_(gt_is_twin_prime_indices_[0]) indices_to_quantify=[0]
