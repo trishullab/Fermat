@@ -751,11 +751,10 @@ class ComposeRule(ProductionRule):
                 component_types=tuple(input_types + output_types),
                 input_arity=len(input_types),
             ),
-            z3_translation=(
+            z3_translation=
                 _z3_translate_compose_functions
                 if inner_out_arity == 1 and inner.has_z3_translation() and outer.has_z3_translation()
-                else None
-            ),
+                else None,
         )
 
         self._transform_function_examples(
@@ -928,11 +927,10 @@ class ComposeRule(ProductionRule):
                 component_types=tuple(new_types),
                 input_arity=new_arity,
             ),
-            z3_translation=(
+            z3_translation=
                 _z3_translate_compose_predicates
                 if pred1.has_z3_translation() and pred2.has_z3_translation()
-                else None
-            ),
+                else None,
         )
 
         self._transform_predicate_examples(new_concept, pred1, pred2, shared_vars)
@@ -1064,11 +1062,10 @@ class ComposeRule(ProductionRule):
                 component_types=tuple(input_types),
                 input_arity=len(input_types),
             ),
-            z3_translation=(
+            z3_translation=
                 _z3_translate_compose_function_to_predicate
                 if func.has_z3_translation() and pred.has_z3_translation()
-                else None
-            ),
+                else None,
         )
 
         self._transform_function_to_predicate_examples(

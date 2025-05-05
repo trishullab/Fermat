@@ -31,8 +31,8 @@ from frame.tools.z3_template import Z3Template, _format_args
 
 # Maximum limit for searching witnesses in existential quantification
 # TODO(George; 3/25): Extract this to a configuration file or make it configurable per rule
-MAX_SEARCH_LIMIT = 100  # Maximum number of combinations to try
-MAX_VALUE_PER_VAR = 5   # Maximum value for each variable
+MAX_SEARCH_LIMIT = 20 # Maximum number of combinations to try
+MAX_VALUE_PER_VAR = 20   # Maximum value for each variable
 
 class ExistsRule(ProductionRule):
     """
