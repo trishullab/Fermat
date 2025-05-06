@@ -6,6 +6,7 @@ import re
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType, is_prime
 
 NT_CALCULATIONS = {
+    # add ==============================================================
     "add_zero": GroundTruthEntity(
         canonical_name="add_zero",
         entity_type=EntityType.CONCEPT,
@@ -26,41 +27,6 @@ NT_CALCULATIONS = {
         description="Addition of two",
         computational_implementation=lambda a: a + 2,
         discovered_names={"specialized_(add_at_0_to_two)", "specialized_(add_at_1_to_two)"}
-    ),
-    "multiply_zero": GroundTruthEntity(
-        canonical_name="multiply_zero",
-        entity_type=EntityType.CONCEPT,
-        description="Multiplication of zero",
-        computational_implementation=lambda a: a * 0,
-        discovered_names={"specialized_(multiply_at_0_to_zero)", "specialized_(multiply_at_1_to_zero)"}
-    ),
-    "multiply_one": GroundTruthEntity(
-        canonical_name="multiply_one",
-        entity_type=EntityType.CONCEPT,
-        description="Multiplication of one",
-        computational_implementation=lambda a: a * 1,
-        discovered_names={"specialized_(multiply_at_0_to_one)", "specialized_(multiply_at_1_to_one)"}
-    ),
-    "double_add_one": GroundTruthEntity(
-        canonical_name="double_add_one",
-        entity_type=EntityType.CONCEPT,
-        description="Double and add one",
-        computational_implementation=lambda a: 2*a + 1,
-        discovered_names={"compose_(double_with_add_one_output_to_input_map={0: 0})"}
-    ),
-    "power_zero": GroundTruthEntity(
-        canonical_name="power_zero",
-        entity_type=EntityType.CONCEPT,
-        description="Power of zero",
-        computational_implementation=lambda a: a ** 0,
-        discovered_names={"specialized_(power_at_1_to_zero)"}
-    ),
-    "power_one": GroundTruthEntity(
-        canonical_name="power_one",
-        entity_type=EntityType.CONCEPT,
-        description="Power of one",
-        computational_implementation=lambda a: a ** 1,
-        discovered_names={"specialized_(power_at_1_to_one)"}
     ),
     "add_with_doubled_summand": GroundTruthEntity(
         canonical_name='add_with_doubled_summand',
@@ -100,6 +66,43 @@ NT_CALCULATIONS = {
         discovered_names={'compose_(double_add_one_with_add_with_doubled_summand_output_to_input_map={0: 1})',
                           'compose_(double_with_add_with_doubled_incr_summand_output_to_input_map={0: 1})'}
     ),
+    # multiply ==============================================================
+    "multiply_zero": GroundTruthEntity(
+        canonical_name="multiply_zero",
+        entity_type=EntityType.CONCEPT,
+        description="Multiplication of zero",
+        computational_implementation=lambda a: a * 0,
+        discovered_names={"specialized_(multiply_at_0_to_zero)", "specialized_(multiply_at_1_to_zero)"}
+    ),
+    "multiply_one": GroundTruthEntity(
+        canonical_name="multiply_one",
+        entity_type=EntityType.CONCEPT,
+        description="Multiplication of one",
+        computational_implementation=lambda a: a * 1,
+        discovered_names={"specialized_(multiply_at_0_to_one)", "specialized_(multiply_at_1_to_one)"}
+    ),
+    "double_add_one": GroundTruthEntity(
+        canonical_name="double_add_one",
+        entity_type=EntityType.CONCEPT,
+        description="Double and add one",
+        computational_implementation=lambda a: 2*a + 1,
+        discovered_names={"compose_(double_with_add_one_output_to_input_map={0: 0})"}
+    ),
+    # powers ===========================================================
+    "power_zero": GroundTruthEntity(
+        canonical_name="power_zero",
+        entity_type=EntityType.CONCEPT,
+        description="Power of zero",
+        computational_implementation=lambda a: a ** 0,
+        discovered_names={"specialized_(power_at_1_to_zero)"}
+    ),
+    "power_one": GroundTruthEntity(
+        canonical_name="power_one",
+        entity_type=EntityType.CONCEPT,
+        description="Power of one",
+        computational_implementation=lambda a: a ** 1,
+        discovered_names={"specialized_(power_at_1_to_one)"}
+    ),
     "add_one_square": GroundTruthEntity(
         canonical_name="add_one_square",
         entity_type=EntityType.CONCEPT,
@@ -127,16 +130,32 @@ NT_EQ_CALCULATIONS = {
         discovered_names={"compose_(sum_of_doubles_incr_with_eq_output_to_input_map={0: 0})",
                           "compose_(sum_of_doubles_incr_with_eq_output_to_input_map={0: 1})"}
     ),
+    "eq_power": GroundTruthEntity(
+      canonical_name="eq_power",
+      entity_type=EntityType.CONCEPT,
+      description="power is equal to final arg",
+      computational_implementation=lambda a,b,c: a**b == c,
+      discovered_names={"compose_(power_with_eq_output_to_input_map={0: 0})",
+                        "compose_(power_with_eq_output_to_input_map={0: 1})"}
+    ),
+    "eq_sum_two_powers": GroundTruthEntity(
+      canonical_name="eq_sum_two_powers",
+      entity_type=EntityType.CONCEPT,
+      description="Sum of the two powers is equal to final arg",
+      computational_implementation=lambda a,b,c,d,n: a**b + c**d == n,
+      discovered_names={"compose_(sum_two_powers_with_eq_output_to_input_map={0: 0})",
+                        "compose_(sum_two_powers_with_eq_output_to_input_map={0: 1})"}
+    ),
 }
 
 NT_PREDICATE_CALCULATIONS = {
     # concept manipulations
-    # sums
+    # sums =========================================================================
     "is_sum_of_evens": GroundTruthEntity(
         canonical_name='is_sum_of_evens',
         entity_type=EntityType.CONCEPT,
         description='Can be written as sum of two evens',
-        computational_implementation=lambda a: a % 2 == 0, #Note(Sabrina; 4/22): using thm already
+        computational_implementation=lambda a: a % 2 == 0, 
         discovered_names={'exists_(sum_of_doubles_indices_[0, 1])',
                           'exists_(eq_sum_of_doubles_indices_[0, 1])'}
     ),
@@ -253,8 +272,68 @@ NT_PREDICATE_CALCULATIONS = {
         discovered_names={"compose_(sum_two_products_with_divides_output_to_input_map={0: 1})"}
     ),
     # ---
+    # powers ====================================================================
+    # -- fermats last thm --
+    "power_eq_sum_two_powers": GroundTruthEntity(
+      canonical_name="power_eq_sum_two_powers",
+      entity_type=EntityType.CONCEPT,
+      description="power is equal to sum of two powers",
+      computational_implementation=lambda a,b,c,d,m,n: a**b == c**d + m**n,
+      discovered_names={"compose_(power_with_eq_sum_two_powers_output_to_input_map={0: 4})"}
+    ),
+    "sum_two_powers_eq_power": GroundTruthEntity(
+      canonical_name="sum_two_powers_eq_power",
+      entity_type=EntityType.CONCEPT,
+      description="sum of two powers is equal to power",
+      computational_implementation=lambda a,b,c,d,m,n: a**b + c**d == m**n,
+      discovered_names={"compose_(sum_two_powers_with_eq_power_output_to_input_map={0: 2})"}
+    ),
+    # --
+    "power_eq_sum_two_powers_match_exp": GroundTruthEntity(
+      canonical_name="power_eq_sum_two_powers_match_exp",
+      entity_type=EntityType.CONCEPT,
+      description="power is equal to sum of two powers, all exponents held equal",
+      computational_implementation=lambda a,n,b,c: a**n == b**n + c**n,
+      discovered_names={"matched_(power_eq_sum_two_powers_indices_[1, 3, 5])"}
+    ),
+    "sum_two_powers_eq_power_match_exp": GroundTruthEntity(
+      canonical_name="sum_two_powers_eq_power_match_exp",
+      entity_type=EntityType.CONCEPT,
+      description="sum of two powers is equal to power, all exponents held equal",
+      computational_implementation=lambda a,n,b,c: a**n + b**n == c**n,
+      discovered_names={"matched_(sum_two_powers_eq_power_indices_[1, 3, 5])"}
+    ),
+    # --
+    "not_power_eq_sum_two_powers_match_exp": GroundTruthEntity(
+      canonical_name="not_power_eq_sum_two_powers_match_exp",
+      entity_type=EntityType.CONCEPT,
+      description="power is not equal to sum of two powers, all exponents held equal",
+      computational_implementation=lambda a,n,b,c: a**n != b**n + c**n,
+      discovered_names={"not_(power_eq_sum_two_powers_match_exp)"}
+    ),
+    "not_sum_two_powers_eq_power_match_exp": GroundTruthEntity(
+      canonical_name="not_sum_two_powers_eq_power_match_exp",
+      entity_type=EntityType.CONCEPT,
+      description="sum of two powers not equal to power, all exponents held equal",
+      computational_implementation=lambda a,n,b,c: a**n + b**n != c**n,
+      discovered_names={"not_(sum_two_powers_eq_power_match_exp)"}
+    ),
+    # --
+    "fermats_last_thm_false": GroundTruthEntity(
+      canonical_name="fermats_last_thm_false",
+      entity_type=EntityType.CONCEPT,
+      description="c^n = a^n + b^n and n > 2, negate to get fermat's last thm",
+      computational_implementation=lambda a,n,b,c: a**n == b**n + c**n and n>2,
+      discovered_names={"compose_(gt_two_with_sum_two_powers_eq_power_match_exp_shared_vars={0: 1})",
+                        "compose_(gt_two_with_power_eq_sum_two_powers_match_exp_shared_vars={0: 1})",
+                        "compose_(sum_two_powers_eq_power_match_exp_with_gt_two_shared_vars={1: 0})",
+                        "compose_(power_eq_sum_two_powers_match_exp_with_gt_two_shared_vars={1: 0})"}
+    ), 
+    # ---
 
-    # number calculations
+
+
+    # number calculations =====================================================
     "gt_two_even": GroundTruthEntity(
         canonical_name="gt_two_even",
         entity_type=EntityType.CONCEPT,
