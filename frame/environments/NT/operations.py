@@ -229,20 +229,12 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda n: is_prime(n),
         discovered_names={"specialized_(tau_output_eq_two)"}
     ),
-    "is_product_add": GroundTruthEntity(
-        canonical_name="is_product_add",
-        entity_type=EntityType.CONCEPT,
-        description='a*q + r == b',
-        computational_implementation=lambda a, q, r, b: a*q + r ==b,
-        discovered_names={"compose_(product_add_with_eq_output_to_input_map={0: 0})",
-                          "compose_(product_add_with_eq_output_to_input_map={0: 1})"}
-    ),
     "division_algo_condition": GroundTruthEntity(
         canonical_name="division_algo_condition",
         entity_type=EntityType.CONCEPT,
         description='aq +r = b and r < a',
         computational_implementation=lambda a, q,r, b: a*q + r == b and r <a,
-        discovered_names={"compose_(is_product_add_with_lt_shared_vars={0: 1, 2: 0})"}
+        discovered_names={"compose_(eq_product_add_with_lt_shared_vars={0: 1, 2: 0})"}
     ),
     "lt_double": GroundTruthEntity(
         canonical_name="lt_double",
@@ -272,36 +264,7 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a: a > 1,
         discovered_names={"exists_(is_prime_gt_and_lt_double_indices_[0])"}
     ),
-    "eq_sum": GroundTruthEntity(
-        canonical_name="eq_sum",
-        entity_type=EntityType.CONCEPT,
-        description='a + b == c',
-        computational_implementation=lambda a,b,c: a+b==c,
-        discovered_names={"compose_(add_with_eq_output_to_input_map={0: 0})",
-                         "compose_(add_with_eq_output_to_input_map={0: 1})" }
-    ),
-    "eq_sum_prime_summand1": GroundTruthEntity(
-        canonical_name="eq_sum_prime_summand1",
-        entity_type=EntityType.CONCEPT,
-        description='a + b == c and a is prime',
-        computational_implementation=lambda a, b,c: is_prime(a) and a+b==c,
-        discovered_names={"compose_(is_prime_with_eq_sum_shared_vars={0: 0})",
-                          "compose_(is_prime_with_eq_sum_shared_vars={0: 1})"}
-    ),
-    "eq_sum_of_primes": GroundTruthEntity(
-        canonical_name="eq_sum_of_primes",
-        entity_type=EntityType.CONCEPT,
-        description='a + b == c and a and b are prime',
-        computational_implementation=lambda a,b,c: is_prime(a) and is_prime(b) and a+b==c,
-        discovered_names={"compose_(is_prime_with_eq_sum_prime_summand1_shared_vars={0: 1})"}
-    ),
-    "goldbach_strong_q": GroundTruthEntity(
-        canonical_name="goldbach_strong_q",
-        entity_type=EntityType.CONCEPT,
-        description='for a given number there exists two primes that sum to it',
-        computational_implementation=lambda a: a % 2 == 0, #Note(Sabrina; 5/5) 
-        discovered_names={"exists_(eq_sum_of_primes_indices_[0, 1])"}
-    ),
+
     "lt_add_one_square": GroundTruthEntity(
         canonical_name="lt_add_one_square",
         entity_type=EntityType.CONCEPT,
