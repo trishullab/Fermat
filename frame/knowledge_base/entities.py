@@ -1442,6 +1442,7 @@ class ExampleCollection:
         # --- Start Modification for Verification Timeout ---
         # If verification function provided and override is False, verify the example
         # NOTE: Verification logic is currently bypassed (commented out) as per user request.
+        # TODO(George; 5/6): REINTRODUCE AFTER ANY RULE CHANGES.
         # This assumes verification failures themselves are not the source of hangs, 
         # but rather the verification *process* timing out or leaving rogue threads.
         # Re-enable if correctness issues arise due to lack of verification.
