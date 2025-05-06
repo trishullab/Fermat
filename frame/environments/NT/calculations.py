@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from enum import Enum
 import re
 
-from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
+from frame.environments.ground_truth_types import GroundTruthEntity, EntityType, is_prime
 
 NT_CALCULATIONS = {
     "add_zero": GroundTruthEntity(
@@ -131,6 +131,7 @@ NT_EQ_CALCULATIONS = {
 
 NT_PREDICATE_CALCULATIONS = {
     # concept manipulations
+    # sums
     "is_sum_of_evens": GroundTruthEntity(
         canonical_name='is_sum_of_evens',
         entity_type=EntityType.CONCEPT,
@@ -154,6 +155,105 @@ NT_PREDICATE_CALCULATIONS = {
         computational_implementation=lambda a: a % 2 == 0, 
         discovered_names={'exists_(sum_of_even_odd_indices_[0, 1])'}
     ),
+    # primes =========================================================================
+    # -- no prime square --
+    "is_prime_square": GroundTruthEntity(
+        canonical_name="is_prime_square",
+        entity_type=EntityType.CONCEPT,
+        description='Is prime and square',
+        computational_implementation=lambda n: False,
+        discovered_names={"compose_(is_prime_with_is_square_shared_vars={0: 0})",
+                          "compose_(is_square_with_is_prime_shared_vars={0: 0})"}
+    ),
+    # ---
+    # -- infinitely many primes --
+    "gt_is_prime": GroundTruthEntity(
+        canonical_name="gt_is_prime",
+        entity_type=EntityType.CONCEPT,
+        description='a > b and a is prime',
+        computational_implementation=lambda a, b: a > b and is_prime(a),
+        discovered_names={"compose_(gt_with_is_prime_shared_vars={0: 0})",
+                          "compose_(is_prime_with_gt_shared_vars={0: 0})"}
+    ),  
+    # ---
+    # -- twin prime conjecture --
+    "is_prime_minus_two": GroundTruthEntity(
+        canonical_name="is_prime_minus_two",
+        entity_type=EntityType.CONCEPT,
+        description='Result of adding two is prime',
+        computational_implementation=lambda n: is_prime(n+2),
+        discovered_names={"compose_(add_two_with_is_prime_output_to_input_map={0: 0})"}
+    ),
+    "is_twin_prime": GroundTruthEntity(
+        canonical_name="is_twin_prime",
+        entity_type=EntityType.CONCEPT,
+        description='n and n+2 is prime',
+        computational_implementation=lambda n: is_prime(n) and is_prime(n+2),
+        discovered_names={"compose_(is_prime_minus_two_with_is_prime_shared_vars={0: 0})",
+                          "compose_(is_prime_with_is_prime_minus_two_shared_vars={0: 0})"}
+    ),    
+    "gt_is_twin_prime": GroundTruthEntity(
+        canonical_name="gt_is_twin_prime",
+        entity_type=EntityType.CONCEPT,
+        description='n and n+2 is prime composed with gt',
+        computational_implementation=lambda m, n: m > n and is_prime(m) and is_prime(m+2),
+        discovered_names={"compose_(gt_with_is_twin_prime_shared_vars={0: 0})",
+                          "compose_(is_twin_prime_with_gt_shared_vars={0: 0})"}
+    ),    
+
+    # ---
+    "is_even_prime": GroundTruthEntity(
+        canonical_name="is_even_prime",
+        entity_type=EntityType.CONCEPT,
+        description='Is prime and even',
+        computational_implementation=lambda n: n == 2,
+        discovered_names={"compose_(is_even_with_is_prime_shared_vars={0: 0})",
+                          "compose_(is_prime_with_is_even_shared_vars={0: 0})"}
+    ),
+    # divides =========================================================================
+    # -- divides each other equals --
+    "divides_each_other": GroundTruthEntity(
+        canonical_name="divides_each_other",
+        entity_type=EntityType.CONCEPT,
+        description='a | b ^ b | a',
+        computational_implementation=lambda a, b: a == b,
+        discovered_names={"compose_(divides_with_divides_shared_vars={0: 1, 1: 0})",
+                          "compose_(divides_with_divides_shared_vars={1: 0, 0: 1})"}
+    ),
+    # --
+    # -- divisor leq multiple --
+    "divides_and_multiple_gt_zero": GroundTruthEntity(
+        canonical_name='divides_and_multiple_gt_zero',
+        entity_type=EntityType.CONCEPT,
+        description='n | m and m != 0',
+        computational_implementation=lambda a, b: a!=0 and b!=0 and b%a==0,
+        discovered_names={"compose_(divides_with_gt_zero_shared_vars={1: 0})"}
+    ),
+    "multiple_gt_zero_and_divides": GroundTruthEntity(
+        canonical_name="multiple_gt_zero_and_divides",
+        entity_type=EntityType.CONCEPT,
+        description='n | m and m != 0',
+        computational_implementation=lambda b, a: a!=0 and b!=0 and b%a==0,
+        discovered_names={"compose_(gt_zero_with_divides_shared_vars={0: 1})"}
+    ),
+    # ---
+    # -- common divisor two numbers --
+    "divides_both_numbers": GroundTruthEntity(
+        canonical_name="divides_both_numbers",
+        entity_type=EntityType.CONCEPT,
+        description='first arg divides both second and third arg',
+        computational_implementation=lambda x, y, z: x != 0 and y%x==0 and z%x==0,
+        discovered_names={"compose_(divides_with_divides_shared_vars={0: 0})"}
+    ),
+    "divides_sum_two_products": GroundTruthEntity(
+        canonical_name="divides_sum_two_products",
+        entity_type=EntityType.CONCEPT,
+        description='Sum the products of two pairs of numbers',
+        computational_implementation=lambda a,y,b,z,x: x != 0 and (a*y + b*z) % x == 0,
+        discovered_names={"compose_(sum_two_products_with_divides_output_to_input_map={0: 1})"}
+    ),
+    # ---
+
     # number calculations
     "gt_two_even": GroundTruthEntity(
         canonical_name="gt_two_even",

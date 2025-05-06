@@ -7,13 +7,6 @@ from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
 
 #TODO(Sabrina; 5/6): add implication patterns for equivalences
 NT_CONJECTURES = {
-    # Note(George; 3/24): geq_than and lt_than are just order swapped of args from leq_than and gt_than.
-    "equiv_geq_one_gt_zero": GroundTruthEntity(
-        canonical_name="equiv_geq_one_gt_zero",
-        entity_type=EntityType.CONJECTURE,
-        description="Equivalence conjecture between greater than or equal to one and greater than zero predicate",
-        discovered_names={"equiv_(geq_one_gt_zero)"}
-    ),
     "sum_of_evens_is_even": GroundTruthEntity(
         canonical_name='sum_of_evens_is_even',
         entity_type=EntityType.CONJECTURE,
@@ -39,19 +32,24 @@ NT_CONJECTURES = {
         canonical_name='forall_divides_reflexivity',
         entity_type=EntityType.CONJECTURE,
         description='Divides is reflexive for all n!=0',
-        discovered_names={"forall_(divides_reflexivity_indices_to_quantify_[0])"}
+        discovered_names={"forall_(divides_reflexivity_indices_to_quantify_[0])",
+                          "implies_(gt_zero_divides_reflexivity)"}
     ),
     "divisor_leq_multiple": GroundTruthEntity(
         canonical_name="divisor_leq_multiple",
         entity_type=EntityType.CONJECTURE,
         description='If x|y and y != 0, then x <= y',
-        discovered_names={"implies_(divides_and_multiple_gt_zero_leq)"}
+        discovered_names={"implies_(divides_and_multiple_gt_zero_leq)",
+                          "implies_(multiple_gt_zero_and_divides_geq)"}
     ),
     "common_divisor_two_numbers": GroundTruthEntity(
         canonical_name="common_divisor_two_numbers",
         entity_type=EntityType.CONJECTURE,
         description='if x | y and x | z then x | ay + bz for all ints a and b',
-        discovered_names={"forall_(divides_both_numbers_with_divides_sum_two_products_indices_to_map_{0: 4, 1: 1, 2: 3}_indices_to_quantify_[0, 1, 2, 3, 4])"}
+        discovered_names={"forall_(divides_both_numbers_with_divides_sum_two_products_indices_to_map_{0: 4, 1: 1, 2: 3}_indices_to_quantify_[0, 1, 2, 3, 4])",
+                          "forall_(divides_both_numbers_with_divides_sum_two_products_indices_to_map_{0: 4, 1: 0, 2: 3}_indices_to_quantify_[0, 1, 2, 3, 4])",
+                          "forall_(divides_both_numbers_with_divides_sum_two_products_indices_to_map_{0: 4, 1: 1, 2: 2}_indices_to_quantify_[0, 1, 2, 3, 4])",
+                          "forall_(divides_both_numbers_with_divides_sum_two_products_indices_to_map_{0: 4, 1: 0, 2: 2}_indices_to_quantify_[0, 1, 2, 3, 4])",}
     ),
     "no_prime_square": GroundTruthEntity(
         canonical_name="no_prime_square",
@@ -117,5 +115,19 @@ NT_PRED_ALWAYS_TRUE={
         description='n | n',
         computational_implementation=lambda a: a != 0,
         discovered_names={"matched_(divides_indices_[0, 1])"}
-    )
+    ),
+    "exists_gt_is_prime": GroundTruthEntity(
+        canonical_name="exists_gt_is_prime",
+        entity_type=EntityType.CONCEPT,
+        description='there exists a s.t. a > b and a is prime',
+        computational_implementation=lambda m: True,
+        discovered_names={"exists_(gt_is_prime_indices_[0])"}
+    ),  
+    "exists_gt_is_twin_prime": GroundTruthEntity(
+        canonical_name="exists_gt_is_twin_prime",
+        entity_type=EntityType.CONCEPT,
+        description='exists n > arg s.t. n and n+2 is prime composed with gt',
+        computational_implementation=lambda m:True,
+        discovered_names={"exists_(gt_is_twin_prime_indices_[0])"}
+    ),     
 }
