@@ -336,7 +336,7 @@ class ForallRule(ProductionRule):
         while len(sampled_list) < NUM_PARAMETERIZATIONS:
             attempts += 1
             if attempts > max_sampling_attempts:
-                print(f"Warning: Exceeded maximum sampling attempts ({max_sampling_attempts}). Returning {len(sampled_list)} samples.")
+                # print(f"Warning: Exceeded maximum sampling attempts ({max_sampling_attempts}). Returning {len(sampled_list)} samples.")
                 break # Safety break
 
             # 1. Choose mapping size 'k' based on weights
