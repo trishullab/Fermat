@@ -245,12 +245,12 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         discovered_names={'exists_(sum_of_even_odd_indices_[0, 1])',
                           'exists_(sum_of_odd_even_indices_[0, 1])'}
     ),
-    "divides_and_multiple_ne_zero": GroundTruthEntity(
-        canonical_name='divides_and_multiple_ne_zero',
+    "divides_and_multiple_gt_zero": GroundTruthEntity(
+        canonical_name='divides_and_multiple_gt_zero',
         entity_type=EntityType.CONCEPT,
         description='n | m and m != 0',
         computational_implementation=lambda a, b: a!=0 and b!=0 and b%a==0,
-        discovered_names={"compose_(divides_with_ne_zero_shared_vars={1: 0})"}
+        discovered_names={"compose_(divides_with_gt_zero_shared_vars={1: 0})"}
     ),
     "divides_both_numbers": GroundTruthEntity(
         canonical_name="divides_both_numbers",
@@ -307,7 +307,7 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
     "division_algo_condition": GroundTruthEntity(
         canonical_name="division_algo_condition",
         entity_type=EntityType.CONCEPT,
-        description='aq +r = b ^ r < a',
+        description='aq +r = b and r < a',
         computational_implementation=lambda a, q,r, b: a*q + r == b and r <a,
         discovered_names={"compose_(is_product_add_with_lt_shared_vars={0: 1, 2: 0})"}
     ),
@@ -339,6 +339,20 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
       computational_implementation=lambda a,n,b,c: a**n == b**n + c**n and n>2,
       discovered_names={"compose_(gt_two_with_sum_two_powers_eq_power_match_exp_shared_vars={0: 1})"}
     ),
+    "gt_is_prime": GroundTruthEntity(
+        canonical_name="gt_is_prime",
+        entity_type=EntityType.CONCEPT,
+        description='a > b and a is prime',
+        computational_implementation=lambda a, b: a > b and is_prime(a),
+        discovered_names={"compose_(gt_with_is_prime_shared_vars={0: 0})"}
+    ),
+    "exists_gt_is_prime": GroundTruthEntity(
+        canonical_name="exists_gt_is_prime",
+        entity_type=EntityType.CONCEPT,
+        description='there exists a s.t. a > b and a is prime',
+        computational_implementation=True,
+        discovered_names={"exists_(gt_is_prime_indices_[0])"}
+    ),     
     "is_prime_minus_two": GroundTruthEntity(
         canonical_name="is_prime_minus_two",
         entity_type=EntityType.CONCEPT,
@@ -361,8 +375,106 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda m, n: m > n and is_prime(n) and is_prime(n+2),
         discovered_names={"compose_(gt_with_is_twin_prime_shared_vars={0: 0})"}
     ),    
-
-
+    "exists_gt_is_twin_prime": GroundTruthEntity(
+        canonical_name="exists_gt_is_twin_prime",
+        entity_type=EntityType.CONCEPT,
+        description='n and n+2 is prime composed with gt',
+        computational_implementation=True,
+        discovered_names={"exists_(gt_is_twin_prime_indices_[0])"}
+    ), 
+    "lt_double": GroundTruthEntity(
+        canonical_name="lt_double",
+        entity_type=EntityType.CONCEPT,
+        description='Less than double of second input',
+        computational_implementation=lambda a, b: a < 2*b,
+        discovered_names={"compose_(double_with_lt_output_to_input_map={0: 1})"}
+    ),
+    "gt_and_lt_double": GroundTruthEntity(
+        canonical_name="gt_and_lt_double",
+        entity_type=EntityType.CONCEPT,
+        description='a < b < 2*a',
+        computational_implementation=lambda a, b: a < b and b < 2*a,
+        discovered_names={"compose_(gt_with_lt_double_shared_vars={0: 0, 1: 1})"}
+    ),
+    "is_prime_gt_and_lt_double": GroundTruthEntity(
+        canonical_name="is_prime_gt_and_lt_double",
+        entity_type=EntityType.CONCEPT,
+        description='a < b < 2*a and b is prime',
+        computational_implementation=lambda a, b: is_prime(a) and b < a and b < 2*a, #Note(Sabrina; 5/5): compose switches order
+        discovered_names={"compose_(is_prime_with_gt_and_lt_double_shared_vars={0: 1})"}
+    ),
+    "bertrand_postulate_q": GroundTruthEntity(
+        canonical_name="bertrand_postulate_q",
+        entity_type=EntityType.CONCEPT,
+        description='exists b s.t. a < b < 2*a and b is prime',
+        computational_implementation=lambda a: a > 1,
+        discovered_names={"exists_(is_prime_gt_and_lt_double_indices_[0])"}
+    ),
+    "eq_sum": GroundTruthEntity(
+        canonical_name="eq_sum",
+        entity_type=EntityType.CONCEPT,
+        description='a + b == c',
+        computational_implementation=lambda a,b,c: a+b==c,
+        discovered_names={"compose_(add_with_eq_output_to_input_map={0: 0})",
+                         "compose_(add_with_eq_output_to_input_map={0: 1})" }
+    ),
+    "eq_sum_prime_summand1": GroundTruthEntity(
+        canonical_name="eq_sum_prime_summand1",
+        entity_type=EntityType.CONCEPT,
+        description='a + b == c and a is prime',
+        computational_implementation=lambda a, b,c: is_prime(a) and a+b==c,
+        discovered_names={"compose_(is_prime_with_eq_sum_shared_vars={0: 0})",
+                          "compose_(is_prime_with_eq_sum_shared_vars={0: 1})"}
+    ),
+    "eq_sum_of_primes": GroundTruthEntity(
+        canonical_name="eq_sum_of_primes",
+        entity_type=EntityType.CONCEPT,
+        description='a + b == c and a and b are prime',
+        computational_implementation=lambda a,b,c: is_prime(a) and is_prime(b) and a+b==c,
+        discovered_names={"compose_(is_prime_with_eq_sum_prime_summand1_shared_vars={0: 1})"}
+    ),
+    "goldbach_strong_q": GroundTruthEntity(
+        canonical_name="goldbach_strong_q",
+        entity_type=EntityType.CONCEPT,
+        description='for a given number there exists two primes that sum to it',
+        computational_implementation=lambda a: a % 2 == 0, #Note(Sabrina; 5/5) 
+        discovered_names={"exists_(eq_sum_of_primes_indices_[0, 1])"}
+    ),
+    "lt_add_one_square": GroundTruthEntity(
+        canonical_name="lt_add_one_square",
+        entity_type=EntityType.CONCEPT,
+        description='less than add one and square of arg',
+        computational_implementation=lambda a, b: b < (a+1)**2,
+        discovered_names={"compose_(add_one_square_with_lt_output_to_input_map={0: 1})"}
+    ),
+    "gt_square": GroundTruthEntity(
+        canonical_name="gt_square",
+        entity_type=EntityType.CONCEPT,
+        description='greater than square of arg',
+        computational_implementation=lambda a, b: b > a**2,
+        discovered_names={"compose_(square_with_gt_output_to_input_map={0: 1})"}
+    ),
+    "gt_square_lt_add_one_square": GroundTruthEntity(
+        canonical_name="gt_square_lt_add_one_square",
+        entity_type=EntityType.CONCEPT,
+        description='greater than square of arg and less than square of arg + 1',
+        computational_implementation=lambda a, b: b > a**2 and b < (a+1)**2,
+        discovered_names={"compose_(gt_square_with_lt_add_one_square_shared_vars={0: 0, 1: 1})"}
+    ),        
+    "is_prime_gt_square_lt_add_one_square": GroundTruthEntity(
+        canonical_name="is_prime_gt_square_lt_add_one_square",
+        entity_type=EntityType.CONCEPT,
+        description='is prime, greater than square of arg and less than square of arg + 1',
+        computational_implementation=lambda b,a: b > a**2 and b < (a+1)**2 and is_prime(b),
+        discovered_names={"compose_(is_prime_with_gt_square_lt_add_one_square_shared_vars={0: 1})"}
+    ),
+    "legendre_conjecture_q": GroundTruthEntity(
+        canonical_name="legendre_conjecture_q",
+        entity_type=EntityType.CONCEPT,
+        description='exists p is prime, greater than square of arg and less than square of arg + 1',
+        computational_implementation=True,
+        discovered_names={"exists_(is_prime_gt_square_lt_add_one_square_indices_[0])"}
+    ),
 }
 
 NT_NUMBERS: Dict[str, GroundTruthEntity] = {
@@ -373,15 +485,6 @@ NT_NUMBERS: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a: a == 0,
         discovered_names={"specialized_(leq_at_1_to_zero)", "specialized_(eq_at_0_to_zero)",
                           "specialized_(eq_at_1_to_zero)"}
-    ),
-    "ne_zero": GroundTruthEntity(
-        canonical_name="ne_zero",
-        entity_type=EntityType.CONCEPT,
-        description="Greater than zero predicate",
-        computational_implementation=lambda a: a > 0,
-        discovered_names={"specialized_(gt_at_1_to_zero)",
-                          "not_(eq_zero)", "specialized_(ne_at_0_to_zero)",
-                          "specialized_(ne_at_1_to_zero)"}
     ),
     "one": GroundTruthEntity(
         canonical_name="one",

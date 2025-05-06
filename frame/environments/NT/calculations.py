@@ -121,7 +121,14 @@ NT_CALCULATIONS = {
         computational_implementation=lambda a, b: a*2 + 1 + b*2 ,
         discovered_names={'compose_(double_add_one_with_add_with_doubled_summand2_output_to_input_map={0: 0})',
                           'compose_(double_with_add_with_doubled_incr_summand1_output_to_input_map={0: 1})'}
-    ),      
+    ),
+    "add_one_square": GroundTruthEntity(
+        canonical_name="add_one_square",
+        entity_type=EntityType.CONCEPT,
+        description='add one then square',
+        computational_implementation=lambda a: (a+1)**2,
+        discovered_names={"compose_(add_one_with_square_output_to_input_map={0: 0})"}
+    )      
 }
 
 NT_PREDICATE_CALCULATIONS = {
@@ -131,13 +138,6 @@ NT_PREDICATE_CALCULATIONS = {
         description='Less than or equal to one',
         computational_implementation=lambda a: a <= 1,
         discovered_names={"specialized_(leq_at_1_to_one)"}
-    ),
-    "geq_one": GroundTruthEntity(
-        canonical_name="geq_one",
-        entity_type=EntityType.CONCEPT,
-        description="Greater than or equal to one predicate",
-        computational_implementation=lambda a: a >= 1,
-        discovered_names={"specialized_(leq_at_0_to_one)"}
     ),
     "geq_zero": GroundTruthEntity(
         canonical_name="geq_zero",
@@ -153,6 +153,16 @@ NT_PREDICATE_CALCULATIONS = {
         computational_implementation=lambda a: a >= 2,
         discovered_names={"specialized_(leq_at_0_to_two)"}
     ),
+    "gt_zero": GroundTruthEntity(
+        canonical_name="gt_zero",
+        entity_type=EntityType.CONCEPT,
+        description="Greater than zero predicate / positive",
+        computational_implementation=lambda a: a > 1,
+        discovered_names={"specialized_(gt_at_1_to_zero)",
+                          "specialized_(leq_at_0_to_one)",
+                          "not_(eq_zero)", "specialized_(ne_at_0_to_zero)",
+                          "specialized_(ne_at_1_to_zero)"}
+    ),
     "gt_one": GroundTruthEntity(
         canonical_name="gt_one",
         entity_type=EntityType.CONCEPT,
@@ -166,6 +176,14 @@ NT_PREDICATE_CALCULATIONS = {
         description="Greater than two predicate",
         computational_implementation=lambda a: a > 2,
         discovered_names={"specialized_(gt_at_1_to_two)"}
+    ),
+    "gt_two_even": GroundTruthEntity(
+        canonical_name="gt_two_even",
+        entity_type=EntityType.CONCEPT,
+        description='is even number greater than two',
+        computational_implementation=lambda a: a > 2 and a % 2 == 0,
+        discovered_names={"compose_(gt_two_with_is_even_shared_vars={0: 0})",
+                          "compose_(is_even_with_gt_two_shared_vars={0: 0})"}
     ),
     "is_0_mod_3": GroundTruthEntity(
         canonical_name="is_0_mod_3",
