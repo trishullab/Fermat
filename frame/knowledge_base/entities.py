@@ -1405,7 +1405,7 @@ class ExampleCollection:
         self,
         example: Example,
         verify_fn: Optional[Callable] = None,
-        override: bool = False,
+        override: bool = False, # should be used only for examples synthesized by a proof mechanism.
         # Add capability flags directly to the signature
         can_add_examples_flag: bool = True, 
         can_add_nonexamples_flag: bool = True
@@ -1439,14 +1439,39 @@ class ExampleCollection:
                 self._warned_duplicates.add(example)
             return
 
-        # --- Start Modification for Verification Timeout ---
-        # If verification function provided and override is False, verify the example
+        # --- Start Corrected Logic (respecting flags, bypassing full verification) ---
+        if override:
+            # If override is True, add directly without checking capability flags or detailed verification.
+            target_set.add(example)
+            return
+
+        # If not overriding, check capability flags before deciding to add.
+        if example.is_example:
+            if not can_add_examples_flag:
+                logger.warning(
+                    f"Attempted to add example {example.value} but can_add_examples_flag is False. Example not added."
+                )
+                return # Do not add if capability flag is false
+            # If flag is True, proceed to add (computational verification below is bypassed).
+        else: # This is a non-example
+            if not can_add_nonexamples_flag:
+                logger.warning(
+                    f"Attempted to add nonexample {example.value} but can_add_nonexamples_flag is False. Nonexample not added."
+                )
+                return # Do not add if capability flag is false
+            # If flag is True, proceed to add (computational verification below is bypassed).
+
+        # If we reached here, either override was true, OR capability flags permitted addition.
+        # The detailed computational verification logic using verify_fn remains bypassed below.
+        target_set.add(example)
+
+        # --- Original Verification Logic (Currently Bypassed) ---
         # NOTE: Verification logic is currently bypassed (commented out) as per user request.
         # TODO(George; 5/6): REINTRODUCE AFTER ANY RULE CHANGES.
         # This assumes verification failures themselves are not the source of hangs, 
         # but rather the verification *process* timing out or leaving rogue threads.
         # Re-enable if correctness issues arise due to lack of verification.
-        # if verify_fn is not None and not override:
+        # if verify_fn is not None and not override: # 'not override' is implicitly handled by logic above
             # Get value(s) to pass to verify_fn
             # Assuming verify_fn takes the same structure as the concept implementation
             # example_value = example.value
@@ -1591,10 +1616,10 @@ class ExampleCollection:
             #         target_set.add(example)
 
         # else:
-            # No verification needed (no verify_fn or override=True) 
-            # OR verification was bypassed above. Add directly to the target set.
-        target_set.add(example)
-        # --- End Modification ---
+        #     # No verification needed (no verify_fn or override=True) 
+        #     # OR verification was bypassed above. Add directly to the target set.
+        #     target_set.add(example) # This line is redundant if the logic above correctly adds to target_set
+        # --- End Corrected Logic ---
 
     def remove(self, example: Example) -> bool:
         """
