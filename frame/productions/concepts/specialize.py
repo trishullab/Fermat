@@ -591,17 +591,8 @@ class SpecializeRule(ProductionRule):
                 except ValueError:
                     continue
             else:
-                # For input specialization, examples that don't match become nonexamples
-                # Remove the specialized argument
-                new_args.pop(index_to_specialize)
-
-                # Add as nonexample
-                try:
-                    if new_args:  # If there are still arguments left
-                        new_concept.add_nonexample(tuple(new_args))
-                except ValueError:
-                    continue
-                # add non example
+                pass
+                # old logic at this point was flawed.
         # Transform negative examples (if available)
         if hasattr(concept.examples, "get_nonexamples"):
             for ex in concept.examples.get_nonexamples():
