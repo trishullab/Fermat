@@ -41,13 +41,13 @@ NT_CONJECTURES = {
         canonical_name="divisor_leq_multiple",
         entity_type=EntityType.CONJECTURE,
         description='If x|y and y != 0, then x <= y',
-        discovered_names={"implies_(divides_and_multiple_ne_zero_leq)"}
+        discovered_names={"implies_(divides_and_multiple_gt_zero_leq)"}
     ),
     "common_divisor_two_numbers": GroundTruthEntity(
         canonical_name="common_divisor_two_numbers",
         entity_type=EntityType.CONJECTURE,
         description='if x | y and x | z then x | ay + bz for all ints a and b',
-        discovered_names={"forall_(divides_both_numbers_then_divides_sum_two_products_indices_to_map_{0: 4, 1: 1, 2: 3}_indices_to_quantify_[0, 2])"}
+        discovered_names={"forall_(divides_both_numbers_with_divides_sum_two_products_indices_to_map_{0: 4, 1: 1, 2: 3}_indices_to_quantify_[0, 1, 2, 3, 4])"}
     ),
     "no_prime_square": GroundTruthEntity(
         canonical_name="no_prime_square",
@@ -67,12 +67,36 @@ NT_CONJECTURES = {
         description='No three pos ints a, b, c satisfy a^n + b^n = c^n for n > 2',
         discovered_names={"no_(fermats_last_thm_pred)"}
     ),
+    "infinitely_many_primes": GroundTruthEntity(
+        canonical_name="infinitely_many_primes",
+        entity_type=EntityType.CONJECTURE,
+        description='There exist infinitely many primes',
+        discovered_names={"forall_(exists_gt_is_prime_indices_to_quantify_[0])"}
+    ),  
     "twin_primes_conjecture": GroundTruthEntity(
         canonical_name="twin_primes_conjecture",
         entity_type=EntityType.CONJECTURE,
         description='There exist infinitely many twin primes',
-        discovered_names={"forall_(exists_(gt_is_twin_prime_indices_[0])_indices_to_quantify_[0])"}
-    ),    
+        discovered_names={"forall_(exists_gt_is_twin_prime_indices_to_quantify_[0])"}
+    ),  
+    "bertrand_postulate": GroundTruthEntity(
+        canonical_name="bertrand_postulate",
+        entity_type=EntityType.CONJECTURE,
+        description='there exists prime p for all n > 1 s.t. n < p < 2n',
+        discovered_names={"forall_(gt_one_with_bertrand_postulate_q_indices_to_map_{0: 0}_indices_to_quantify_[0])"}
+    ),
+    "goldbach_strong": GroundTruthEntity(
+        canonical_name="goldbach_strong",
+        entity_type=EntityType.CONJECTURE,
+        description='every even natural > 2 is sum of two primes',
+        discovered_names={"forall_(gt_two_even_with_goldbach_strong_q_indices_to_map_{0: 0}_indices_to_quantify_[0])"}
+    ),
+    "legendre_conjecture": GroundTruthEntity(
+        canonical_name="legendre_conjecture",
+        entity_type=EntityType.CONJECTURE,
+        description='there is a prime number p between n^2 and (n+1)^2 for all n',
+        discovered_names={"forall_(gt_zero_with_legendre_conjecture_q_indices_to_map_{0: 0}_indices_to_quantify_[0])"}
+    )
 }
 
 NT_PRED_ALWAYS_TRUE={
