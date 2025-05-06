@@ -7,6 +7,12 @@ import asyncio
 import time
 from omegaconf import OmegaConf
 
+# Import timeout exception
+from asyncio import TimeoutError as AsyncTimeoutError
+
+# Default timeout for LLM API calls in seconds
+DEFAULT_LLM_API_TIMEOUT = 60.0
+
 @dataclass
 class Message:
     role: str
@@ -36,6 +42,18 @@ class LLMCaller:
         self.secrets_dir = os.path.join(os.path.dirname(project_root), secrets_dir)
         self.model_config = model_config
         
+        # Get timeout from config or use default
+        # Access timeout from model_config if it exists
+        self.request_timeout = DEFAULT_LLM_API_TIMEOUT # Default
+        if self.model_config and hasattr(self.model_config, 'request_timeout'):
+            config_timeout = self.model_config.request_timeout
+            if isinstance(config_timeout, (int, float)) and config_timeout > 0:
+                self.request_timeout = float(config_timeout)
+            else:
+                self.logger.warning(f"Invalid request_timeout in model_config: {config_timeout}. Using default {self.request_timeout}s.")
+        
+        self.logger.info(f"LLMCaller initialized with request timeout: {self.request_timeout} seconds")
+
         # Initialize API keys from secrets directory
         self._init_api_keys()
         
@@ -67,14 +85,24 @@ class LLMCaller:
         max_tokens: Optional[int] = None,
         system_prompt: Optional[str] = None,
         n: int = 1,
+        request_timeout: Optional[float] = None,
         **kwargs
     ) -> Dict[str, Any]:
-        """Call OpenAI API with conversation history"""
+        """Call OpenAI API with conversation history and timeout"""
         try:
             from openai import AsyncOpenAI
             
-            # Create client instance
-            client = AsyncOpenAI(api_key=self.openai_key)
+            # Determine the timeout for this specific call
+            # Priority: passed argument > instance default
+            timeout_duration = request_timeout if request_timeout is not None else self.request_timeout
+            if self.logger:
+                self.logger.debug(f"Using timeout duration: {timeout_duration}s for API call to model {model}")
+
+            # Create client instance with timeout
+            client = AsyncOpenAI(
+                api_key=self.openai_key,
+                timeout=timeout_duration # Pass timeout to the client
+            )
             
             conv = self.get_or_create_conversation(conversation_id)
             conv.add_message("user", prompt)
@@ -111,6 +139,11 @@ class LLMCaller:
                 self.logger.info(f"Successfully called OpenAI API with model {model}")
             
             return response
+        except AsyncTimeoutError: # Catch the specific timeout error from asyncio/openai
+            if self.logger:
+                self.logger.error(f"OpenAI API call timed out after {timeout_duration} seconds (model: {model}).")
+            # Re-raise or return a specific indicator? Re-raising for now.
+            raise # Allows callers to handle the timeout specifically
         except Exception as e:
             if self.logger:
                 self.logger.error(f"Error calling OpenAI API: {e}")
@@ -126,7 +159,8 @@ class LLMCaller:
         top_p: Optional[float] = None,
         system_prompt: Optional[str] = None,
         model_config_override: Optional[Union[DictConfig, Dict]] = None,
-        n: int = 1
+        n: int = 1,
+        request_timeout: Optional[float] = None
     ) -> Dict[str, Any]:
         """Generic method to call OpenAI model, handling config and overrides."""
         # Determine final parameters, layering: defaults -> self.model_config -> model_config_override
@@ -149,6 +183,7 @@ class LLMCaller:
             final_params['top_p'] = getattr(base_config, 'top_p', final_params['top_p'])
             final_system_prompt = getattr(base_config, 'system_prompt', final_system_prompt)
             final_params['n'] = getattr(base_config, 'n', final_params['n']) # Apply n from base config
+            # Note: Timeout is handled via self.request_timeout by default, but can be overridden below
             
         # Layer 2: Apply model_config_override if present
         if model_config_override:
@@ -167,6 +202,8 @@ class LLMCaller:
                 # Note: system_prompt override is usually handled by passing it directly, but could be added here if needed
                 # final_system_prompt = override_dict.get('system_prompt', final_system_prompt)
                 final_params['n'] = override_dict.get('n', final_params['n']) # Apply n from override
+                # Allow overriding the request timeout via override config
+                request_timeout = override_dict.get('request_timeout', request_timeout)
             else:
                 self.logger.warning(f"Could not convert model_config_override to dict. Type: {type(override_dict)}. Ignoring override.")
 
@@ -182,6 +219,7 @@ class LLMCaller:
             conversation_id=conversation_id,
             prompt=prompt,
             system_prompt=final_system_prompt, 
+            request_timeout=request_timeout, # Pass the final timeout value
             **call_openai_args 
         )
          

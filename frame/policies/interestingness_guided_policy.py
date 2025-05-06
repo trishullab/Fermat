@@ -58,7 +58,6 @@ import sys
 import functools  # Added import for functools
 import traceback
 import copy  # Add import for deepcopy
-import concurrent.futures
 import time
 
 from frame.policies.base import Policy
@@ -674,49 +673,38 @@ class InterestingnessGuidedPolicy(Policy):
             finally:
                 pass # Need at least finally or except
 
-        # Use ThreadPoolExecutor for parallel simulation
-        # Use the simulation_limit strictly as the number of workers
-        num_workers = self.simulation_limit
-        
-        logger.debug(f"Starting parallel simulations with {num_workers} workers for {len(actions_to_simulate)} actions.")
-        
-        # --- Time the simulation phase ---
+        # --- Run simulations sequentially ---
+        logger.debug(f"Starting sequential simulation for {len(actions_to_simulate)} actions.")
         start_time = time.monotonic()
-        # --- End timing setup ---
 
-        futures = []
-        # Using ThreadPoolExecutor for I/O bound or tasks releasing GIL.
-        # Note: Deepcopying large environments might be CPU-intensive and affected by GIL.
-        # ProcessPoolExecutor could be faster if env is picklable, but adds overhead.
-        with concurrent.futures.ThreadPoolExecutor(max_workers=num_workers) as executor:
-            # Submit all simulation tasks
-            future_to_action = {executor.submit(_simulate_single_action, action): action for action in actions_to_simulate}
+        for action in actions_to_simulate:
+            try:
+                # Simulate the action directly
+                result_action, score = _simulate_single_action(action)
 
-            # Collect results as they complete
-            for future in concurrent.futures.as_completed(future_to_action):
-                action_key = future_to_action[future]
-                try:
-                    # Get the result tuple (action, score_or_none)
-                    result_action, score = future.result()
-                    # Ensure the result corresponds to the correct action and score is valid
-                    if result_action == action_key and score is not None:
-                         # Check score is finite
-                        if np.isfinite(score):
-                            simulated_results.append((action_key, score))
-                        else:
-                            logger.warning(f"Simulation for action {action_key} resulted in non-finite score: {score}. Excluding.")
-                except Exception as exc:
-                    # Log exceptions raised by the _simulate_single_action task itself
-                    logger.error(f'Action {action_key} generated an exception during simulation task execution: {exc}')
-                    # Optionally log traceback: logger.error(traceback.format_exc())
+                # Ensure the result corresponds to the correct action and score is valid
+                if result_action == action and score is not None:
+                    # Check score is finite
+                    if np.isfinite(score):
+                        simulated_results.append((action, score))
+                    else:
+                        logger.warning(f"Simulation for action {action} resulted in non-finite score: {score}. Excluding.")
+                # No need to check result_action == action if called sequentially, but keep score check
+                elif score is None:
+                     # _simulate_single_action already logs reasons for returning None score
+                     pass
+
+            except Exception as exc:
+                # Log exceptions raised by the _simulate_single_action task itself
+                logger.error(f'Action {action} generated an exception during sequential simulation: {exc}', exc_info=True)
 
         # --- Calculate and log duration ---
         end_time = time.monotonic()
         duration = end_time - start_time
-        logger.info(f"Simulated {len(actions_to_simulate)} actions in {duration:.2f} seconds.")
+        logger.info(f"Simulated {len(actions_to_simulate)} actions sequentially in {duration:.2f} seconds.")
         # --- End duration logging ---
 
-        logger.debug(f"Finished simulations. Collected {len(simulated_results)} successful finite results.")
+        logger.debug(f"Finished sequential simulations. Collected {len(simulated_results)} successful finite results.")
 
         # If we encountered type errors and have no valid results, raise the error
         if has_type_error and not simulated_results:

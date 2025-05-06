@@ -752,49 +752,78 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                     episode_logger.info(f"Reached maximum number of steps ({max_steps})")
                     break
             
-            # Save final graph for this episode
-            timestamp = get_timestamp()
-            final_graph_path = os.path.join(episode_dirs['graphs_dir'], f"final_graph_{timestamp}.pkl")
-            
-            try:
-                graph.save(final_graph_path)
-                episode_logger.info(f"Episode graph saved to {final_graph_path}")
-            except Exception as e:
-                episode_logger.error(f"Failed to save episode graph: {e}")
-                final_graph_path = None
-            
-            # Generate visualizations for this episode if under step threshold
-            try:
-                if save_visualizations and (visualization_step_threshold is None or step < visualization_step_threshold):
-                    episode_logger.info("Generating visualizations...")
-                    generate_visualizations(
-                        graph,
-                        episode_dirs['viz_dir'],
-                        timestamp,
-                        episode_logger
-                    )
-                    episode_logger.info(f"Visualizations saved to {episode_dirs['viz_dir']}")
-                elif save_visualizations:
-                    episode_logger.info(f"Skipping visualizations - episode steps ({step}) exceeded threshold ({visualization_step_threshold})")
-            except Exception as e:
-                episode_logger.error(f"Failed to generate visualizations: {e}")
-            
+            # --- Post-Loop Processing ---
+            final_graph_path = None # Initialize as None
+
+            if worker_internally_timed_out:
+                episode_logger.warning("Internal timeout reached. Skipping graph save and visualizations.")
+            else:
+                # Save final graph for this episode (only if not timed out)
+                timestamp = get_timestamp()
+                final_graph_path = os.path.join(episode_dirs['graphs_dir'], f"final_graph_{timestamp}.pkl")
+                try:
+                    episode_logger.info("Attempting to save final graph...")
+                    graph.save(final_graph_path)
+                    episode_logger.info(f"Episode graph saved to {final_graph_path}")
+                except Exception as e:
+                    episode_logger.error(f"Failed to save episode graph: {e}", exc_info=True)
+                    final_graph_path = None # Set to None if saving failed
+
+                # Generate visualizations for this episode if under step threshold (only if not timed out)
+                # --- Add Timeout for Visualization ---
+                viz_executor = None
+                try:
+                    if save_visualizations and (visualization_step_threshold is None or step < visualization_step_threshold):
+                        episode_logger.info("Attempting to generate visualizations (5s timeout)...")
+                        viz_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+                        future = viz_executor.submit(
+                            generate_visualizations,
+                            graph,
+                            episode_dirs['viz_dir'],
+                            timestamp,
+                            episode_logger
+                        )
+                        try:
+                            future.result(timeout=5.0) # 5 second timeout
+                            episode_logger.info(f"Visualizations saved to {episode_dirs['viz_dir']}")
+                        except FuturesTimeoutError:
+                             episode_logger.error("Visualization generation timed out after 5 seconds.")
+                             if future: future.cancel() # Attempt to cancel
+                        except Exception as viz_err_inner:
+                             episode_logger.error(f"Visualization generation failed internally: {viz_err_inner}", exc_info=True)
+
+                    elif save_visualizations:
+                        episode_logger.info(f"Skipping visualizations - episode steps ({step}) exceeded threshold ({visualization_step_threshold})")
+                except Exception as viz_setup_err:
+                    # Catch errors during setup/submission, less likely
+                    episode_logger.error(f"Error setting up visualization generation: {viz_setup_err}", exc_info=True)
+                finally:
+                    if viz_executor:
+                        viz_executor.shutdown(wait=False) # Ensure executor is cleaned up
+                # --- End Timeout for Visualization ---
+
             # Log episode statistics
             episode_logger.info(f"Episode {episode_num} finished with reward: {episode_reward}")
             episode_logger.info(f"Successful steps: {successful_steps}")
             episode_logger.info(f"Failed steps: {failed_steps}")
             episode_logger.info(f"No new entity steps: {no_new_entity_steps}")
-            
-            # Close environment
-            if hasattr(env, 'close'):
-                env.close()
+
+            # Close environment (with error handling)
+            try:
+                if hasattr(env, 'close'):
+                    episode_logger.info("Attempting to close environment...")
+                    env.close()
+                    episode_logger.info("Environment closed.")
+            except Exception as e:
+                 episode_logger.error(f"Error closing environment: {e}", exc_info=True)
 
             # Calculate and log duration
             end_time = time.time()
             duration = end_time - start_time
             episode_logger.info(f"Episode {episode_num} (PID: {worker_pid}) duration: {duration:.2f} seconds")
             
-            # Extract top entity names for reporting
+            # Extract top entity names for reporting (with error handling)
+            top_entity_names = []
             try:
                 # Get the top 5 most interesting entities if available
                 top_entities = []
@@ -807,18 +836,23 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                 
                 top_entity_names = [entity.name if hasattr(entity, 'name') else str(entity) for entity in top_entities]
             except Exception as e:
-                episode_logger.error(f"Error getting top entities: {e}")
-                top_entity_names = []
-            
-            # --- Add timeout stats to results --- 
+                episode_logger.error(f"Error getting top entities: {e}", exc_info=True)
+
+            # --- Get final timeout stats --- 
             final_timeout_count = env.timeout_count if hasattr(env, 'timeout_count') else 0
             final_total_steps = step # Total steps taken in the episode
-            # --- End Add timeout stats --- 
-            
-            # --- Handle Internal Worker Timeout Return --- 
+            final_timed_out_rules = {}
+            if hasattr(env, 'timed_out_rules'):
+                 try:
+                      final_timed_out_rules = env.timed_out_rules.copy()
+                 except Exception as copy_err:
+                      episode_logger.error(f"Error copying timed_out_rules: {copy_err}")
+            # --- End get timeout stats --- 
+
+            # Return results based on whether it was an internal timeout or normal completion
             if worker_internally_timed_out:
-                # Ensure logs are flushed before returning
-                logging.shutdown()
+                # Ensure logs are flushed before returning if possible (might still hang in finally)
+                # logging.shutdown() # Avoid calling shutdown here, let the finally block handle cleanup
                 return {
                     "episode_num": episode_num,
                     "reward": episode_reward, # Return reward accumulated so far
@@ -829,12 +863,12 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                     "successful_steps": successful_steps,
                     "failed_steps": failed_steps,
                     "no_new_entity_steps": no_new_entity_steps,
-                    "duration_seconds": time.time() - start_time,
-                    "final_graph_path": None, # Graph saving might be inconsistent
-                    "top_entity_names": [], # Cannot reliably determine top entities
+                    "duration_seconds": time.time() - start_time, # Use current time for duration
+                    "final_graph_path": None, # Graph saving skipped
+                    "top_entity_names": top_entity_names, # Still try to report entities found
                     "timeout_stats": {
-                        'total_timeouts': env.timeout_count,
-                        'timed_out_rules': env.timed_out_rules.copy()
+                        'total_timeouts': final_timeout_count,
+                        'timed_out_rules': final_timed_out_rules
                     },
                     # Include directory info for potential partial logs/checkpoints
                     "episode_dir": episode_dirs["episode_dir"],
@@ -843,40 +877,59 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                     "viz_dir": episode_dirs["viz_dir"],
                     "checkpoints_dir": episode_dirs["checkpoints_dir"]
                 }
-            # --- End Internal Worker Timeout Return ---
-
-            # Return results for normal completion
-            return {
-                "episode_num": episode_num,
-                "reward": episode_reward,
-                "status": "completed",
-                "total_steps": final_total_steps, # Include total steps
-                "timeout_count": final_timeout_count, # Include timeout count
-                "successful_steps": successful_steps,
-                "failed_steps": failed_steps,
-                "no_new_entity_steps": no_new_entity_steps,
-                "duration_seconds": duration, # Add duration
-                "final_graph_path": final_graph_path,
-                "top_entity_names": top_entity_names,
-                "timeout_stats": {
-                    'total_timeouts': env.timeout_count, # Use value from env directly
-                    'timed_out_rules': env.timed_out_rules.copy() # Use value from env directly
-                },
-                "episode_dir": episode_dirs["episode_dir"],
-                "logs_dir": episode_dirs["logs_dir"],
-                "graphs_dir": episode_dirs["graphs_dir"],
-                "viz_dir": episode_dirs["viz_dir"],
-                "checkpoints_dir": episode_dirs["checkpoints_dir"]
-            }
+            else: # Normal completion
+                return {
+                    "episode_num": episode_num,
+                    "reward": episode_reward,
+                    "status": "completed",
+                    "total_steps": final_total_steps, # Include total steps
+                    "timeout_count": final_timeout_count, # Include timeout count
+                    "successful_steps": successful_steps,
+                    "failed_steps": failed_steps,
+                    "no_new_entity_steps": no_new_entity_steps,
+                    "duration_seconds": duration, # Use calculated duration
+                    "final_graph_path": final_graph_path, # Include path if saved
+                    "top_entity_names": top_entity_names,
+                    "timeout_stats": {
+                        'total_timeouts': final_timeout_count,
+                        'timed_out_rules': final_timed_out_rules
+                    },
+                    "episode_dir": episode_dirs["episode_dir"],
+                    "logs_dir": episode_dirs["logs_dir"],
+                    "graphs_dir": episode_dirs["graphs_dir"],
+                    "viz_dir": episode_dirs["viz_dir"],
+                    "checkpoints_dir": episode_dirs["checkpoints_dir"]
+                }
             
         finally:
             # Restore original root logger configuration
             root_logger.handlers = original_handlers
             root_logger.setLevel(original_level)
-            # Close episodic cache connection
-            if 'episodic_cache' in locals() and episodic_cache:
-                episodic_cache.close()
-                episode_logger.info("Episodic cache connection closed.")
+            # Close episodic cache connection (with error handling and timeout)
+            cache_close_executor = None
+            try:
+                if 'episodic_cache' in locals() and episodic_cache:
+                    # --- Add Timeout for Cache Close --- 
+                    cache_close_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+                    future = cache_close_executor.submit(episodic_cache.close)
+                    try:
+                        # Increase timeout for cache closing
+                        cache_close_timeout = 10.0 # Increased from 3.0
+                        episode_logger.info(f"Attempting to close episodic cache connection ({cache_close_timeout}s timeout)...")
+                        future.result(timeout=cache_close_timeout) # Use the increased timeout
+                        episode_logger.info("Episodic cache connection closed successfully.")
+                    except FuturesTimeoutError:
+                        episode_logger.error(f"Episodic cache close timed out after {cache_close_timeout} seconds.") # Use variable in message
+                        if future: future.cancel()
+                    except Exception as cache_close_err_inner:
+                        episode_logger.error(f"Episodic cache close failed internally: {cache_close_err_inner}", exc_info=True)
+                    # --- End Timeout for Cache Close --- 
+            except Exception as e:
+                 # Catch errors during setup/submission of cache close, less likely
+                 episode_logger.error(f"Error setting up episodic cache close: {e}", exc_info=True)
+            finally:
+                 if cache_close_executor:
+                      cache_close_executor.shutdown(wait=False)
             
     except Exception as e:
         # Log error
@@ -888,17 +941,31 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
             # Use logging.error here. It might go to a default root logger if episode logger failed.
             logging.error(f"Error in worker for episode {episode_num} before logger init: {e}")
             logging.error(traceback.format_exc())
-        
+
         # Return failure information
         episode_dirs_dict = episode_dirs if 'episode_dirs' in locals() else {}
-        return {
+        # Ensure essential keys are present in the failure dictionary
+        failure_result = {
             "episode_num": episode_num,
             "reward": 0.0,
             "status": "failed",
             "error": str(e),
             "traceback": traceback.format_exc(),
-            **episode_dirs_dict
+            "total_steps": step if 'step' in locals() else 0,
+            "timeout_count": final_timeout_count if 'final_timeout_count' in locals() else 0,
+            "successful_steps": successful_steps if 'successful_steps' in locals() else 0,
+            "failed_steps": failed_steps if 'failed_steps' in locals() else 0,
+            "no_new_entity_steps": no_new_entity_steps if 'no_new_entity_steps' in locals() else 0,
+            "duration_seconds": time.time() - start_time if 'start_time' in locals() else 0.0,
+            "final_graph_path": None,
+            "top_entity_names": [],
+            "timeout_stats": {
+                 'total_timeouts': final_timeout_count if 'final_timeout_count' in locals() else 0,
+                 'timed_out_rules': final_timed_out_rules if 'final_timed_out_rules' in locals() else {}
+            },
+            **episode_dirs_dict # Add directory info if available
         }
+        return failure_result
 
 @dataclass
 class TheoryBuilderConfig:
