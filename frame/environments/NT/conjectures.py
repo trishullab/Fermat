@@ -55,7 +55,8 @@ NT_CONJECTURES = {
         canonical_name="no_prime_square",
         entity_type=EntityType.CONJECTURE,
         description='There is no prime square',
-        discovered_names={"no_(is_prime_square)"}
+        discovered_names={"no_(is_prime_square)",
+                          "forall_(is_not_prime_square)"}
     ),
     "divides_each_other_equals": GroundTruthEntity(
         canonical_name="divides_each_other_equals",
@@ -93,7 +94,8 @@ NT_CONJECTURES = {
         canonical_name="goldbach_strong",
         entity_type=EntityType.CONJECTURE,
         description='every even natural > 2 is sum of two primes',
-        discovered_names={"forall_(gt_two_even_with_goldbach_strong_q_indices_to_map_{0: 0}_indices_to_quantify_[0])"}
+        discovered_names={"forall_(gt_two_even_with_goldbach_strong_q_indices_to_map_{0: 0}_indices_to_quantify_[0])",
+                          "forall_(goldbach_strong_q_and_gt_two_even_indices_to_quantify_[0])"}
     ),
     "legendre_conjecture": GroundTruthEntity(
         canonical_name="legendre_conjecture",
@@ -118,6 +120,13 @@ NT_PRED_ALWAYS_TRUE={
         computational_implementation=lambda a: a != 0,
         discovered_names={"matched_(divides_indices_[0, 1])"}
     ),
+    "is_not_prime_square": GroundTruthEntity(
+        canonical_name="is_not_prime_square",
+        entity_type=EntityType.CONCEPT,
+        description='Is not prime and square',
+        computational_implementation=lambda n: True,
+        discovered_names={"not_(is_prime_square)"}
+    ),
     "exists_gt_is_prime": GroundTruthEntity(
         canonical_name="exists_gt_is_prime",
         entity_type=EntityType.CONCEPT,
@@ -131,5 +140,13 @@ NT_PRED_ALWAYS_TRUE={
         description='exists n > arg s.t. n and n+2 is prime composed with gt',
         computational_implementation=lambda m:True,
         discovered_names={"exists_(gt_is_twin_prime_indices_[0])"}
-    ),     
+    ),
+    "goldbach_strong_q_and_gt_two_even": GroundTruthEntity(
+        canonical_name="goldbach_strong_q_and_gt_two",
+        entity_type=EntityType.CONCEPT,
+        description='for a given number > 2 there exist two primes that sum to it',
+        computational_implementation=lambda a: True,
+        discovered_names={"compose_(goldbach_strong_q_with_gt_two_even_shared_vars={0: 0})",
+                          "compose_(gt_two_even_with_goldbach_strong_q_shared_vars={0: 0})"}
+    )     
 }
