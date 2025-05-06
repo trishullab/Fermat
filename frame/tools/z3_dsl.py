@@ -1282,7 +1282,7 @@ class Z3Program(Z3ComposableDslParseNode):
         z3_result = Z3DslRunResult(
             proved=proof_found,
             counter_example=counter_example,
-            timed_out=False,
+            timed_out=(counter_example is None and proof_found is False),
             smt2=smt2
         )
         return z3_result

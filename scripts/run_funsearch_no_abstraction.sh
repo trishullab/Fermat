@@ -15,13 +15,13 @@ cd "$(dirname "$0")/.."
 # Hydra will create the output directory.
 
 echo "Output directory will be managed by Hydra."
-echo "Running with defaults from mid.yaml and:"
+echo "Running with defaults from funsearch-mid.yaml and:"
 echo "  Abstraction: DISABLED"
 
 # Run the FunSearch main script using Hydra overrides
 # Only disabling abstraction explicitly.
 python -m frame.funsearch.main \
-  --config-name mid \
+  --config-name funsearch-mid \
   abstraction.enabled=false
 
 echo "FunSearch experiment without abstraction completed!"

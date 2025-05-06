@@ -69,9 +69,14 @@ class Z3DslRuntime(object):
             self._z3_pythonic_dsl_solver.set(timeout=timeout)
         z3_pythonic_dsl_result = self._z3_pythonic_dsl_solver.check()
         proof_found = z3_pythonic_dsl_result == z3.unsat
+        timed_out = z3_pythonic_dsl_result == z3.unknown
+        counterexample_found = z3_pythonic_dsl_result == z3.sat
+        assert (proof_found or timed_out or counterexample_found), f"Z3 returned an unexpected result: {z3_pythonic_dsl_result}"
         counter_example = None
-        if not proof_found:
+        if not proof_found and not timed_out:
             counter_example = self._z3_pythonic_dsl_solver.model()
+        else:
+            counter_example = None
         self._z3_pythonic_dsl_solver.pop()
         self._z3_pythonic_dsl_variable_map.clear()
         self._z3_pythonic_dsl_nat_var_counter = 0

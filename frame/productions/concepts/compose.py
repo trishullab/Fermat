@@ -31,7 +31,7 @@ The mapping must satisfy:
 - Each input index of g must appear exactly once in output_to_input_map values
   or be handled as a parameter (not in output_to_input_map.values())
 """
-
+import random
 from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
@@ -751,11 +751,10 @@ class ComposeRule(ProductionRule):
                 component_types=tuple(input_types + output_types),
                 input_arity=len(input_types),
             ),
-            z3_translation=(
+            z3_translation=
                 _z3_translate_compose_functions
                 if inner_out_arity == 1 and inner.has_z3_translation() and outer.has_z3_translation()
-                else None
-            ),
+                else None,
         )
 
         self._transform_function_examples(
@@ -928,11 +927,10 @@ class ComposeRule(ProductionRule):
                 component_types=tuple(new_types),
                 input_arity=new_arity,
             ),
-            z3_translation=(
+            z3_translation=
                 _z3_translate_compose_predicates
                 if pred1.has_z3_translation() and pred2.has_z3_translation()
-                else None
-            ),
+                else None,
         )
 
         self._transform_predicate_examples(new_concept, pred1, pred2, shared_vars)
@@ -1064,11 +1062,10 @@ class ComposeRule(ProductionRule):
                 component_types=tuple(input_types),
                 input_arity=len(input_types),
             ),
-            z3_translation=(
+            z3_translation=
                 _z3_translate_compose_function_to_predicate
                 if func.has_z3_translation() and pred.has_z3_translation()
-                else None
-            ),
+                else None,
         )
 
         self._transform_function_to_predicate_examples(
@@ -1133,6 +1130,17 @@ class ComposeRule(ProductionRule):
 
                     try:
                         new_concept.add_example(new_example)
+
+                        # modify the output values to have at least one difference
+                        new_concept_output_arity = len(new_concept.examples.example_structure.component_types) - new_concept.get_input_arity()
+                        # pick a random output index
+                        output_index = random.randint(0, new_concept_output_arity - 1)
+                        # modify the value at the output index
+                        modified_output_value = new_example[output_index]
+                        modified_output_value = random.randint(0, 10)
+                        new_nonexample = new_example[:output_index] + (modified_output_value,) + new_example[output_index + 1:]
+                        if modified_output_value != new_example[output_index]:
+                            new_concept.add_nonexample(new_nonexample)
                     except ValueError:
                         continue
 

@@ -1,7 +1,7 @@
 """
 This module implements the MapIterate production rule for iterating functions.
 """
-
+import random
 from typing import List, Optional, Set, Tuple, Any, Union, Dict, Type
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
@@ -347,5 +347,10 @@ class MapIterateRule(ProductionRule):
                 try:
                     result = new_concept.compute(input_val, n)
                     new_concept.add_example((input_val, n, result))
+
+                    # pick a number different than result and add as nonexample
+                    diff_result = random.randint(0, 10)
+                    if diff_result != result:
+                        new_concept.add_nonexample((input_val, n, diff_result))
                 except (ValueError, TypeError):
                     continue

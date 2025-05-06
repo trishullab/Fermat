@@ -334,6 +334,12 @@ def create_equality_concept():
     eq.add_nonexample((1, 2))
     eq.add_nonexample((1, 3))
     eq.add_nonexample((1, 4))
+    eq.add_nonexample((1, 5))
+    eq.add_nonexample((2, 3))
+    eq.add_nonexample((2, 4))
+    eq.add_nonexample((2, 5))
+    eq.add_nonexample((3, 4))
+    eq.add_nonexample((3, 5))
     return eq
 
 # =============================================================================

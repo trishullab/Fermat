@@ -634,7 +634,7 @@ class InterestingnessGuidedPolicy(Policy):
             try:
                 # Step the copied environment
                 # The environment's step method should handle applying the action and updating its internal graph
-                obs, reward, done, truncated, info = copied_env.step(action)
+                obs, reward, done, truncated, info = copied_env.step(action, is_simulation=True)
 
                 new_entity_ids = info.get("new_entities") # assuming only one new entity is made, which is true as of (4/26)
 

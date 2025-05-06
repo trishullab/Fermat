@@ -516,7 +516,7 @@ class Nat(Expression):
 
     def __init__(self, value: int):
         if not isinstance(value, int) or value < 0:
-            raise ValueError("Natural numbers must be non-negative integers")
+            raise ValueError(f"Natural numbers must be non-negative integers, got {value} which has type {type(value)}")
         self.value = value
 
     def to_lean4(self) -> str:
@@ -1532,8 +1532,8 @@ class ExampleCollection:
                         
                     mismatch = (actual_value_for_compare != expected_value_for_compare)
                 
-                if mismatch and (can_add_examples_flag or can_add_nonexamples_flag):
-                    # Mismatch found, and entity claims some reliability. Raise error.
+                if mismatch and can_add_nonexamples_flag:
+                    # Mismatch found, and entity claims some reliability for non-examples. Raise error.
                     inputs = example.value[:input_arity]
                     args_str = str(inputs)
                     # Get expected value string for error message
