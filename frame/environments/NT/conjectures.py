@@ -5,6 +5,7 @@ import re
 
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
 
+#TODO(Sabrina; 5/6): add implication patterns for equivalences
 NT_CONJECTURES = {
     # Note(George; 3/24): geq_than and lt_than are just order swapped of args from leq_than and gt_than.
     "equiv_geq_one_gt_zero": GroundTruthEntity(
@@ -17,19 +18,22 @@ NT_CONJECTURES = {
         canonical_name='sum_of_evens_is_even',
         entity_type=EntityType.CONJECTURE,
         description='Equivalence conjecture that sum of evens is even',
-        discovered_names={"equiv_(is_sum_of_evens_is_even)"}
+        discovered_names={"equiv_(is_sum_of_evens_is_even)",
+                          "equiv_(is_even_is_sum_of_evens)"}
     ),
     "sum_of_odds_is_even": GroundTruthEntity(
         canonical_name='sum_of_odds_is_even',
         entity_type=EntityType.CONJECTURE,
         description='Equivalence conjecture that sum of odds is even',
-        discovered_names={"equiv_(is_sum_of_odds_is_even)"}
+        discovered_names={"equiv_(is_sum_of_odds_is_even)",
+                          "equiv_(is_even_is_sum_of_odds)"}
     ),
     "sum_of_even_odd_is_odd": GroundTruthEntity(
         canonical_name='sum_of_even_odd_is_odd',
         entity_type=EntityType.CONJECTURE,
         description='Equivalence conjecture that sum of even and odd is odd',
-        discovered_names={"equiv_(is_sum_of_even_odd_is_odd)"}
+        discovered_names={"equiv_(is_sum_of_even_odd_is_odd)",
+                          "equiv_(is_odd_is_sum_of_even_odd)"}
     ),
     "forall_divides_reflexivity": GroundTruthEntity(
         canonical_name='forall_divides_reflexivity',

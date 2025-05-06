@@ -223,28 +223,6 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, b: b % a == 0 and a > 1 and a != b,
         discovered_names={"compose_(divides_with_gt_shared_vars={0:1,1:0})"}
     ),
-    "is_sum_of_evens": GroundTruthEntity(
-        canonical_name='is_sum_of_evens',
-        entity_type=EntityType.CONCEPT,
-        description='Can be written as sum of two evens',
-        computational_implementation=lambda a: a % 2 == 0, #Note(Sabrina; 4/22): using thm already
-        discovered_names={'exists_(sum_of_doubles_indices_[0, 1])'}
-    ),
-    "is_sum_of_odds": GroundTruthEntity(
-        canonical_name='is_sum_of_odds',
-        entity_type=EntityType.CONCEPT,
-        description='Can be written as sum of two odds',
-        computational_implementation=lambda a: a % 2 == 0,
-        discovered_names={'exists_(sum_of_doubles_incr_indices_[0, 1])'}
-    ),
-    "is_sum_of_even_odd": GroundTruthEntity(
-        canonical_name='is_sum_of_odds',
-        entity_type=EntityType.CONCEPT,
-        description='Can be written as sum of an even and an odd',
-        computational_implementation=lambda a: a % 2 == 0, 
-        discovered_names={'exists_(sum_of_even_odd_indices_[0, 1])',
-                          'exists_(sum_of_odd_even_indices_[0, 1])'}
-    ),
     "divides_and_multiple_gt_zero": GroundTruthEntity(
         canonical_name='divides_and_multiple_gt_zero',
         entity_type=EntityType.CONCEPT,
@@ -481,10 +459,29 @@ NT_NUMBERS: Dict[str, GroundTruthEntity] = {
     "eq_zero": GroundTruthEntity(
         canonical_name='eq_zero',
         entity_type=EntityType.CONCEPT,
-        description='Is equal to 0',
+        description='Is equal to 0 / less than  1',
         computational_implementation=lambda a: a == 0,
-        discovered_names={"specialized_(leq_at_1_to_zero)", "specialized_(eq_at_0_to_zero)",
-                          "specialized_(eq_at_1_to_zero)"}
+        discovered_names={"specialized_(eq_at_0_to_zero)", "specialized_(eq_at_1_to_zero)", 
+                          "specialized_(lt_at_1_to_one)", "specialized_(leq_at_1_to_zero)",
+                          "specialized_(gt_at_0_to_one)", "specialized_(geq_at_0_to_zero)"}
+    ),
+    "geq_zero": GroundTruthEntity(
+        canonical_name="geq_zero",
+        entity_type=EntityType.CONCEPT,
+        description="Greater than or equal to zero predicate",
+        computational_implementation=lambda a: a >= 0,
+        discovered_names={"specialized_(leq_at_0_to_zero)", "specialized_(geq_at_1_to_zero)",
+                          }
+    ),
+    "gt_zero": GroundTruthEntity(
+        canonical_name="gt_zero",
+        entity_type=EntityType.CONCEPT,
+        description="Greater than zero predicate / positive / not equal zero",
+        computational_implementation=lambda a: a > 1,
+        discovered_names={"specialized_(gt_at_1_to_zero)", "specialized_(geq_at_1_to_one)"
+                          "specialized_(leq_at_0_to_one)", "specialized_(lt_at_0_to_zero)"
+                          "not_(eq_zero)", 
+                          "specialized_(ne_at_0_to_zero)", "specialized_(ne_at_1_to_zero)"}
     ),
     "one": GroundTruthEntity(
         canonical_name="one",
@@ -493,13 +490,21 @@ NT_NUMBERS: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda: 1,
         discovered_names={"specialized_(successor_at_0_to_zero)"}
     ),
+    #lt_one = eq_zero
     "eq_one": GroundTruthEntity(
         canonical_name='eq_one',
         entity_type=EntityType.CONCEPT,
         description='Is equal to 1',
         computational_implementation=lambda a: a == 1,
-        discovered_names={"compose_(leq_one_with_gt_zero_shared_vars={0: 0})",
-                          "compose_(gt_zero_with_leq_one_shared_vars={0: 0})"}
+        discovered_names={"specialized_(eq_at_0_to_one)", "specialized_(eq_at_1_to_one)"}
+    ),
+    "gt_one": GroundTruthEntity(
+        canonical_name="gt_one",
+        entity_type=EntityType.CONCEPT,
+        description="Greater than one predicate",
+        computational_implementation=lambda a: a > 1,
+        discovered_names={"specialized_(gt_at_1_to_one)", "specialized_(geq_at_1_to_two)",
+                          "specialized_(leq_at_0_to_two)", "specialized_(lt_at_0_to_one)"}
     ),
     "two": GroundTruthEntity(
         canonical_name="two",
@@ -507,6 +512,22 @@ NT_NUMBERS: Dict[str, GroundTruthEntity] = {
         description="The natural number 2",
         computational_implementation=lambda: 2,
         discovered_names={"specialized_(successor_at_0_to_one)"} 
+    ),
+    "lt_two": GroundTruthEntity(
+        canonical_name='leq_one',
+        entity_type=EntityType.CONCEPT,
+        description='< 2, <= 1',
+        computational_implementation=lambda a: a <= 1,
+        discovered_names={"specialized_(leq_at_1_to_one)", "specialized_(lt_at_1_to_two)",
+                          "specialized_(geq_at_0_to_three)", "specialized_(gt_at_0_to_two)"}
+    ),
+    "gt_two": GroundTruthEntity(
+        canonical_name="gt_two",
+        entity_type=EntityType.CONCEPT,
+        description="Greater than two predicate",
+        computational_implementation=lambda a: a > 2,
+        discovered_names={"specialized_(gt_at_1_to_two)", "specialized_(geq_at_1_to_three)",
+                          "specialized_(leq_at_0_to_three)", "specialized_(lt_at_0_to_two)"}
     ),
     "three": GroundTruthEntity(
         canonical_name="three",
