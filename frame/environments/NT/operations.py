@@ -3,12 +3,9 @@ from dataclasses import dataclass
 from enum import Enum
 import re
 
-from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
+from frame.environments.ground_truth_types import GroundTruthEntity, EntityType, is_prime
 from frame.tools.z3_template import Z3Template
 
-def is_prime(n):
-    result = len([d for d in range(1, n+1) if n % d == 0]) == 2
-    return result
 
 NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
     # Arithmetic concepts
@@ -106,12 +103,13 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda n: len([d for d in range(1, len([k for k in range(1, n+1) if n % k == 0]) + 1) if len([k for k in range(1, n+1) if n % k== 0]) % d == 0]),
         discovered_names={"compose_(tau_with_tau_output_to_input_map={0: 0})"}
     ),
-    "product_add": GroundTruthEntity( #Note(Sabrina; 5/3): Doesn't have commutative version 
+    "product_add": GroundTruthEntity(
         canonical_name="product_add",
         entity_type=EntityType.CONCEPT,
         description='Take product then add',
         computational_implementation=lambda a, b, c: a*b + c,
-        discovered_names={"compose_(multiply_with_add_output_to_input_map={0: 0})", "compose_(multiply_with_add_output_to_input_map={0: 1})"}
+        discovered_names={"compose_(multiply_with_add_output_to_input_map={0: 0})", 
+                          "compose_(multiply_with_add_output_to_input_map={0: 1})"}
     ),
     "sum_two_products": GroundTruthEntity(
         canonical_name="sum_two_products",
@@ -125,7 +123,8 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
       entity_type=EntityType.CONCEPT,
       description="Take power and add",
       computational_implementation=lambda a,b,c: a**b + c,
-      discovered_names={"compose_(power_with_add_output_to_input_map={0: 0})"}
+      discovered_names={"compose_(power_with_add_output_to_input_map={0: 0})",
+                        "compose_(power_with_add_output_to_input_map={0: 1})"}
     ),
     "sum_two_powers": GroundTruthEntity(
       canonical_name="sum_two_powers",
@@ -223,56 +222,12 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, b: b % a == 0 and a > 1 and a != b,
         discovered_names={"compose_(divides_with_gt_shared_vars={0:1,1:0})"}
     ),
-    "divides_and_multiple_gt_zero": GroundTruthEntity(
-        canonical_name='divides_and_multiple_gt_zero',
-        entity_type=EntityType.CONCEPT,
-        description='n | m and m != 0',
-        computational_implementation=lambda a, b: a!=0 and b!=0 and b%a==0,
-        discovered_names={"compose_(divides_with_gt_zero_shared_vars={1: 0})"}
-    ),
-    "divides_both_numbers": GroundTruthEntity(
-        canonical_name="divides_both_numbers",
-        entity_type=EntityType.CONCEPT,
-        description='first arg divides both second and third arg',
-        computational_implementation=lambda a, b, c: a != 0 and b%a==0 and c%a==0,
-        discovered_names={"compose_(divides_with_divides_shared_vars={0: 0})"}
-    ),
-    "divides_sum_two_products": GroundTruthEntity(
-        canonical_name="divides_sum_two_products",
-        entity_type=EntityType.CONCEPT,
-        description='Sum the products of two pairs of numbers',
-        computational_implementation=lambda a,b,c,d,m: m != 0 and (a*b + c*d) % m == 0,
-        discovered_names={"compose_(sum_two_products_with_divides_output_to_input_map={0: 1})"}
-    ),
-    "divides_each_other": GroundTruthEntity(
-        canonical_name="divides_each_other",
-        entity_type=EntityType.CONCEPT,
-        description='a | b ^ b | a',
-        computational_implementation=lambda a, b: a == b,
-        discovered_names={"compose_(divides_with_divides_shared_vars={0: 1, 1: 0})"}
-    ),
     "is_prime": GroundTruthEntity(
         canonical_name="is_prime",
         entity_type=EntityType.CONCEPT,
         description='Only divisors are itself and one',
         computational_implementation=lambda n: is_prime(n),
         discovered_names={"specialized_(tau_output_eq_two)"}
-    ),
-    "is_prime_square": GroundTruthEntity(
-        canonical_name="is_prime_square",
-        entity_type=EntityType.CONCEPT,
-        description='Is prime and square',
-        computational_implementation=lambda n: False,
-        discovered_names={"compose_(is_prime_with_is_square_shared_vars={0: 0})",
-                          "compose_(is_square_with_is_prime_shared_vars={0: 0})"}
-    ),
-    "is_even_prime": GroundTruthEntity(
-        canonical_name="is_even_prime",
-        entity_type=EntityType.CONCEPT,
-        description='Is prime and even',
-        computational_implementation=lambda n: n == 2,
-        discovered_names={"compose_(is_even_with_is_prime_shared_vars={0: 0})",
-                          "compose_(is_prime_with_is_even_shared_vars={0: 0})"}
     ),
     "is_product_add": GroundTruthEntity(
         canonical_name="is_product_add",
@@ -316,49 +271,6 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
       description="c^n = a^n + b^n for n > 2",
       computational_implementation=lambda a,n,b,c: a**n == b**n + c**n and n>2,
       discovered_names={"compose_(gt_two_with_sum_two_powers_eq_power_match_exp_shared_vars={0: 1})"}
-    ),
-    "gt_is_prime": GroundTruthEntity(
-        canonical_name="gt_is_prime",
-        entity_type=EntityType.CONCEPT,
-        description='a > b and a is prime',
-        computational_implementation=lambda a, b: a > b and is_prime(a),
-        discovered_names={"compose_(gt_with_is_prime_shared_vars={0: 0})"}
-    ),
-    "exists_gt_is_prime": GroundTruthEntity(
-        canonical_name="exists_gt_is_prime",
-        entity_type=EntityType.CONCEPT,
-        description='there exists a s.t. a > b and a is prime',
-        computational_implementation=True,
-        discovered_names={"exists_(gt_is_prime_indices_[0])"}
-    ),     
-    "is_prime_minus_two": GroundTruthEntity(
-        canonical_name="is_prime_minus_two",
-        entity_type=EntityType.CONCEPT,
-        description='Result of adding two is prime',
-        computational_implementation=lambda n: is_prime(n+2),
-        discovered_names={"compose_(add_two_with_is_prime_output_to_input_map={0: 0})"}
-    ),
-    "is_twin_prime": GroundTruthEntity(
-        canonical_name="is_twin_prime",
-        entity_type=EntityType.CONCEPT,
-        description='n and n+2 is prime',
-        computational_implementation=lambda n: is_prime(n) and is_prime(n+2),
-        discovered_names={"compose_(is_prime_minus_two_with_is_prime_shared_vars={0: 0})",
-                          "compose_(is_prime_with_is_prime_minus_two_shared_vars={0: 0})"}
-    ),    
-    "gt_is_twin_prime": GroundTruthEntity(
-        canonical_name="gt_is_twin_prime",
-        entity_type=EntityType.CONCEPT,
-        description='n and n+2 is prime composed with gt',
-        computational_implementation=lambda m, n: m > n and is_prime(n) and is_prime(n+2),
-        discovered_names={"compose_(gt_with_is_twin_prime_shared_vars={0: 0})"}
-    ),    
-    "exists_gt_is_twin_prime": GroundTruthEntity(
-        canonical_name="exists_gt_is_twin_prime",
-        entity_type=EntityType.CONCEPT,
-        description='n and n+2 is prime composed with gt',
-        computational_implementation=True,
-        discovered_names={"exists_(gt_is_twin_prime_indices_[0])"}
     ), 
     "lt_double": GroundTruthEntity(
         canonical_name="lt_double",
@@ -478,8 +390,8 @@ NT_NUMBERS: Dict[str, GroundTruthEntity] = {
         entity_type=EntityType.CONCEPT,
         description="Greater than zero predicate / positive / not equal zero",
         computational_implementation=lambda a: a > 1,
-        discovered_names={"specialized_(gt_at_1_to_zero)", "specialized_(geq_at_1_to_one)"
-                          "specialized_(leq_at_0_to_one)", "specialized_(lt_at_0_to_zero)"
+        discovered_names={"specialized_(gt_at_1_to_zero)", "specialized_(geq_at_1_to_one)",
+                          "specialized_(leq_at_0_to_one)", "specialized_(lt_at_0_to_zero)",
                           "not_(eq_zero)", 
                           "specialized_(ne_at_0_to_zero)", "specialized_(ne_at_1_to_zero)"}
     ),

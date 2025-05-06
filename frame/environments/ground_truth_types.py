@@ -20,3 +20,8 @@ class GroundTruthEntity:
     def __post_init__(self):
         if self.discovered_names is None:
             self.discovered_names = set() 
+
+
+def is_prime(n):
+    result = len([d for d in range(1, n+1) if n % d == 0]) == 2
+    return result

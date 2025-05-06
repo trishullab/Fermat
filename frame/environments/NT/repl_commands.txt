@@ -89,3 +89,4 @@ apply compose gt_square lt_add_one_square shared_vars={0:0,1:1}
 apply compose is_prime gt_square_lt_add_one_square shared_vars={0:1}
 apply exists is_prime_gt_square_lt_add_one_square indices_to_quantify=[0]
 apply forall gt_zero legendre_conjecture_q indices_to_map={0:0} indices_to_quantify=[0]
+

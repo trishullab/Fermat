@@ -21,7 +21,7 @@ import re
 
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
 from frame.environments.NT.operations import NT_FUNCTIONS, NT_PREDICATES, NT_NUMBERS
-from frame.environments.NT.calculations import NT_CALCULATIONS, NT_PREDICATE_CALCULATIONS
+from frame.environments.NT.calculations import NT_CALCULATIONS, NT_PREDICATE_CALCULATIONS, NT_EQ_CALCULATIONS
 from frame.environments.NT.conjectures import NT_CONJECTURES, NT_PRED_ALWAYS_TRUE
 
 def extract_concept_parts(name: str) -> List[str]:
@@ -176,6 +176,7 @@ GROUND_TRUTH_ENTITIES: Dict[str, GroundTruthEntity] = {
     **NT_PREDICATES,
     **NT_NUMBERS,
     **NT_CALCULATIONS,
+    **NT_EQ_CALCULATIONS,
     **NT_PREDICATE_CALCULATIONS,
     **NT_CONJECTURES,
     **NT_PRED_ALWAYS_TRUE
