@@ -244,34 +244,6 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, q,r, b: a*q + r == b and r <a,
         discovered_names={"compose_(is_product_add_with_lt_shared_vars={0: 1, 2: 0})"}
     ),
-    "sum_two_powers_eq": GroundTruthEntity(
-      canonical_name="sum_two_powers_eq",
-      entity_type=EntityType.CONCEPT,
-      description="Sum of the two powers is equal to final arg",
-      computational_implementation=lambda a,b,c,d,n: a**b + c**d == n,
-      discovered_names={"compose_(sum_two_powers_with_eq_output_to_input_map={0: 0})"}
-    ),
-    "sum_two_powers_eq_power": GroundTruthEntity(
-      canonical_name="sum_two_powers_eq_power",
-      entity_type=EntityType.CONCEPT,
-      description="sum of two powers is equal to power",
-      computational_implementation=lambda a,b,c,d,m,n: a**b == c**d + m**n,
-      discovered_names={"compose_(power_with_sum_two_powers_eq_output_to_input_map={0: 4})"}
-    ),
-    "sum_two_powers_eq_power_match_exp": GroundTruthEntity(
-      canonical_name="sum_two_powers_eq_power_match_exp",
-      entity_type=EntityType.CONCEPT,
-      description="sum of two powers is equal to power, all exponents held equal",
-      computational_implementation=lambda a,n,b,c: a**n == b**n + c**n,
-      discovered_names={"matched_(sum_two_powers_eq_power_indices_[1, 3, 5])"}
-    ),
-    "fermats_last_thm_pred": GroundTruthEntity(
-      canonical_name="fermats_last_thm_pred",
-      entity_type=EntityType.CONCEPT,
-      description="c^n = a^n + b^n for n > 2",
-      computational_implementation=lambda a,n,b,c: a**n == b**n + c**n and n>2,
-      discovered_names={"compose_(gt_two_with_sum_two_powers_eq_power_match_exp_shared_vars={0: 1})"}
-    ), 
     "lt_double": GroundTruthEntity(
         canonical_name="lt_double",
         entity_type=EntityType.CONCEPT,
