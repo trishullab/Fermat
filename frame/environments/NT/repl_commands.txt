@@ -43,9 +43,16 @@ apply compose is_product_add lt shared_vars={0:1,2:0}
 apply specialize add one index_to_specialize=0
 apply compose double add_one output_to_input_map={0:0}
 apply compose double add output_to_input_map={0:0}
-apply compose double add_with_doubled_summand1 output_to_input_map={0:1}
+apply compose double add_with_doubled_summand output_to_input_map={0:1}
 apply exists sum_of_doubles indices_to_quantify=[0,1]
 apply equivalence is_sum_of_evens is_even
+apply compose double_add_one add output_to_input_map={0:0}
+apply compose double_add_one add_with_doubled_incr_summand output_to_input_map={0:1}
+apply exists sum_of_doubles_incr indices_to_quantify=[0,1]
+apply equivalence is_sum_of_odds is_even
+apply compose double_add_one add_with_doubled_summand output_to_input_map={0:1}
+apply exists sum_of_even_odd indices_to_quantify=[0,1]
+apply equivalence is_sum_of_even_odd is_odd
 apply compose power add output_to_input_map={0:0}
 apply compose power power_add output_to_input_map={0:2}
 apply compose sum_two_powers eq output_to_input_map={0:0}
@@ -82,28 +89,3 @@ apply compose gt_square lt_add_one_square shared_vars={0:0,1:1}
 apply compose is_prime gt_square_lt_add_one_square shared_vars={0:1}
 apply exists is_prime_gt_square_lt_add_one_square indices_to_quantify=[0]
 apply forall gt_zero legendre_conjecture_q indices_to_map={0:0} indices_to_quantify=[0]
-
----
-
-apply iter successor
-apply iter add zero
-apply match add indices_to_match=[0,1]
-apply match multiply indices_to_match=[0,1]
-apply specialize successor zero index_to_specialize=0
-apply specialize successor one index_to_specialize=0
-apply specialize successor two index_to_specialize=0
-apply specialize successor three index_to_specialize=0
-apply exists add indices_to_quantify=[0]
-apply negation leq
-apply negation eq
-apply compose ne leq shared_vars={0:0,1:1}
-apply negation lt
-apply exists multiply indices_to_quantify=[0]
-apply size divides indices_to_quantify=[0]
-apply specialize tau two index_to_specialize=1
-apply compose double lt output_to_input_map={0:1}
-apply compose gt lt_double shared_vars={0:0,1:1}
-apply compose is_prime gt_and_lt_double shared_vars={0:1}
-apply exists is_prime_gt_and_lt_double indices_to_quantify=[0]
-apply specialize gt one index_to_specialize=1
-apply forall gt_one bertrand_postulate_q indices_to_map={0:0} indices_to_quantify=[0]
