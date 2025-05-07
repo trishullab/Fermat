@@ -32,7 +32,7 @@ NT_CONJECTURES = {
         canonical_name='forall_divides_reflexivity',
         entity_type=EntityType.CONJECTURE,
         description='Divides is reflexive for all n!=0',
-        discovered_names={"forall_(divides_reflexivity_indices_to_quantify_[0])",
+        discovered_names={"forall_(gt_zero_with_divides_reflexivity_indices_to_map_{0: 0}_indices_to_quantify_[0])",
                           "implies_(gt_zero_divides_reflexivity)"}
     ),
     "divisor_leq_multiple": GroundTruthEntity(
@@ -106,6 +106,7 @@ NT_CONJECTURES = {
     )
 }
 
+#TODO(Sabrina; 5/6): review
 NT_PRED_ALWAYS_TRUE={
     "is_divisor_of_0": GroundTruthEntity(
         canonical_name="is_divisor_of_0",
@@ -142,20 +143,27 @@ NT_PRED_ALWAYS_TRUE={
         computational_implementation=lambda m:True,
         discovered_names={"exists_(gt_is_twin_prime_indices_[0])"}
     ),
-    "goldbach_strong_q_and_gt_two_even": GroundTruthEntity(
-        canonical_name="goldbach_strong_q_and_gt_two",
-        entity_type=EntityType.CONCEPT,
-        description='for a given number > 2 there exist two primes that sum to it',
-        computational_implementation=lambda a: True,
-        discovered_names={"compose_(goldbach_strong_q_with_gt_two_even_shared_vars={0: 0})",
-                          "compose_(gt_two_even_with_goldbach_strong_q_shared_vars={0: 0})"}
-    ),
-    "bertrand_postulate_q_and_gt_one": GroundTruthEntity(
-        canonical_name="bertrand_postulate_q_and_gt_one",
-        entity_type=EntityType.CONCEPT,
-        description='exists prime s.t. gt num and lt 2*num and num > 1',
-        computational_implementation=lambda a: True,
-        discovered_names={"compose_(bertrand_postulate_q_and_gt_one_shared_vars={0: 0})",
-                          "compose_(gt_one_and_bertrand_postulate_q_shared_vars={0: 0})"}
-    )     
+    # "goldbach_strong_q_and_gt_two_even": GroundTruthEntity(
+    #     canonical_name="goldbach_strong_q_and_gt_two",
+    #     entity_type=EntityType.CONCEPT,
+    #     description='for a given number > 2 there exist two primes that sum to it',
+    #     computational_implementation=lambda a: True,
+    #     discovered_names={"compose_(goldbach_strong_q_with_gt_two_even_shared_vars={0: 0})",
+    #                       "compose_(gt_two_even_with_goldbach_strong_q_shared_vars={0: 0})"}
+    # ),
+    # "bertrand_postulate_q_and_gt_one": GroundTruthEntity(
+    #     canonical_name="bertrand_postulate_q_and_gt_one",
+    #     entity_type=EntityType.CONCEPT,
+    #     description='exists prime s.t. gt num and lt 2*num and num > 1',
+    #     computational_implementation=lambda a: True,
+    #     discovered_names={"compose_(bertrand_postulate_q_and_gt_one_shared_vars={0: 0})",
+    #                       "compose_(gt_one_and_bertrand_postulate_q_shared_vars={0: 0})"}
+    # ),
+    # "legendre_conjecture_q_and_gt_zero": GroundTruthEntity(
+    #     canonical_name="legendre_conjecture_q_and_gt_zero",
+    #     entity_type=EntityType.CONCEPT,
+    #     description='exists p is prime, greater than square of arg and less than square of arg + 1 and arg > 0',
+    #     computational_implementation=lambda a: True,
+    #     discovered_names={}
+    # )     
 }

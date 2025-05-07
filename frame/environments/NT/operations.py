@@ -236,20 +236,6 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, q,r, b: a*q + r == b and r <a,
         discovered_names={"compose_(eq_product_add_with_lt_shared_vars={0: 1, 2: 0})"}
     ),
-    "lt_add_one_square": GroundTruthEntity(
-        canonical_name="lt_add_one_square",
-        entity_type=EntityType.CONCEPT,
-        description='less than add one and square of arg',
-        computational_implementation=lambda a, b: b < (a+1)**2,
-        discovered_names={"compose_(add_one_square_with_lt_output_to_input_map={0: 1})"}
-    ),
-    "gt_square": GroundTruthEntity(
-        canonical_name="gt_square",
-        entity_type=EntityType.CONCEPT,
-        description='greater than square of arg',
-        computational_implementation=lambda a, b: b > a**2,
-        discovered_names={"compose_(square_with_gt_output_to_input_map={0: 1})"}
-    ),
     "gt_square_lt_add_one_square": GroundTruthEntity(
         canonical_name="gt_square_lt_add_one_square",
         entity_type=EntityType.CONCEPT,
@@ -263,13 +249,6 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         description='is prime, greater than square of arg and less than square of arg + 1',
         computational_implementation=lambda b,a: b > a**2 and b < (a+1)**2 and is_prime(b),
         discovered_names={"compose_(is_prime_with_gt_square_lt_add_one_square_shared_vars={0: 1})"}
-    ),
-    "legendre_conjecture_q": GroundTruthEntity(
-        canonical_name="legendre_conjecture_q",
-        entity_type=EntityType.CONCEPT,
-        description='exists p is prime, greater than square of arg and less than square of arg + 1',
-        computational_implementation=True,
-        discovered_names={"exists_(is_prime_gt_square_lt_add_one_square_indices_[0])"}
     ),
 }
 

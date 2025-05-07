@@ -316,6 +316,58 @@ NT_PREDICATE_CALCULATIONS = {
                           "exists_(is_prime_lt_and_double_gt_indices_[1])"}
     ),
     # ----
+    # -- legendre conjecture --
+    "square_lt": GroundTruthEntity(
+        canonical_name="square_lt",
+        entity_type=EntityType.CONCEPT,
+        description='a^2 < b',
+        computational_implementation=lambda a, b: b > a**2,
+        discovered_names={"compose_(square_with_gt_output_to_input_map={0: 1})",
+                          "compose_(square_with_lt_output_to_input_map={0: 0})"}
+    ),
+    "add_one_square_gt": GroundTruthEntity(
+        canonical_name="add_one_square_gt",
+        entity_type=EntityType.CONCEPT,
+        description='(a+1)^2 > b',
+        computational_implementation=lambda a, b: b < (a+1)**2,
+        discovered_names={"compose_(add_one_square_with_lt_output_to_input_map={0: 1})",
+                          "compose_(add_one_square_with_gt_output_to_input_map={0: 0})"}
+    ),
+    # --
+    "square_lt_and_add_one_square_gt": GroundTruthEntity(
+        canonical_name="square_lt_and_add_one_square_gt",
+        entity_type=EntityType.CONCEPT,
+        description='a^2 < b < (a+1)^2',
+        computational_implementation=lambda a,b: a**2 < b and (a+1)**2 > b,
+        discovered_names={"compose_(add_one_square_gt_with_square_lt_shared_vars={0: 0, 1: 1})",
+                          "compose_(square_lt_with_add_one_square_gt_shared_vars={0: 0, 1: 1})"}
+    ),
+    # --
+    "is_prime_square_lt_and_add_one_square_gt": GroundTruthEntity(
+        canonical_name="is_prime_square_lt_and_add_one_square_gt",
+        entity_type=EntityType.CONCEPT,
+        description='a^2 < b < (a+1)^2 and b is prime',
+        computational_implementation=lambda a,b: a**2 < b and (a+1)**2 > b and is_prime(b),
+        discovered_names={"compose_(square_lt_and_add_one_square_gt_with_is_prime_shared_vars={1: 0})"}
+    ),
+    "is_prime_gt_square_and_lt_add_one_square": GroundTruthEntity(
+        canonical_name="is_prime_gt_square_and_lt_add_one_square",
+        entity_type=EntityType.CONCEPT,
+        description='b^2 < a < (b+1)^2 and a is prime',
+        computational_implementation=lambda a,b: b**2 < a and (b+1)**2 > a and is_prime(a),
+        discovered_names={"compose_(is_prime_with_square_lt_and_add_one_square_gt_shared_vars={0: 1})"}
+    ),
+    # --
+    "legendre_conjecture_q": GroundTruthEntity(
+        canonical_name="legendre_conjecture_q",
+        entity_type=EntityType.CONCEPT,
+        description='exists p is prime, greater than square of arg and less than square of arg + 1',
+        computational_implementation=lambda n:n>0,
+        discovered_names={"exists_(is_prime_gt_square_and_lt_add_one_square_indices_[0])",
+                          "exists_(is_prime_square_lt_and_add_one_square_gt_indices_[1])"}
+    ),
+    # ----
+
     "is_even_prime": GroundTruthEntity(
         canonical_name="is_even_prime",
         entity_type=EntityType.CONCEPT,
