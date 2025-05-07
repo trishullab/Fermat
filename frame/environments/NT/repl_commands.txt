@@ -21,9 +21,9 @@ apply negation eq
 apply compose ne leq shared_vars={0:0,1:1}
 apply negation lt
 apply match divides indices_to_match=[0,1]
-apply forall divides_reflexivity indices_to_quantify=[0]
 apply specialize eq zero index_to_specialize=0
 apply negation eq_zero
+apply forall gt_zero divides_reflexivity indices_to_map={0:0} indices_to_quantify=[0]
 apply compose divides gt_zero shared_vars={1:0}
 apply implication divides_and_multiple_gt_zero leq
 apply compose multiply add output_to_input_map={0:0}
@@ -85,8 +85,8 @@ apply forall gt_two_even goldbach_strong_q indices_to_map={0:0} indices_to_quant
 apply compose add_one square output_to_input_map={0:0}
 apply compose add_one_square lt output_to_input_map={0:1}
 apply compose square gt output_to_input_map={0:1}
-apply compose gt_square lt_add_one_square shared_vars={0:0,1:1}
-apply compose is_prime gt_square_lt_add_one_square shared_vars={0:1}
-apply exists is_prime_gt_square_lt_add_one_square indices_to_quantify=[0]
+apply compose square_lt add_one_square_gt shared_vars={0:0,1:1}
+apply compose is_prime square_lt_and_add_one_square_gt shared_vars={0:1}
+apply exists is_prime_gt_square_and_lt_add_one_square indices_to_quantify=[0]
 apply forall gt_zero legendre_conjecture_q indices_to_map={0:0} indices_to_quantify=[0]
 
