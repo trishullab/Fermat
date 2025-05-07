@@ -106,3 +106,13 @@ apply compose power is_mod output_to_input_map={0:2}
 apply match is_mod_power indices_to_match=[0,3]
 apply match is_mod_power_matched_base_res indices_to_match=[1,2]
 apply forall is_prime is_mod_power_matched_base_res_pwr_mod indices_to_map={0:1} indices_to_quantify=[0,1]
+apply specialize power four index_to_specialize=1
+apply compose fourth_power eq_sum_three_numbers output_to_input_map={0:0}
+apply compose fourth_power eq_sum_three_numbers_fourth_power_summand1 output_to_input_map={0:1}
+apply compose fourth_power eq_sum_three_numbers_fourth_power_summand1_fourth_power_summand2 output_to_input_map={0:2}
+apply compose fourth_power eq_sum_three_numbers_fourth_power_summand1_fourth_power_summand2_fourth_power_summand3 output_to_input_map={0:3}
+apply compose sum_of_fourth_powers_equals_fourth_power_zzzz gt_zero shared_vars={0:0}
+apply compose sum_of_fourth_powers_equals_fourth_power_zzz gt_zero shared_vars={1:0}
+apply compose sum_of_fourth_powers_equals_fourth_power_zz gt_zero shared_vars={2:0}
+apply compose sum_of_fourth_powers_equals_fourth_power_z gt_zero shared_vars={3:0}
+apply nonexistence sum_of_fourth_powers_equals_fourth_power

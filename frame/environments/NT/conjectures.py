@@ -120,6 +120,12 @@ NT_CONJECTURES = {
         entity_type=EntityType.CONJECTURE,
         description='a^p = a mod p for any int a if p is prime',
         discovered_names={"forall_(is_prime_with_is_mod_power_matched_base_res_pwr_mod_indices_to_map_{0: 1}_indices_to_quantify_[0, 1])"}
+    ),
+    "euler_sum_of_powers": GroundTruthEntity(
+        canonical_name="euler_sum_of_powers",
+        entity_type=EntityType.CONJECTURE,
+        description='no a, b, c, d s.t. a^4 + b^4 + c^4 == d^4 and a > 0 and b > 0 and c > 0 and d > 0',
+        discovered_names={"no_(sum_of_fourth_powers_equals_fourth_power)"}
     )
 }
 
