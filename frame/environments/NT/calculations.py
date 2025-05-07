@@ -270,13 +270,14 @@ NT_PREDICATE_CALCULATIONS = {
         discovered_names={"exists_(eq_sum_of_primes_indices_[0, 1])"}
     ),
     # -- goldbach weak -- 
-    "eq_sum_three_numbers_prime_summand1_prime_summand2": GroundTruthEntity(
-        canonical_name="eq_sum_three_numbers_prime_summand1_prime_summand2",
+    "eq_sum_three_numbers_prime_summand1": GroundTruthEntity(
+        canonical_name="eq_sum_three_numbers_prime_summand1",
         entity_type=EntityType.CONCEPT,
-        description='a + b + c == d and a is prime and b is prime',
-        computational_implementation=lambda a,b,c,d: is_prime(a) and is_prime(b) and a+b+c==d,
-        discovered_names={"compose_(is_prime_with_eq_sum_three_numbers_prime_summand1_shared_vars={0: 1})", 
-                          "compose_(is_prime_with_eq_sum_three_numbers_prime_summand1_shared_vars={0: 2})"}
+        description='a + b + c == d and a is prime',
+        computational_implementation=lambda a,b,c,d: is_prime(a) and a+b+c==d,
+        discovered_names={"compose_(is_prime_with_eq_sum_three_numbers_shared_vars={0: 0})",
+                          "compose_(is_prime_with_eq_sum_three_numbers_shared_vars={0: 1})", 
+                          "compose_(is_prime_with_eq_sum_three_numbers_shared_vars={0: 2})"}
     ),
     "eq_sum_three_numbers_prime_summand1_prime_summand2": GroundTruthEntity(
         canonical_name="eq_sum_three_numbers_prime_summand1_prime_summand2",
