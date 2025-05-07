@@ -63,6 +63,13 @@ NT_CONJECTURES = {
                           "forall_(divides_both_numbers_with_divides_sum_two_products_indices_to_map_{0: 4, 1: 1, 2: 2}_indices_to_quantify_[0, 1, 2, 3, 4])",
                           "forall_(divides_both_numbers_with_divides_sum_two_products_indices_to_map_{0: 4, 1: 0, 2: 2}_indices_to_quantify_[0, 1, 2, 3, 4])",}
     ),
+    "even_squares_divis_by_four": GroundTruthEntity(
+        canonical_name="even_squares_divis_by_four",
+        entity_type=EntityType.CONJECTURE,
+        description='even_squares_divis_by_four',
+        discovered_names={"equiv_(divis_by_four_is_even_square)", "equiv_(is_even_square_divis_by_four)",
+                          "implies_(divis_by_four_is_even_square)", "implies_(is_even_square_divis_by_four)"}
+    ),
     "no_prime_square": GroundTruthEntity(
         canonical_name="no_prime_square",
         entity_type=EntityType.CONJECTURE,
@@ -70,6 +77,13 @@ NT_CONJECTURES = {
         discovered_names={"no_(is_prime_square)",
                           "forall_(is_not_prime_square)"}
     ),
+    "two_is_even_prime": GroundTruthEntity(
+        canonical_name="two_is_even_prime",
+        entity_type=EntityType.CONJECTURE,
+        description='two is (only) even prime',
+        discovered_names={"equiv_(eq_two_is_even_prime)", "equiv_(is_even_prime_eq_two)",
+                          "implies_(eq_two_is_even_prime)", "implies_(is_even_prime_eq_two)"}
+    ),    
     "divides_each_other_equals": GroundTruthEntity(
         canonical_name="divides_each_other_equals",
         entity_type=EntityType.CONJECTURE,

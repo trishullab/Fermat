@@ -330,6 +330,13 @@ NT_NUMBERS: Dict[str, GroundTruthEntity] = {
         discovered_names={"specialized_(leq_at_1_to_one)", "specialized_(lt_at_1_to_two)",
                           "specialized_(geq_at_0_to_three)", "specialized_(gt_at_0_to_two)"}
     ),
+    "eq_two": GroundTruthEntity(
+        canonical_name='eq_two',
+        entity_type=EntityType.CONCEPT,
+        description='Is equal to 2',
+        computational_implementation=lambda a: a == 2,
+        discovered_names={"specialized_(eq_at_0_to_two)", "specialized_(eq_at_1_to_two)"}
+    ),
     "gt_two": GroundTruthEntity(
         canonical_name="gt_two",
         entity_type=EntityType.CONCEPT,

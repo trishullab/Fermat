@@ -527,6 +527,23 @@ NT_PREDICATE_CALCULATIONS = {
     ),
     # ---
     # powers ====================================================================
+    # -- even square divis by 4 --
+    "is_even_square": GroundTruthEntity(
+        canonical_name="is_even_square",
+        entity_type=EntityType.CONCEPT,
+        description="is_even_square",
+        computational_implementation=lambda a: a % 4 == 0,
+        discovered_names={"compose_(is_even_with_is_square_shared_vars={0: 0})",
+                          "compose_(is_square_with_is_even_shared_vars={0: 0})"}
+    ),
+    "divis_by_four": GroundTruthEntity(
+        canonical_name="divis_by_four",
+        entity_type=EntityType.CONCEPT,
+        description='divis by 4',
+        computational_implementation=lambda a: a % 4 == 0,
+        discovered_names={"specialized_(divides_at_0_to_four)"}
+    ),
+    # ---
     # -- fermats last thm --
     "power_eq_sum_two_powers": GroundTruthEntity(
       canonical_name="power_eq_sum_two_powers",
