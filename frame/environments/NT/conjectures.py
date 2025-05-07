@@ -12,21 +12,27 @@ NT_CONJECTURES = {
         entity_type=EntityType.CONJECTURE,
         description='Equivalence conjecture that sum of evens is even',
         discovered_names={"equiv_(is_sum_of_evens_is_even)",
-                          "equiv_(is_even_is_sum_of_evens)"}
+                          "equiv_(is_even_is_sum_of_evens)",
+                          "implies_(is_sum_of_evens_is_even)",
+                          "implies_(is_even_is_sum_of_evens)",}
     ),
     "sum_of_odds_is_even": GroundTruthEntity(
         canonical_name='sum_of_odds_is_even',
         entity_type=EntityType.CONJECTURE,
         description='Equivalence conjecture that sum of odds is even',
         discovered_names={"equiv_(is_sum_of_odds_is_even)",
-                          "equiv_(is_even_is_sum_of_odds)"}
+                          "equiv_(is_even_is_sum_of_odds)",
+                          "implies_(is_sum_of_odds_is_even)",
+                          "implies_(is_even_is_sum_of_odds)"}
     ),
     "sum_of_even_odd_is_odd": GroundTruthEntity(
         canonical_name='sum_of_even_odd_is_odd',
         entity_type=EntityType.CONJECTURE,
         description='Equivalence conjecture that sum of even and odd is odd',
         discovered_names={"equiv_(is_sum_of_even_odd_is_odd)",
-                          "equiv_(is_odd_is_sum_of_even_odd)"}
+                          "equiv_(is_odd_is_sum_of_even_odd)",
+                          "implies_(is_sum_of_even_odd_is_odd)",
+                          "implies_(is_odd_is_sum_of_even_odd)"}
     ),
     "divides_reflexivity": GroundTruthEntity(
         canonical_name='divides_reflexivity',
@@ -95,7 +101,9 @@ NT_CONJECTURES = {
         canonical_name="bertrand_postulate",
         entity_type=EntityType.CONJECTURE,
         description='there exists prime p for all n > 1 s.t. n < p < 2n',
-        discovered_names={"forall_(gt_one_with_bertrand_postulate_q_indices_to_map_{0: 0}_indices_to_quantify_[0])"}
+        discovered_names={"forall_(gt_one_with_bertrand_postulate_q_indices_to_map_{0: 0}_indices_to_quantify_[0])",
+                          "forall_(gt_two_with_bertrand_postulate_q_indices_to_map_{0: 0}_indices_to_quantify_[0])",
+                          "forall_(gt_three_with_bertrand_postulate_q_indices_to_map_{0: 0}_indices_to_quantify_[0])"}
     ),
     "goldbach_strong": GroundTruthEntity(
         canonical_name="goldbach_strong",
@@ -107,14 +115,16 @@ NT_CONJECTURES = {
         canonical_name="goldbach_weak",
         entity_type=EntityType.CONJECTURE,
         description='for every natural > 5 there exists three primes that sum to it',
-        computational_implementation=None, #Note(Sabrina; 5/5) 
+        computational_implementation=None, 
         discovered_names={"forall_(gt_five_with_goldbach_weak_q_indices_to_map_{0: 0}_indices_to_quantify_[0])",}
     ),
     "legendre_conjecture": GroundTruthEntity(
         canonical_name="legendre_conjecture",
         entity_type=EntityType.CONJECTURE,
         description='there is a prime number p between n^2 and (n+1)^2 for all n',
-        discovered_names={"forall_(gt_zero_with_legendre_conjecture_q_indices_to_map_{0: 0}_indices_to_quantify_[0])"}
+        discovered_names={"forall_(gt_zero_with_legendre_conjecture_q_indices_to_map_{0: 0}_indices_to_quantify_[0])",
+                          "forall_(gt_one_with_legendre_conjecture_q_indices_to_map_{0: 0}_indices_to_quantify_[0])",
+                          "forall_(gt_two_with_legendre_conjecture_q_indices_to_map_{0: 0}_indices_to_quantify_[0])"}
     ),
     "fermats_little_thm": GroundTruthEntity(
         canonical_name="fermats_little_thm",
