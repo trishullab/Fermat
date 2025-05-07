@@ -752,49 +752,98 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                     episode_logger.info(f"Reached maximum number of steps ({max_steps})")
                     break
             
-            # Save final graph for this episode
-            timestamp = get_timestamp()
-            final_graph_path = os.path.join(episode_dirs['graphs_dir'], f"final_graph_{timestamp}.pkl")
-            
-            try:
-                graph.save(final_graph_path)
-                episode_logger.info(f"Episode graph saved to {final_graph_path}")
-            except Exception as e:
-                episode_logger.error(f"Failed to save episode graph: {e}")
-                final_graph_path = None
-            
-            # Generate visualizations for this episode if under step threshold
-            try:
-                if save_visualizations and (visualization_step_threshold is None or step < visualization_step_threshold):
-                    episode_logger.info("Generating visualizations...")
-                    generate_visualizations(
+            # --- Post-Loop Processing ---
+            final_graph_path = None # Initialize as None
+
+            # --- Graph Saving --- 
+            if not worker_internally_timed_out:
+                # Save final graph for this episode (only if not timed out)
+                timestamp = get_timestamp()
+                final_graph_path = os.path.join(episode_dirs['graphs_dir'], f"final_graph_{timestamp}.pkl")
+                try:
+                    episode_logger.info("Attempting to save final graph...")
+                    graph.save(final_graph_path)
+                    episode_logger.info(f"Episode graph saved to {final_graph_path}")
+                except Exception as e:
+                    episode_logger.error(f"Failed to save episode graph: {e}", exc_info=True)
+                    final_graph_path = None # Set to None if saving failed
+            else: # worker_internally_timed_out is True
+                episode_logger.warning("Internal worker timeout reached. Skipping final graph SAVE.")
+
+            # --- Visualization --- 
+            attempt_visualization = False # Flag to determine if we should try to visualize
+            if save_visualizations: # Only proceed if save_visualizations is true globally
+                if not worker_internally_timed_out:
+                    # Normal completion: respect visualization_step_threshold
+                    if visualization_step_threshold is None or step < visualization_step_threshold:
+                        attempt_visualization = True
+                    else:
+                        episode_logger.info(f"Skipping visualizations (normal completion) - episode steps ({step}) exceeded threshold ({visualization_step_threshold})")
+                else: # Worker internally timed out
+                    if step <= 150:
+                        episode_logger.info(f"Internal worker timeout occurred, but step count ({step}) <= 150. Attempting visualization.")
+                        attempt_visualization = True
+                    else:
+                        episode_logger.info(f"Skipping visualizations (internal timeout) - step count ({step}) > 150 and worker internally timed out.")
+            else: # save_visualizations is False
+                episode_logger.info("Skipping visualizations as save_visualizations is False.")
+
+            if attempt_visualization:
+                # Generate visualizations for this episode if under step threshold (only if not timed out)
+                # --- Add Timeout for Visualization ---
+                viz_executor = None
+                try:
+                    # The timestamp for visualization filename should be defined even if graph saving was skipped
+                    # Re-fetch timestamp if it wasn't set during graph saving (i.e. if worker timed out)
+                    timestamp_for_viz = timestamp if 'timestamp' in locals() and timestamp else get_timestamp()
+                    episode_logger.info("Attempting to generate visualizations (5s timeout)...")
+                    viz_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+                    future = viz_executor.submit(
+                        generate_visualizations,
                         graph,
                         episode_dirs['viz_dir'],
-                        timestamp,
+                        timestamp_for_viz, # Use potentially re-fetched timestamp
                         episode_logger
                     )
-                    episode_logger.info(f"Visualizations saved to {episode_dirs['viz_dir']}")
-                elif save_visualizations:
-                    episode_logger.info(f"Skipping visualizations - episode steps ({step}) exceeded threshold ({visualization_step_threshold})")
-            except Exception as e:
-                episode_logger.error(f"Failed to generate visualizations: {e}")
-            
+                    try:
+                        future.result(timeout=5.0) # 5 second timeout
+                        episode_logger.info(f"Visualizations saved to {episode_dirs['viz_dir']}")
+                    except FuturesTimeoutError:
+                         episode_logger.error("Visualization generation timed out after 5 seconds.")
+                         if future: future.cancel() # Attempt to cancel
+                    except Exception as viz_err_inner:
+                         episode_logger.error(f"Visualization generation failed internally: {viz_err_inner}", exc_info=True)
+
+                except Exception as viz_setup_err:
+                    # Catch errors during setup/submission, less likely
+                    episode_logger.error(f"Error setting up visualization generation: {viz_setup_err}", exc_info=True)
+                finally:
+                    if viz_executor:
+                        viz_executor.shutdown(wait=False) # Ensure executor is cleaned up
+                # --- End Timeout for Visualization ---
+
             # Log episode statistics
             episode_logger.info(f"Episode {episode_num} finished with reward: {episode_reward}")
             episode_logger.info(f"Successful steps: {successful_steps}")
             episode_logger.info(f"Failed steps: {failed_steps}")
             episode_logger.info(f"No new entity steps: {no_new_entity_steps}")
-            
-            # Close environment
-            if hasattr(env, 'close'):
-                env.close()
+
+            # Close environment (with error handling)
+            try:
+                if hasattr(env, 'close'):
+                    episode_logger.info("Attempting to close environment...")
+                    env.close()
+                    episode_logger.info("Environment closed.")
+            except Exception as e:
+                 episode_logger.error(f"Error closing environment: {e}", exc_info=True)
 
             # Calculate and log duration
             end_time = time.time()
             duration = end_time - start_time
             episode_logger.info(f"Episode {episode_num} (PID: {worker_pid}) duration: {duration:.2f} seconds")
             
-            # Extract top entity names for reporting
+            # Extract top entity names for reporting (with error handling)
+            top_entity_names = []
             try:
                 # Get the top 5 most interesting entities if available
                 top_entities = []
@@ -807,18 +856,23 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                 
                 top_entity_names = [entity.name if hasattr(entity, 'name') else str(entity) for entity in top_entities]
             except Exception as e:
-                episode_logger.error(f"Error getting top entities: {e}")
-                top_entity_names = []
-            
-            # --- Add timeout stats to results --- 
+                episode_logger.error(f"Error getting top entities: {e}", exc_info=True)
+
+            # --- Get final timeout stats --- 
             final_timeout_count = env.timeout_count if hasattr(env, 'timeout_count') else 0
             final_total_steps = step # Total steps taken in the episode
-            # --- End Add timeout stats --- 
-            
-            # --- Handle Internal Worker Timeout Return --- 
+            final_timed_out_rules = {}
+            if hasattr(env, 'timed_out_rules'):
+                 try:
+                      final_timed_out_rules = env.timed_out_rules.copy()
+                 except Exception as copy_err:
+                      episode_logger.error(f"Error copying timed_out_rules: {copy_err}")
+            # --- End get timeout stats --- 
+
+            # Return results based on whether it was an internal timeout or normal completion
             if worker_internally_timed_out:
-                # Ensure logs are flushed before returning
-                logging.shutdown()
+                # Ensure logs are flushed before returning if possible (might still hang in finally)
+                # logging.shutdown() # Avoid calling shutdown here, let the finally block handle cleanup
                 return {
                     "episode_num": episode_num,
                     "reward": episode_reward, # Return reward accumulated so far
@@ -829,12 +883,12 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                     "successful_steps": successful_steps,
                     "failed_steps": failed_steps,
                     "no_new_entity_steps": no_new_entity_steps,
-                    "duration_seconds": time.time() - start_time,
-                    "final_graph_path": None, # Graph saving might be inconsistent
-                    "top_entity_names": [], # Cannot reliably determine top entities
+                    "duration_seconds": time.time() - start_time, # Use current time for duration
+                    "final_graph_path": None, # Graph saving skipped
+                    "top_entity_names": top_entity_names, # Still try to report entities found
                     "timeout_stats": {
-                        'total_timeouts': env.timeout_count,
-                        'timed_out_rules': env.timed_out_rules.copy()
+                        'total_timeouts': final_timeout_count,
+                        'timed_out_rules': final_timed_out_rules
                     },
                     # Include directory info for potential partial logs/checkpoints
                     "episode_dir": episode_dirs["episode_dir"],
@@ -843,40 +897,59 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                     "viz_dir": episode_dirs["viz_dir"],
                     "checkpoints_dir": episode_dirs["checkpoints_dir"]
                 }
-            # --- End Internal Worker Timeout Return ---
-
-            # Return results for normal completion
-            return {
-                "episode_num": episode_num,
-                "reward": episode_reward,
-                "status": "completed",
-                "total_steps": final_total_steps, # Include total steps
-                "timeout_count": final_timeout_count, # Include timeout count
-                "successful_steps": successful_steps,
-                "failed_steps": failed_steps,
-                "no_new_entity_steps": no_new_entity_steps,
-                "duration_seconds": duration, # Add duration
-                "final_graph_path": final_graph_path,
-                "top_entity_names": top_entity_names,
-                "timeout_stats": {
-                    'total_timeouts': env.timeout_count, # Use value from env directly
-                    'timed_out_rules': env.timed_out_rules.copy() # Use value from env directly
-                },
-                "episode_dir": episode_dirs["episode_dir"],
-                "logs_dir": episode_dirs["logs_dir"],
-                "graphs_dir": episode_dirs["graphs_dir"],
-                "viz_dir": episode_dirs["viz_dir"],
-                "checkpoints_dir": episode_dirs["checkpoints_dir"]
-            }
+            else: # Normal completion
+                return {
+                    "episode_num": episode_num,
+                    "reward": episode_reward,
+                    "status": "completed",
+                    "total_steps": final_total_steps, # Include total steps
+                    "timeout_count": final_timeout_count, # Include timeout count
+                    "successful_steps": successful_steps,
+                    "failed_steps": failed_steps,
+                    "no_new_entity_steps": no_new_entity_steps,
+                    "duration_seconds": duration, # Use calculated duration
+                    "final_graph_path": final_graph_path, # Include path if saved
+                    "top_entity_names": top_entity_names,
+                    "timeout_stats": {
+                        'total_timeouts': final_timeout_count,
+                        'timed_out_rules': final_timed_out_rules
+                    },
+                    "episode_dir": episode_dirs["episode_dir"],
+                    "logs_dir": episode_dirs["logs_dir"],
+                    "graphs_dir": episode_dirs["graphs_dir"],
+                    "viz_dir": episode_dirs["viz_dir"],
+                    "checkpoints_dir": episode_dirs["checkpoints_dir"]
+                }
             
         finally:
             # Restore original root logger configuration
             root_logger.handlers = original_handlers
             root_logger.setLevel(original_level)
-            # Close episodic cache connection
-            if 'episodic_cache' in locals() and episodic_cache:
-                episodic_cache.close()
-                episode_logger.info("Episodic cache connection closed.")
+            # Close episodic cache connection (with error handling and timeout)
+            cache_close_executor = None
+            try:
+                if 'episodic_cache' in locals() and episodic_cache:
+                    # --- Add Timeout for Cache Close --- 
+                    cache_close_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+                    future = cache_close_executor.submit(episodic_cache.close)
+                    try:
+                        # Increase timeout for cache closing
+                        cache_close_timeout = 10.0 # Increased from 3.0
+                        episode_logger.info(f"Attempting to close episodic cache connection ({cache_close_timeout}s timeout)...")
+                        future.result(timeout=cache_close_timeout) # Use the increased timeout
+                        episode_logger.info("Episodic cache connection closed successfully.")
+                    except FuturesTimeoutError:
+                        episode_logger.error(f"Episodic cache close timed out after {cache_close_timeout} seconds.") # Use variable in message
+                        if future: future.cancel()
+                    except Exception as cache_close_err_inner:
+                        episode_logger.error(f"Episodic cache close failed internally: {cache_close_err_inner}", exc_info=True)
+                    # --- End Timeout for Cache Close --- 
+            except Exception as e:
+                 # Catch errors during setup/submission of cache close, less likely
+                 episode_logger.error(f"Error setting up episodic cache close: {e}", exc_info=True)
+            finally:
+                 if cache_close_executor:
+                      cache_close_executor.shutdown(wait=False)
             
     except Exception as e:
         # Log error
@@ -888,17 +961,31 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
             # Use logging.error here. It might go to a default root logger if episode logger failed.
             logging.error(f"Error in worker for episode {episode_num} before logger init: {e}")
             logging.error(traceback.format_exc())
-        
+
         # Return failure information
         episode_dirs_dict = episode_dirs if 'episode_dirs' in locals() else {}
-        return {
+        # Ensure essential keys are present in the failure dictionary
+        failure_result = {
             "episode_num": episode_num,
             "reward": 0.0,
             "status": "failed",
             "error": str(e),
             "traceback": traceback.format_exc(),
-            **episode_dirs_dict
+            "total_steps": step if 'step' in locals() else 0,
+            "timeout_count": final_timeout_count if 'final_timeout_count' in locals() else 0,
+            "successful_steps": successful_steps if 'successful_steps' in locals() else 0,
+            "failed_steps": failed_steps if 'failed_steps' in locals() else 0,
+            "no_new_entity_steps": no_new_entity_steps if 'no_new_entity_steps' in locals() else 0,
+            "duration_seconds": time.time() - start_time if 'start_time' in locals() else 0.0,
+            "final_graph_path": None,
+            "top_entity_names": [],
+            "timeout_stats": {
+                 'total_timeouts': final_timeout_count if 'final_timeout_count' in locals() else 0,
+                 'timed_out_rules': final_timed_out_rules if 'final_timed_out_rules' in locals() else {}
+            },
+            **episode_dirs_dict # Add directory info if available
         }
+        return failure_result
 
 @dataclass
 class TheoryBuilderConfig:
@@ -1164,7 +1251,47 @@ class TheoryBuilder:
         Returns:
             A dictionary containing aggregated results for this function's evaluation run.
         """
-        total_reward_for_func = 0
+        # --- Log Interestingness Function Content ---
+        interestingness_func_path = None
+        if isinstance(policy_config, (DictConfig, dict)):
+            # Try to get from params first, then directly
+            if 'params' in policy_config and isinstance(policy_config['params'], (DictConfig, dict)):
+                interestingness_func_path = policy_config['params'].get('interestingness_function_path')
+            if not interestingness_func_path:
+                interestingness_func_path = policy_config.get('interestingness_function_path')
+
+        if interestingness_func_path:
+            # Resolve path if it's relative
+            if not os.path.isabs(interestingness_func_path):
+                original_path_for_log = interestingness_func_path
+                try:
+                    import hydra # Import hydra here for utility access
+                    resolved_path = hydra.utils.to_absolute_path(interestingness_func_path)
+                    logging.info(f"(Eval Func {function_index+1}) Resolved relative path '{original_path_for_log}' to '{resolved_path}' using hydra.utils.")
+                    interestingness_func_path = resolved_path
+                except ImportError:
+                    logging.warning(f"(Eval Func {function_index+1}) Hydra utilities not available. Attempting to resolve '{original_path_for_log}' using os.path.abspath.")
+                    current_cwd_for_log = os.getcwd()
+                    resolved_path = os.path.abspath(interestingness_func_path)
+                    logging.info(f"(Eval Func {function_index+1}) CWD for abspath: {current_cwd_for_log}. Resolved relative path '{original_path_for_log}' to '{resolved_path}' using os.path.abspath.")
+                    interestingness_func_path = resolved_path
+                except Exception as e:
+                    logging.error(f"(Eval Func {function_index+1}) Error resolving relative path '{original_path_for_log}': {e}. Will attempt to use as is.")
+            try:
+                if os.path.exists(interestingness_func_path):
+                    with open(interestingness_func_path, 'r') as f_content:
+                        content = f_content.read()
+                    logging.info(f"(Eval Func {function_index+1}) Using interestingness function from: {interestingness_func_path}")
+                    logging.info(f"--- Interestingness Function Content (Eval Func {function_index+1}) ---\n{content}\n--- End Content ---")
+                else:
+                    logging.warning(f"(Eval Func {function_index+1}) Interestingness function path specified but not found: {interestingness_func_path}")
+            except Exception as e:
+                logging.error(f"(Eval Func {function_index+1}) Error reading interestingness function file {interestingness_func_path}: {e}")
+        else:
+            logging.info(f"(Eval Func {function_index+1}) No specific interestingness function path provided in policy_config for this run.")
+        # --- End Log Interestingness Function Content ---
+
+        total_reward_for_func = 0.0 # Initialize as float
         best_episode_reward = float('-inf')
         best_episode_result_local = None
         results = []
@@ -1199,158 +1326,165 @@ class TheoryBuilder:
             all_worker_args.append(args)
 
         pool_size = min(self.config.num_workers, num_episodes_to_run)
-        logging.info(f"(Eval Func {function_index+1}) Using {pool_size} workers for {num_episodes_to_run} episodes with dynamic assignment.")
+        logging.info(f"(Eval Func {function_index+1}) Using {pool_size} workers for {num_episodes_to_run} episodes.")
 
-        # Use pebble.ProcessPool which can terminate processes on timeout
-        try:
-            # Use context manager for ProcessPool
-            # Set max_workers based on pool_size
-            with pebble.ProcessPool(max_workers=pool_size) as executor:
-                # Dictionary to map futures to their global episode number
-                future_to_episode = {
-                    # Use schedule() and pass the safety_timeout for pebble to enforce
-                    # Wrap the worker_args tuple in another tuple to pass it as a single argument
-                    executor.schedule(run_episode_worker, args=(args,), timeout=self.config.episode_timeout_seconds * 1.5):
-                    args[0] for args in all_worker_args
-                }
+        # --- Choose Execution Strategy: Sequential with Isolation or Parallel ---
+        if pool_size == 1 and num_episodes_to_run > 0:
+            # --- Sequential Execution with Process Isolation ---
+            logging.info(f"(Eval Func {function_index+1}) Running episodes sequentially with fresh processes for isolation.")
+            for worker_args_tuple in all_worker_args:
+                global_ep_num_seq = worker_args_tuple[0]
+                local_episode_index_seq = global_ep_num_seq % self.config.num_episodes
+                single_episode_pool = None
+                result = None # Initialize result for this episode scope
+                try:
+                    # Create a new pool for *this episode only*
+                    single_episode_pool = pebble.ProcessPool(max_workers=1)
+                    future = single_episode_pool.schedule(run_episode_worker, args=(worker_args_tuple,), timeout=self.config.episode_timeout_seconds * 1.5)
+                    
+                    # Wait for this single episode to complete or timeout via pebble
+                    result = future.result() 
+                    results.append(result) # Store the raw result
 
-                # Process results as they complete
-                for future in concurrent.futures.as_completed(future_to_episode):
-                    global_ep_num = future_to_episode[future]
-                    local_episode_index = global_ep_num % self.config.num_episodes # Get 0-based index within this batch
-                    # safety_timeout = self.config.episode_timeout_seconds * 1.5 # No longer needed for future.result()
-
-                    try:
-                        # Get the result from the future. future.result() itself doesn't need a timeout here
-                        # because pebble handles the execution timeout via schedule().
-                        # We might still want a small timeout on result() just in case pebble itself hangs?
-                        # Let's keep a small one for now.
-                        result = future.result(timeout=5.0) # Short timeout for getting the result itself
-                        results.append(result)
-
-                        # Check status from the worker's result dict
-                        status = result.get("status", "unknown")
-                        log_message = f"(Eval Func {function_index+1}) Episode {local_episode_index + 1}/{num_episodes_to_run} (Global: {global_ep_num}) finished with worker status: {status}"
-
-                        # --- Extract reward and steps regardless of completed/timeout status --- 
-                        # Default to 0 if keys are missing or status is failed
-                        reward = 0.0
-                        total_steps = 0
-                        if status in ["completed", "timeout"]:
-                            reward = result.get("reward", 0.0) # Get reward if available
-                            total_steps = result.get('total_steps', 0) # Get steps if available
-                            # Accumulate total reward and steps for averaging later
-                            total_reward_for_func += reward
-                            total_steps_across_episodes += total_steps
-                            episodes_with_steps += 1 # Increment counter for averaging steps
-                        # --- End extraction ---
-
-                        if status == "completed":
-                            completed_episodes += 1
-                            duration = result.get("duration_seconds", -1.0)
-                            log_message += f" and reward: {reward:.4f}, steps: {total_steps} in {duration:.2f}s"
-                            completed_episode_rewards.append(reward) # Only add completed rewards for std dev calculation
-
-                            # Only track best episode among completed ones
-                            if reward > best_episode_reward:
-                                best_episode_reward = reward
-                                best_episode_result_local = result
-                                logging.info(f"(Eval Func {function_index+1}) New best episode (Global {global_ep_num}) for this function run with reward {reward:.4f}")
-
-                            # Check worker's internal rule timeout threshold
-                            rule_timeout_count = result.get('timeout_count', 0) # Rule timeouts within worker
-                            if total_steps > 0 and (rule_timeout_count / total_steps) > 0.25:
-                                timeout_percentage = (rule_timeout_count / total_steps) * 100
-                                logging.error(f"Episode {global_ep_num} exceeded internal rule timeout threshold: {rule_timeout_count}/{total_steps} ({timeout_percentage:.1f}%) rules timed out.")
-
-                        elif status == "timeout": # Worker hit its internal timeout
-                            timeout_episodes += 1
-                            duration = result.get("duration_seconds", -1.0) # Still log duration if available
-                            error_msg = result.get("error", "Worker internal timeout")
-                            # Log reward/steps extracted earlier for this timed-out worker
-                            log_message += f". Recorded Reward: {reward:.4f}, Steps: {total_steps}, Duration: {duration:.2f}s. Error: {error_msg}"
-                            logging.warning(log_message) # Log as warning since it timed out internally
-                        else: # Failed status
-                            failed_episodes += 1
-                            error_msg = result.get('error', 'Unknown worker error')
-                            log_message += f". Error: {error_msg}"
-                            logging.error(log_message)
-                            if 'traceback' in result and result['traceback']:
-                                logging.error(f"Traceback for failed episode {global_ep_num}:\n{result['traceback']}")
-
-                        # Log the base message
-                        logging.info(log_message + '.')
-
-                    except ProcessExpired as e:
-                        # This means pebble terminated the worker process because it exceeded the schedule timeout.
-                        worker_timeout = self.config.episode_timeout_seconds * 1.5
-                        # The error message from ProcessExpired includes the timeout value
-                        logging.critical(f'(Eval Func {function_index+1}) Worker for Episode (Global: {global_ep_num}) TERMINATED by orchestrator: {e}')
-                        failed_episodes += 1 # Count as failed
-                        # Append a specific failure dict
-                        results.append({
-                            "episode_num": global_ep_num,
-                            "reward": 0.0,
-                            "status": "failed_orchestrator_timeout_terminated", # Specific status
-                            "error": str(e), # Use the exception message
-                            "traceback": None
-                        })
-                    except FuturesTimeoutError:
-                        # This means future.result() timed out - pebble might be slow reporting?
-                        logging.error(f'(Eval Func {function_index+1}) Orchestrator timed out waiting for result from future for Episode (Global: {global_ep_num}), even after pebble schedule timeout.')
-                        failed_episodes += 1 # Count as failed
-                        results.append({
-                            "episode_num": global_ep_num,
-                            "reward": 0.0,
-                            "status": "failed_orchestrator_result_timeout",
-                            "error": f"Orchestrator timed out waiting for result from future (5s limit). Worker likely terminated by pebble earlier.",
-                            "traceback": None
-                        })
-                    except Exception as exc:
-                        # Handle other exceptions raised *during future processing*
-                        logging.error(f'(Eval Func {function_index+1}) Episode (Global: {global_ep_num}) generated an exception during result processing: {exc}')
-                        logging.error(traceback.format_exc())
+                except ProcessExpired as e:
+                    logging.critical(f'(Eval Func {function_index+1}) Worker for Episode (Global: {global_ep_num_seq}) TERMINATED by orchestrator: {e}')
+                    result = {"episode_num": global_ep_num_seq, "reward": 0.0, "status": "failed_orchestrator_timeout_terminated", "error": str(e)}
+                    results.append(result)
+                except FuturesTimeoutError: # Should be rare with pebble, but handle defensively
+                    logging.error(f'(Eval Func {function_index+1}) Orchestrator timed out waiting for result from future for Episode (Global: {global_ep_num_seq})')
+                    result = {"episode_num": global_ep_num_seq, "reward": 0.0, "status": "failed_orchestrator_result_timeout", "error": "Orchestrator result timeout"}
+                    results.append(result)
+                except Exception as exc:
+                    logging.error(f'(Eval Func {function_index+1}) Episode (Global: {global_ep_num_seq}) generated an exception during execution/result retrieval: {exc}', exc_info=True)
+                    result = {"episode_num": global_ep_num_seq, "reward": 0.0, "status": "failed_in_main", "error": str(exc)}
+                    results.append(result)
+                finally:
+                    # Ensure the single-episode pool is always cleaned up
+                    if single_episode_pool:
+                        single_episode_pool.close()
+                        single_episode_pool.join()
+                        logging.debug(f"(Eval Func {function_index+1}) Single episode pool for global_ep_num {global_ep_num_seq} closed and joined.")
+                
+                # Process the result AFTER the try/except/finally block
+                if result:
+                    # Process logging and simple updates
+                    self._process_episode_result_logging(result, global_ep_num_seq, local_episode_index_seq, function_index, num_episodes_to_run)
+                    
+                    # Update aggregate counters based on the result
+                    status = result.get("status", "unknown")
+                    if status in ["completed", "timeout"]:
+                        total_reward_for_func += result.get("reward", 0.0)
+                        total_steps_across_episodes += result.get('total_steps', 0)
+                        episodes_with_steps += 1
+                        completed_episode_rewards.append(result.get("reward", 0.0)) # Append reward if completed or timeout
+                    if status == "completed":
+                        completed_episodes += 1
+                        reward = result.get("reward", 0.0)
+                        # completed_episode_rewards.append(reward) # Moved up
+                        if reward > best_episode_reward:
+                            best_episode_reward = reward
+                            best_episode_result_local = result # Keep track of the best result dict
+                    elif status == "timeout":
+                        timeout_episodes += 1
+                    elif status.startswith("failed"):
                         failed_episodes += 1
-                        # Append a failure dict manually
-                        results.append({
-                            "episode_num": global_ep_num,
-                            "reward": 0.0,
-                            "status": "failed_in_main",
-                            "error": str(exc),
-                            "traceback": traceback.format_exc()
-                        })
-        except Exception as pool_error:
-             logging.error(f"(Eval Func {function_index+1}) Error occurred during ProcessPoolExecutor execution: {pool_error}")
-             logging.error(traceback.format_exc())
-             # Handle pool-level errors similar to the previous implementation
-             # Log to a special file, return failure status, etc.
-             # ... (logging and return logic as before) ...
-             return {
-                 "function_index": function_index, "status": "evaluation_pool_failed", "error": str(pool_error),
-                 "avg_reward": 0.0, "total_reward": 0.0, "completed_episodes": 0, "failed_episodes": num_episodes_to_run,
-                 "timeout_episodes": 0, "best_episode_reward": float('-inf'), "best_episode_details": None, "individual_results": [],
-                 "reward_std_dev": 0.0
-             }
+            # --- End Sequential Execution ---
+            
+        elif num_episodes_to_run > 0: # Check needed episodes > 0 before creating pool
+            # --- Parallel Execution ---
+            logging.info(f"(Eval Func {function_index+1}) Running episodes in parallel with pool size {pool_size}.")
+            try:
+                # Use a context manager for the main pool in parallel mode
+                with pebble.ProcessPool(max_workers=pool_size) as executor:
+                    future_to_episode = {
+                        executor.schedule(run_episode_worker, args=(args,), timeout=self.config.episode_timeout_seconds * 1.5):
+                        args[0] for args in all_worker_args
+                    }
 
-        # --- Process results and mark best episode (logic remains similar) ---
+                    for future in concurrent.futures.as_completed(future_to_episode):
+                        global_ep_num = future_to_episode[future]
+                        local_episode_index = global_ep_num % self.config.num_episodes
+                        result = None # Initialize result for this iteration scope
+                        try:
+                            # Short timeout only for result retrieval itself, pebble handles execution timeout
+                            result = future.result(timeout=10.0) 
+                            results.append(result)
+
+                        except ProcessExpired as e:
+                            logging.critical(f'(Eval Func {function_index+1}) Worker for Episode (Global: {global_ep_num}) TERMINATED by orchestrator: {e}')
+                            result = {"episode_num": global_ep_num, "reward": 0.0, "status": "failed_orchestrator_timeout_terminated", "error": str(e)}
+                            results.append(result)
+                        except FuturesTimeoutError:
+                            logging.error(f'(Eval Func {function_index+1}) Orchestrator timed out waiting for result from future for Episode (Global: {global_ep_num})')
+                            result = {"episode_num": global_ep_num, "reward": 0.0, "status": "failed_orchestrator_result_timeout", "error": "Orchestrator result timeout"}
+                            results.append(result)
+                        except Exception as exc:
+                            logging.error(f'(Eval Func {function_index+1}) Episode (Global: {global_ep_num}) generated an exception during result processing: {exc}', exc_info=True)
+                            result = {"episode_num": global_ep_num, "reward": 0.0, "status": "failed_in_main", "error": str(exc)}
+                            results.append(result)
+
+                        # Process the result AFTER the try/except block for the future
+                        if result:
+                            # Process logging and simple updates
+                            self._process_episode_result_logging(result, global_ep_num, local_episode_index, function_index, num_episodes_to_run)
+                            
+                            # Update aggregate counters based on the result
+                            status = result.get("status", "unknown")
+                            if status in ["completed", "timeout"]:
+                                total_reward_for_func += result.get("reward", 0.0)
+                                total_steps_across_episodes += result.get('total_steps', 0)
+                                episodes_with_steps += 1
+                                completed_episode_rewards.append(result.get("reward", 0.0)) # Append reward if completed or timeout
+                            if status == "completed":
+                                completed_episodes += 1
+                                reward = result.get("reward", 0.0)
+                                # completed_episode_rewards.append(reward) # Moved up
+                                if reward > best_episode_reward:
+                                    best_episode_reward = reward
+                                    best_episode_result_local = result # Keep track of the best result dict
+                            elif status == "timeout":
+                                timeout_episodes += 1
+                            elif status.startswith("failed"):
+                                failed_episodes += 1
+            except Exception as pool_error:
+                 # Handle errors related to the pool creation/management itself
+                 logging.error(f"(Eval Func {function_index+1}) Error occurred during ProcessPool execution setup: {pool_error}", exc_info=True)
+                 # Ensure failed_episodes reflects all episodes failed due to pool error
+                 failed_episodes = num_episodes_to_run 
+                 completed_episodes = 0
+                 timeout_episodes = 0
+                 # Return a failure status for the entire function evaluation
+                 return {
+                     "function_index": function_index, "status": "evaluation_pool_failed", "error": str(pool_error),
+                     "avg_reward": 0.0, "total_reward": 0.0, "completed_episodes": 0, "failed_episodes": failed_episodes,
+                     "timeout_episodes": 0, "best_episode_reward": float('-inf'), "best_episode_details": None, "individual_results": results, # Include any partial results
+                     "reward_std_dev": 0.0, "avg_steps": 0.0
+                 }
+            # --- End Parallel Execution ---
+        else:
+             logging.info(f"(Eval Func {function_index+1}) No episodes to run (num_episodes_to_run={num_episodes_to_run}).")
+
+
+        # --- Final Processing and Return (Common for both Sequential and Parallel) ---
         if self.config.mark_best_episode and num_episodes_to_run > 1 and best_episode_result_local:
             self._mark_best_episode_local(best_episode_result_local)
-        # ... (logging and best episode marking logic as before) ...
 
-        avg_reward = total_reward_for_func / episodes_with_steps if episodes_with_steps > 0 else 0.0 # Average over completed + timed_out
-        reward_std_dev = np.std(completed_episode_rewards) if completed_episodes > 0 else 0.0 # Std Dev only for completed
-        avg_steps = total_steps_across_episodes / episodes_with_steps if episodes_with_steps > 0 else 0.0 # Calculate average steps
+        avg_reward = total_reward_for_func / episodes_with_steps if episodes_with_steps > 0 else 0.0
+        reward_std_dev = np.std(completed_episode_rewards) if episodes_with_steps > 0 else 0.0 # Use episodes_with_steps and the populated list
+        avg_steps = total_steps_across_episodes / episodes_with_steps if episodes_with_steps > 0 else 0.0
 
         logging.info(f"--- Evaluation Summary for Function {function_index + 1} ---")
-        # ... (logging summary logic as before) ...
         logging.info(f"Average Reward (Completed + TimedOut): {avg_reward:.4f}")
-        logging.info(f"Reward Std Dev (Completed only): {reward_std_dev:.4f}") # Log std dev
-        logging.info(f"Average Steps (Completed + TimedOut): {avg_steps:.2f}") # Log average steps
+        logging.info(f"Reward Std Dev (Completed + TimedOut): {reward_std_dev:.4f}") # Updated log message
+        logging.info(f"Average Steps (Completed + TimedOut): {avg_steps:.2f}")
         logging.info(f"Total Reward (Completed + TimedOut): {total_reward_for_func:.4f}")
         logging.info(f"Completed Episodes: {completed_episodes}")
         logging.info(f"Failed Episodes: {failed_episodes}")
-        logging.info(f"Worker Timeout Episodes: {timeout_episodes}") # Renamed for clarity
-        # ... (rest of logging summary) ...
+        logging.info(f"Worker Timeout Episodes: {timeout_episodes}")
+        if best_episode_result_local:
+            # Safely get the global episode number from the stored result dict
+            best_global_ep_num = best_episode_result_local.get('episode_num', 'N/A')
+            logging.info(f"Best Episode Reward (local to this function run): {best_episode_reward:.4f} (Global Ep: {best_global_ep_num})")
         logging.info("--- End Summary ---")
 
         return {
@@ -1360,13 +1494,60 @@ class TheoryBuilder:
             "total_reward": total_reward_for_func,
             "completed_episodes": completed_episodes,
             "failed_episodes": failed_episodes,
-            "timeout_episodes": timeout_episodes, # Worker timeouts
+            "timeout_episodes": timeout_episodes,
             "reward_std_dev": reward_std_dev,
-            "avg_steps": avg_steps, # Include average steps
+            "avg_steps": avg_steps,
             "best_episode_reward": best_episode_reward if best_episode_result_local else float('-inf'),
             "best_episode_details": best_episode_result_local,
-            "individual_results": results # Return all collected results
+            "individual_results": results
         }
+
+    # Renamed helper function for clarity
+    def _process_episode_result_logging(
+        self, 
+        result: Dict[str, Any], 
+        global_ep_num: int, 
+        local_episode_index: int, 
+        function_index: int, 
+        num_episodes_to_run: int
+    ) -> None:
+        """Helper function to log a single episode's result status. Does not update aggregates."""
+        status = result.get("status", "unknown")
+        log_message = f"(Eval Func {function_index+1}) Episode {local_episode_index + 1}/{num_episodes_to_run} (Global: {global_ep_num}) finished with worker status: {status}"
+
+        reward = 0.0
+        total_steps = 0
+        if status in ["completed", "timeout"]:
+            reward = result.get("reward", 0.0)
+            total_steps = result.get('total_steps', 0)
+
+        if status == "completed":
+            duration = result.get("duration_seconds", -1.0)
+            log_message += f" and reward: {reward:.4f}, steps: {total_steps} in {duration:.2f}s"
+            # Check worker's internal rule timeout threshold
+            rule_timeout_count = result.get('timeout_count', 0)
+            if total_steps > 0 and rule_timeout_count > 0: # Only log if timeouts occurred
+                 timeout_percentage = (rule_timeout_count / total_steps) * 100
+                 # Log as warning if threshold exceeded
+                 log_level = logging.ERROR if timeout_percentage > 25.0 else logging.WARNING
+                 logging.log(log_level, f"Episode {global_ep_num} had internal rule timeouts: {rule_timeout_count}/{total_steps} ({timeout_percentage:.1f}%) rules timed out.")
+        elif status == "timeout":
+            duration = result.get("duration_seconds", -1.0)
+            error_msg = result.get("error", "Worker internal timeout")
+            log_message += f". Recorded Reward: {reward:.4f}, Steps: {total_steps}, Duration: {duration:.2f}s. Error: {error_msg}"
+            logging.warning(log_message + '.') # Log as warning if it was an internal worker timeout
+            return # Avoid double logging info below
+        elif status.startswith("failed"): # Covers failed_orchestrator_timeout, failed_in_main etc.
+            error_msg = result.get('error', 'Unknown worker error')
+            log_message += f". Error: {error_msg}"
+            logging.error(log_message + '.')
+            if 'traceback' in result and result['traceback']:
+                logging.error(f"Traceback for failed episode {global_ep_num}:\n{result['traceback']}")
+            return # Avoid double logging info below
+        else: # Unknown status
+            logging.warning(f"Received unknown status '{status}' for episode {global_ep_num}")
+        
+        logging.info(log_message + '.') # Log the base message for completed/unknown
 
     def _mark_best_episode_local(self, best_episode_result: Dict[str, Any]) -> None:
         """Rename the best episode directory within its function's subdirectory."""

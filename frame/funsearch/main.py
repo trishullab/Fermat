@@ -129,6 +129,35 @@ class FunSearchManager:
         # Set up the sandbox -> PASS the abstractions_dir path AND shared_db_path
         self.setup_sandbox(abstractions_dir_path=self.abstractions_dir, shared_db_path=self.shared_db_path)
         
+        # --- Safeguard for excessive parallelism ---
+        # Access TheoryBuilder's num_workers from the base config loaded by the sandbox
+        tb_base_cfg = self.sandbox.base_cfg
+        tb_num_workers = omegaconf.OmegaConf.select(tb_base_cfg, 'experiment.num_workers', default=1)
+        
+        # Access num_islands from FunSearch config (after database setup)
+        num_islands = self.cfg.programs_database.num_islands
+        
+        total_potential_tb_workers = tb_num_workers * num_islands
+        
+        logger.info(f"Potential TheoryBuilder worker calculation for safeguard: "
+                    f"TheoryBuilder experiment.num_workers ({tb_num_workers}) * "
+                    f"FunSearch programs_database.num_islands ({num_islands}) = {total_potential_tb_workers}")
+
+        # The limit is < 64, so >= 64 should raise an error.
+        WORKER_LIMIT = 64 
+        if total_potential_tb_workers > WORKER_LIMIT:
+            error_msg = (
+                f"Potential concurrent TheoryBuilder worker count ({total_potential_tb_workers}) meets or exceeds limit of {WORKER_LIMIT}. "
+                f"This is calculated from: TheoryBuilder's experiment.num_workers ({tb_num_workers}) * "
+                f"FunSearch's programs_database.num_islands ({num_islands}). "
+                f"Please reduce these values in your configurations to prevent system overload."
+            )
+            logger.error(error_msg)
+            raise ValueError(error_msg)
+        else:
+            logger.info(f"Potential concurrent TheoryBuilder worker count ({total_potential_tb_workers}) is within the limit (< {WORKER_LIMIT}).")
+        # --- End safeguard ---
+
         # Evaluate the initial function if the database was just created
         if db_created and initial_function_obj and initial_function_code_str:
             logger.info("Evaluating initial program...")
@@ -626,7 +655,7 @@ class FunSearchManager:
         logger.info("--- End Summary --- ")
 
     #Note(George; 4/16): Could be moved to a different file
-    def perform_abstraction_step(self):
+    async def perform_abstraction_step(self):
         """Orchestrates the abstraction process, including updating files."""
         if not self.abstraction_enabled:
             logger.warning("perform_abstraction_step called but abstraction is disabled.")
@@ -637,10 +666,12 @@ class FunSearchManager:
             
         num_islands = self.cfg.programs_database.num_islands
         num_to_sample = self.abstraction_programs_to_sample
+        # Get abstraction timeout from config, default to a reasonable value (e.g., 120 seconds)
+        abstraction_task_timeout = self.cfg.abstraction.get('task_timeout_seconds', 120.0)
 
         async def run_abstraction_for_island_task(island_id: int):
             """Runs the abstraction generation task and UPDATES the file."""
-            logger.info(f"[Island {island_id}] Starting abstraction task...")
+            logger.info(f"[Island {island_id}] Starting abstraction task (timeout: {abstraction_task_timeout}s)...")
             try:
                 # 1. Get top programs
                 top_programs = self.programs_db.get_top_programs_for_island(island_id, num_to_sample)
@@ -655,35 +686,41 @@ class FunSearchManager:
                 else:
                      logger.info(f"[Island {island_id}] Checking library. Keys available: {list(self.programs_db._abstraction_libraries.keys())}")
                      current_library = self.programs_db._abstraction_libraries.get(island_id)
-                     # --- More Debugging --- 
                      logger.info(f"[Island {island_id}] Library object retrieved: type={type(current_library)}, value='{current_library}'")
-                     # --- End More Debugging ---
 
                 current_abstractions_str = "(None)"
                 if current_library is not None:
-                    # We now rely on __len__ which was added to AbstractionLibrary
                     current_abstractions_str = current_library.format_for_sampler_prompt() if len(current_library) > 0 else "(None)"
                 else:
-                    # This warning should now only trigger if the .get() truly failed
                     logger.warning(f"[Island {island_id}] Could not find abstraction library object for this island ID in database.")
 
-                # 3. Call the Abstraction Sampler
-                new_abstractions = await self.abstraction_sampler.generate_abstractions(
-                    top_programs=top_programs,
-                    island_id=island_id,
-                    current_abstractions_str=current_abstractions_str
-                )
-                
+
+                # 3. Call the Abstraction Sampler *WITH TIMEOUT*
+                new_abstractions = [] # Default to empty list
+                try:
+                    # Wrap the potentially hanging call in asyncio.wait_for
+                    new_abstractions = await asyncio.wait_for(
+                        self.abstraction_sampler.generate_abstractions(
+                            top_programs=top_programs,
+                            island_id=island_id,
+                            current_abstractions_str=current_abstractions_str
+                        ),
+                        timeout=abstraction_task_timeout
+                    )
+                except asyncio.TimeoutError:
+                     logger.error(f"[Island {island_id}] Abstraction generation timed out after {abstraction_task_timeout} seconds.")
+                     # new_abstractions remains empty, so the file/DB won't be updated below
+
                 # 4. Update the Database AND the abstraction file
                 if new_abstractions:
                     logger.info(f"[Island {island_id}] Found {len(new_abstractions)} new abstractions.")
                     # Update DB library first
                     self.programs_db.update_abstraction_library(island_id, new_abstractions)
-                    
+
                     # Get updated file content from DB library
                     # Pass include_imports=True to ensure the file is self-contained
                     updated_content = self.programs_db.get_abstraction_library_content(island_id, include_imports=True)
-                    
+
                     if updated_content is not None:
                         # Overwrite the stable file
                         file_path = self.abstractions_dir / f'island_{island_id}_abstractions.py'
@@ -695,11 +732,14 @@ class FunSearchManager:
                              logger.error(f"[Island {island_id}] Failed to write updated abstraction file {file_path}: {write_e}")
                     else:
                          logger.error(f"[Island {island_id}] Failed to get updated content from library after update.")
-                else:
-                    logger.info(f"[Island {island_id}] No valid new abstractions found.")
+                elif not top_programs: # Added condition to avoid logging "no new abstractions" when there were no inputs
+                    pass # Already logged skipping due to no programs
+                else: # Log only if generation was attempted but yielded nothing or timed out
+                    logger.info(f"[Island {island_id}] No valid new abstractions found or generation timed out.")
+
 
             except Exception as e:
-                 logger.error(f"[Island {island_id}] Error during abstraction task: {e}", exc_info=True)
+                 logger.error(f"[Island {island_id}] Error during abstraction task (outside generation call): {e}", exc_info=True)
             finally:
                  logger.info(f"[Island {island_id}] Abstraction task finished.")
 
@@ -712,7 +752,6 @@ class FunSearchManager:
         try:
              asyncio.run(run_all_tasks())
         except Exception as e:
-             # Catch errors related to asyncio itself or task gathering
             logger.error(f"Error running concurrent abstraction tasks: {e}", exc_info=True)
         end_time = time.time()
         logger.info(f"Concurrent abstraction step finished in {end_time - start_time:.2f} seconds.")

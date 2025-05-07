@@ -58,7 +58,6 @@ import sys
 import functools  # Added import for functools
 import traceback
 import copy  # Add import for deepcopy
-import concurrent.futures
 import time
 
 from frame.policies.base import Policy
@@ -239,14 +238,18 @@ class InterestingnessGuidedPolicy(Policy):
                     raise FileNotFoundError(f"Resolved interestingness function file not found: {absolute_function_path} (original path: {interestingness_function_path}, project root: {project_root})")
 
                 self._score_function = self._load_function_from_file(absolute_function_path)
+                logger.info(f"Using directly provided interestingness scorer: {getattr(interestingness_scorer, '__name__', 'Unnamed Scorer')}")
             # Otherwise check for direct interestingness_scorer parameter
             elif interestingness_scorer is None:
                 raise ValueError("For INTERESTINGNESS strategy, either interestingness_scorer or interestingness_function_path must be provided")
             else:
                 self._score_function = interestingness_scorer
+                logger.info(f"Using directly provided interestingness scorer: {getattr(interestingness_scorer, '__name__', 'Unnamed Scorer')}")
         else:
             # For RANDOM concept selection, still need a default function
-            logger.info("Using default interestingness scorer for RANDOM strategy")
+            logger.error(f"Concept selection strategy is {concept_selection.name}. "
+                        f"Using default (e.g., all-zeros) internal interestingness scorer, as this strategy "
+                        f"does not rely on explicit interestingness scores for concept selection.")
             self._score_function = lambda entity_id, graph: 0.0  # Default to zero
         
         # This is the public scoring function that our internal code will call
@@ -337,7 +340,7 @@ class InterestingnessGuidedPolicy(Policy):
                 if not np.isfinite(result):
                     raise ValueError(f"Function returned {result}, which is not a finite number")
                     
-                logger.info(f"Successfully loaded and validated interestingness function from {file_path}")
+                logger.info(f"Successfully loaded and validated interestingness function from {file_path}. This will be used as the policy's scorer.")
                 
                 # Return the function
                 return function
@@ -531,7 +534,6 @@ class InterestingnessGuidedPolicy(Policy):
             TypeError: If the scoring function returns a non-numeric value
             ValueError: If scores are all identical or all zero
         """
-        # Limit k to the number of available concepts
         k = min(k, len(concepts))
         
         # Score all concepts
@@ -539,20 +541,53 @@ class InterestingnessGuidedPolicy(Policy):
         for concept_id in concepts:
             try:
                 score = self._score_function(concept_id, graph)
-                
+
                 # Validate score type
                 if not isinstance(score, (int, float)):
                     raise TypeError(f"Interestingness scorer returned non-numeric score: {score}")
-                
+
                 scores[concept_id] = max(0.0, float(score))  # Ensure score is non-negative
             except Exception as e:
                 logger.warning(f"Error scoring concept {concept_id}: {e}")
                 scores[concept_id] = 0.0  # Use 0.0 for failed scores
-        
+
+        # --- Log Top Concepts and Scores --- 
+        if scores: # Only log if we actually scored something
+            try: # Add try block to handle potential errors during logging
+                # Sort concepts by score (descending)
+                sorted_concepts = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+                # Get top k (or fewer if less than k total concepts)
+                top_k_to_log = min(k, len(sorted_concepts))
+                top_concepts_log = sorted_concepts[:top_k_to_log]
+
+                log_message = f"Top {top_k_to_log} concepts based on interestingness score (before sampling):\n"
+                for cid, score_val in top_concepts_log:
+                    entity_name = "(Error getting name)" # Default name
+                    if cid in graph.nodes and 'entity' in graph.nodes[cid] and hasattr(graph.nodes[cid]['entity'], 'name'):
+                        entity_name = graph.nodes[cid]['entity'].name
+                    elif cid in graph.nodes:
+                         entity_name = cid # Fallback to ID if name attribute missing
+                    else:
+                         entity_name = f"(ID: {cid} - Not in graph?)"
+                         
+                    log_message += f"  - {entity_name} (ID: {cid}): {score_val:.4f}\n"
+                logger.info(log_message.strip())
+            except Exception as log_e:
+                logger.error(f"Error occurred during logging of top concepts: {log_e}", exc_info=True)
+        else:
+            logger.warning("No concepts were successfully scored.")
+        # --- End Log --- 
+
         # Apply softmax with temperature to get sampling probabilities
         def softmax(values, temp):
+            # Ensure temp is not zero or negative to avoid division errors or invalid results
+            if temp <= 0:
+                logger.warning(f"Temperature ({temp}) is non-positive. Using temp=1.0 instead.")
+                temp = 1.0
+                
             exp_values = [np.exp(val / temp) for val in values]
             sum_exp = sum(exp_values)
+
             if sum_exp == 0:  # Handle all-zero case
                 return [1.0 / len(values)] * len(values)
             return [val / sum_exp for val in exp_values]
@@ -674,49 +709,38 @@ class InterestingnessGuidedPolicy(Policy):
             finally:
                 pass # Need at least finally or except
 
-        # Use ThreadPoolExecutor for parallel simulation
-        # Use the simulation_limit strictly as the number of workers
-        num_workers = self.simulation_limit
-        
-        logger.debug(f"Starting parallel simulations with {num_workers} workers for {len(actions_to_simulate)} actions.")
-        
-        # --- Time the simulation phase ---
+        # --- Run simulations sequentially ---
+        logger.debug(f"Starting sequential simulation for {len(actions_to_simulate)} actions.")
         start_time = time.monotonic()
-        # --- End timing setup ---
 
-        futures = []
-        # Using ThreadPoolExecutor for I/O bound or tasks releasing GIL.
-        # Note: Deepcopying large environments might be CPU-intensive and affected by GIL.
-        # ProcessPoolExecutor could be faster if env is picklable, but adds overhead.
-        with concurrent.futures.ThreadPoolExecutor(max_workers=num_workers) as executor:
-            # Submit all simulation tasks
-            future_to_action = {executor.submit(_simulate_single_action, action): action for action in actions_to_simulate}
+        for action in actions_to_simulate:
+            try:
+                # Simulate the action directly
+                result_action, score = _simulate_single_action(action)
 
-            # Collect results as they complete
-            for future in concurrent.futures.as_completed(future_to_action):
-                action_key = future_to_action[future]
-                try:
-                    # Get the result tuple (action, score_or_none)
-                    result_action, score = future.result()
-                    # Ensure the result corresponds to the correct action and score is valid
-                    if result_action == action_key and score is not None:
-                         # Check score is finite
-                        if np.isfinite(score):
-                            simulated_results.append((action_key, score))
-                        else:
-                            logger.warning(f"Simulation for action {action_key} resulted in non-finite score: {score}. Excluding.")
-                except Exception as exc:
-                    # Log exceptions raised by the _simulate_single_action task itself
-                    logger.error(f'Action {action_key} generated an exception during simulation task execution: {exc}')
-                    # Optionally log traceback: logger.error(traceback.format_exc())
+                # Ensure the result corresponds to the correct action and score is valid
+                if result_action == action and score is not None:
+                    # Check score is finite
+                    if np.isfinite(score):
+                        simulated_results.append((action, score))
+                    else:
+                        logger.warning(f"Simulation for action {action} resulted in non-finite score: {score}. Excluding.")
+                # No need to check result_action == action if called sequentially, but keep score check
+                elif score is None:
+                     # _simulate_single_action already logs reasons for returning None score
+                     pass
+
+            except Exception as exc:
+                # Log exceptions raised by the _simulate_single_action task itself
+                logger.error(f'Action {action} generated an exception during sequential simulation: {exc}', exc_info=True)
 
         # --- Calculate and log duration ---
         end_time = time.monotonic()
         duration = end_time - start_time
-        logger.info(f"Simulated {len(actions_to_simulate)} actions in {duration:.2f} seconds.")
+        logger.info(f"Simulated {len(actions_to_simulate)} actions sequentially in {duration:.2f} seconds.")
         # --- End duration logging ---
 
-        logger.debug(f"Finished simulations. Collected {len(simulated_results)} successful finite results.")
+        logger.debug(f"Finished sequential simulations. Collected {len(simulated_results)} successful finite results.")
 
         # If we encountered type errors and have no valid results, raise the error
         if has_type_error and not simulated_results:

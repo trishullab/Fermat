@@ -280,7 +280,7 @@ class NonexistenceRule(ProductionRule):
                 if concept.has_z3_translation()
                 else None
         )
-        
+        conjecture.map_iterate_depth = concept.map_iterate_depth
         return conjecture
 
     def _z3_translate_nonexistence_predicate(self, concept: Concept, *args) -> Z3Template:

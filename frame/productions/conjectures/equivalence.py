@@ -281,7 +281,7 @@ class EquivalenceRule(ProductionRule):
             if concept1.has_z3_translation() and concept2.has_z3_translation()
             else None
         )
-        
+        conjecture.map_iterate_depth = max(concept1.map_iterate_depth, concept2.map_iterate_depth)
         return conjecture
 
 def create_subtraction_concept():

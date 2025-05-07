@@ -6,6 +6,8 @@ from typing import List, Tuple, Any, Dict, Type
 from frame.productions.base import ProductionRule
 import itertools
 import random
+import time
+import logging
 
 from frame.knowledge_base.entities import (
     Expression,
@@ -33,6 +35,9 @@ from frame.tools.z3_template import Z3Template, _format_args
 # TODO(George; 3/25): Extract this to a configuration file or make it configurable per rule
 MAX_SEARCH_LIMIT = 40 # Maximum number of combinations to try
 MAX_VALUE_PER_VAR = 10   # Maximum value for each variable
+DEFAULT_INTERNAL_EXISTS_SEARCH_TIMEOUT = 0.1 # Default timeout for the internal search loop in seconds
+
+logger = logging.getLogger(__name__)
 
 class ExistsRule(ProductionRule):
     """
@@ -49,12 +54,14 @@ class ExistsRule(ProductionRule):
     4. Transforms examples based on existence of witnesses
     """
 
-    def __init__(self):
+    def __init__(self, internal_search_timeout: float = DEFAULT_INTERNAL_EXISTS_SEARCH_TIMEOUT):
         super().__init__(
             name="exists",
             description="Creates a new concept by existentially quantifying over selected arguments",
             type="Concept",
         )
+        self.internal_search_timeout = internal_search_timeout
+        logger.info(f"ExistsRule initialized with internal_search_timeout: {self.internal_search_timeout}s")
 
     def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
         """
@@ -316,7 +323,8 @@ class ExistsRule(ProductionRule):
         # Store metadata for use in transform_examples
         new_concept._indices_to_quantify = indices_to_quantify
         new_concept._is_function = is_function
-
+        new_concept.map_iterate_depth = concept.map_iterate_depth
+        
         # Transform examples
         self._transform_examples(new_concept, concept)
 
@@ -524,7 +532,7 @@ class ExistsRule(ProductionRule):
         
         This implementation tries MAX_SEARCH_LIMIT randomly chosen
         combinations of variable values, where each variable ranges from 0 to 
-        MAX_VALUE_PER_VAR (inclusive).
+        MAX_VALUE_PER_VAR (inclusive). It also respects an internal timeout.
         
         Args:
             concept: The input concept
@@ -559,7 +567,13 @@ class ExistsRule(ProductionRule):
                         arg_idx += 1
                 
                 # Use random sampling directly
-                for _ in range(MAX_SEARCH_LIMIT):
+                start_time = time.time() # For internal timeout
+                for i in range(MAX_SEARCH_LIMIT):
+                    # Check for internal timeout
+                    if time.time() - start_time > self.internal_search_timeout:
+                        logger.warning(f"ExistsRule computational_impl (function) internal search timed out after {self.internal_search_timeout}s for {concept.name}")
+                        break # Exit search loop
+
                     # Generate a random combination of values for quantified variables
                     values = tuple(random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars))
                     
@@ -599,7 +613,13 @@ class ExistsRule(ProductionRule):
                         arg_idx += 1
                 
                 # Use random sampling directly
-                for _ in range(MAX_SEARCH_LIMIT):
+                start_time = time.time() # For internal timeout
+                for i in range(MAX_SEARCH_LIMIT):
+                    # Check for internal timeout
+                    if time.time() - start_time > self.internal_search_timeout:
+                        logger.warning(f"ExistsRule computational_impl (predicate) internal search timed out after {self.internal_search_timeout}s for {concept.name}")
+                        break # Exit search loop
+                        
                     # Generate a random combination of values for quantified variables
                     values = tuple(random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars))
                     

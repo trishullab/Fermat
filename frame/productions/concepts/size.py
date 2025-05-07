@@ -238,6 +238,7 @@ class SizeRule(ProductionRule):
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
             )
+            new_concept.map_iterate_depth = concept.map_iterate_depth
 
             self._transform_examples_set(new_concept, concept)
             return new_concept
@@ -317,7 +318,7 @@ class SizeRule(ProductionRule):
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
         )
-
+        new_concept.map_iterate_depth = concept.map_iterate_depth
         self._transform_examples_predicate(new_concept, concept, indices_to_quantify)
         return new_concept
 

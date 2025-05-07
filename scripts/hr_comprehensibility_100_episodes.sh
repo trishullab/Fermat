@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 python -m frame.theory_builder \
   --config-name succ_zero_standard_experiment \
   experiment.num_episodes=100 \
-  ++policy.params.interestingness_function_path="/frame/interestingness/learning/baselines/hr_comprehensibility.py"
+  ++policy.params.interestingness_function_path="frame/interestingness/learning/baselines/hr_comprehensibility.py"
 
 
 echo "Experiment completed!" 

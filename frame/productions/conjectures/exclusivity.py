@@ -237,7 +237,7 @@ class ExclusivityRule(ProductionRule):
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples
         )
-        
+        conjecture.map_iterate_depth = concept.map_iterate_depth
         return conjecture
     
 def create_even_prime_concept():

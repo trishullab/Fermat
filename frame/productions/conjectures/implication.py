@@ -168,12 +168,12 @@ class ImplicationRule(ProductionRule):
                 print("❌ Failed: First concept's examples contradict second concept")
             return False
         
-        # # Check for non-trivial implication (must have P true → Q true cases)
-        # if not examples1.intersection(examples2):
-        #     if verbose:
-        #         print("❌ Failed: No examples where both concepts are true")
-        #         logging.warning(f"Implication from {concept1.name} to {concept2.name} would be vacuously true")
-        #     return False
+        # Check for non-trivial implication (must have P true → Q true cases)
+        if not examples1.intersection(examples2):
+            if verbose:
+                print("❌ Failed: No examples where both concepts are true")
+                logging.warning(f"Implication from {concept1.name} to {concept2.name} would be vacuously true")
+            return False
         
         # # Check for non-equivalence (must have Q true, P false cases)
         # nonexamples1 = set(ex.value[:concept1.examples.example_structure.input_arity] 
@@ -233,7 +233,7 @@ class ImplicationRule(ProductionRule):
             if concept1.has_z3_translation() and concept2.has_z3_translation()
             else None
         )
-        
+        conjecture.map_iterate_depth = max(concept1.map_iterate_depth, concept2.map_iterate_depth)
         return conjecture
 
     def _z3_translate_implication(self, concept1: Concept, concept2: Concept, *args) -> Z3Template:

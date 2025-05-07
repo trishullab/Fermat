@@ -144,7 +144,7 @@ class TestInputSpecialization:
         )
         assert (
             has_one_proper_divisor.name
-            == "specialized_(proper_divisors_count_at_1_to_one)"
+            == "specialized_(proper_divisors_count_output_eq_one)"
         )
         # Test computation for various cases
         assert has_one_proper_divisor.compute(7), "7 has exactly one proper divisor"

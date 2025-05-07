@@ -7,6 +7,8 @@ from typing import Optional, Any, Tuple, List, Dict, Type, Union
 
 import random
 import math # Added import
+import time # Add time import
+import logging # Add logging import
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
@@ -36,12 +38,15 @@ from frame.tools.z3_template import Z3Template, _format_args
 # TODO(future): Extract this to a configuration file or make it configurable per rule
 MAX_SEARCH_LIMIT = 100  # Maximum number of combinations to try
 MAX_VALUE_PER_VAR = 5  # Maximum value for each variable
+DEFAULT_INTERNAL_FORALL_SEARCH_TIMEOUT = 0.1 # Default timeout for the internal search loop in seconds
 
 NUM_PARAMETERIZATIONS = 50 # Limit for sampled parameterizations
 
 # TODO(George; 4/29): Make sure to add tests for the conjecture production path.
 # TODO(George; 4/29): For the double predicate case, perhaps we should have only a single 
 # predicate rule, and have a separate implication rule where we can use the match rule.
+
+logger = logging.getLogger(__name__)
 
 def _factorial(n):
     """Helper for factorial."""
@@ -119,7 +124,7 @@ class ForallRule(ProductionRule):
     Domains D₁, ..., Dₘ are inferred from the types. Note(Sabrina; 4/25: Right now, only conjecture support)
     """
 
-    def __init__(self, verbose=False):
+    def __init__(self, verbose=False, internal_search_timeout: float = DEFAULT_INTERNAL_FORALL_SEARCH_TIMEOUT):
         super().__init__(
             name="forall",
             description=(
@@ -133,6 +138,8 @@ class ForallRule(ProductionRule):
             type="Concept",
         )
         self.verbose = verbose
+        self.internal_search_timeout = internal_search_timeout
+        logger.info(f"ForallRule initialized with internal_search_timeout: {self.internal_search_timeout}s")
 
     def determine_verification_capabilities(self, *inputs: Entity) -> Tuple[bool, bool]:
         """
@@ -336,7 +343,7 @@ class ForallRule(ProductionRule):
         while len(sampled_list) < NUM_PARAMETERIZATIONS:
             attempts += 1
             if attempts > max_sampling_attempts:
-                print(f"Warning: Exceeded maximum sampling attempts ({max_sampling_attempts}). Returning {len(sampled_list)} samples.")
+                # print(f"Warning: Exceeded maximum sampling attempts ({max_sampling_attempts}). Returning {len(sampled_list)} samples.")
                 break # Safety break
 
             # 1. Choose mapping size 'k' based on weights
@@ -586,6 +593,7 @@ class ForallRule(ProductionRule):
             new_concept._indices = indices_to_quantify
             new_concept._kept_indices = kept_indices
             new_concept._is_implication = False
+            new_concept.map_iterate_depth = concept.map_iterate_depth
 
             # Transform examples
             self._transform_examples(
@@ -637,6 +645,7 @@ class ForallRule(ProductionRule):
                 )) if concept.has_z3_translation()
                 else None,
             )
+            new_conjecture.map_iterate_depth = concept.map_iterate_depth
             return new_conjecture
 
     def _z3_translate_forall_single_predicate(self, concept, indices_to_quantify, *args):
@@ -1109,6 +1118,8 @@ class ForallRule(ProductionRule):
         num_quantified = len(ordered_quantified_ids)
         primary_arity = primary.get_input_arity()
         secondary_arity = secondary.get_input_arity()
+        
+        start_time_outer = time.time() # Record start time for potential outer logging
 
         def impl(*param_values):
             # print(f"DEBUG: Computing impl for {primary.name}=>{secondary.name} with params: {param_values}")
@@ -1116,7 +1127,13 @@ class ForallRule(ProductionRule):
             # Map parameter values to their logical var_ids
             parameter_value_map = {var_id: param_values[i] for i, var_id in enumerate(parameter_var_ids)}
 
+            start_time = time.time() # Start timer for the search loop
             for i in range(MAX_SEARCH_LIMIT):
+                # Check for internal timeout
+                if time.time() - start_time > self.internal_search_timeout:
+                    logger.warning(f"ForallRule computational_impl (two predicate) internal search timed out after {self.internal_search_timeout}s for {primary.name}=>{secondary.name}")
+                    break # Exit search loop, returning True (no counterexample found in time)
+
                 # Sample values for quantified variables
                 quantified_sample_values = {}
                 try:

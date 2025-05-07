@@ -154,7 +154,7 @@ class NegateRule(ProductionRule):
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
         )
-
+        new_concept.map_iterate_depth = concept.map_iterate_depth
         # Transform examples from the base concept
         self._transform_examples(concept, new_concept)
 

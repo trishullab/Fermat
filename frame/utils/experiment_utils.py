@@ -7,10 +7,6 @@ such as reporting discovered entities, checking for duplicates, and generating v
 
 import logging
 import os
-import sys
-import concurrent.futures
-import signal
-import threading
 from pathlib import Path
 from typing import Optional, List, Dict, Any, TYPE_CHECKING
 from datetime import datetime

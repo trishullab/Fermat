@@ -333,6 +333,7 @@ class SpecializeRule(ProductionRule):
                 can_add_examples, 
                 can_add_nonexamples
             )
+            new_concept.map_iterate_depth = concept.map_iterate_depth
         else:
             new_concept = self._create_input_specialized_concept(
                 concept,
@@ -343,7 +344,7 @@ class SpecializeRule(ProductionRule):
                 can_add_examples,
                 can_add_nonexamples,
             )
-
+            new_concept.map_iterate_depth = concept.map_iterate_depth
         # Transform examples
         self._transform_examples(new_concept, concept, index_to_specialize, fixed_value)
         return new_concept
@@ -590,18 +591,13 @@ class SpecializeRule(ProductionRule):
                         new_concept.add_example((True,))
                 except ValueError:
                     continue
-            else:
-                # For input specialization, examples that don't match become nonexamples
-                # Remove the specialized argument
+            elif index_to_specialize == len(concept.examples.example_structure.component_types) - 1 and concept.is_function() and ex.value[index_to_specialize] != value:
+                # if the index to specialize was the last argument of the input function then we can add nonexamples
+                new_args = list(ex.value)
                 new_args.pop(index_to_specialize)
-
-                # Add as nonexample
-                try:
-                    if new_args:  # If there are still arguments left
-                        new_concept.add_nonexample(tuple(new_args))
-                except ValueError:
-                    continue
-                # add non example
+                new_concept.add_nonexample(tuple(new_args))
+            else:
+                pass
         # Transform negative examples (if available)
         if hasattr(concept.examples, "get_nonexamples"):
             for ex in concept.examples.get_nonexamples():

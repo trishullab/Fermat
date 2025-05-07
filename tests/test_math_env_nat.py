@@ -641,22 +641,23 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                     (6,)
                 )  # 6 has divisors 1,2,3,6 - not all even
 
-                # Create even_square_div4 by creating an equivalence conjecture
-                policy.action_sequence.append(
-                    ValidAction(
-                        rule_idx=equivalence_idx,
-                        input_nodes=[even_square_id, divisible_by_4_id],
-                        params={},
-                    )
-                )
+                # Note(5/7): Commented out because the examples are not consistent, found due to example improvements. 
+                # # Create even_square_div4 by creating an equivalence conjecture
+                # policy.action_sequence.append(
+                #     ValidAction(
+                #         rule_idx=equivalence_idx,
+                #         input_nodes=[even_square_id, divisible_by_4_id],
+                #         params={},
+                #     )
+                # )
 
-                # Execute the action to create even_square_div4 conjecture
-                action = policy.select_action(env)
-                next_graph, reward, done, truncated, info = env.step(action)
-                graph = next_graph
+                # # Execute the action to create even_square_div4 conjecture
+                # action = policy.select_action(env)
+                # next_graph, reward, done, truncated, info = env.step(action)
+                # graph = next_graph
 
-                # Get the ID of the newly created even_square_div4 conjecture
-                even_square_div4_id = info['new_entities'][0]
+                # # Get the ID of the newly created even_square_div4 conjecture
+                # even_square_div4_id = info['new_entities'][0]
 
                 # Create even_prime by composing is_even and is_prime predicates
                 policy.action_sequence.append(
@@ -758,8 +759,8 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
     print(f"Conjectures created: {conjecture_names}")
 
     assert (
-        len(graph.get_all_conjectures()) == 3
-    )  # no_prime_squares, even_square_div4, and appl_even_prime
+        len(graph.get_all_conjectures()) == 2
+    )  # no_prime_squares, and appl_even_prime
 
 
 def test_action_enumeration_validation(initial_graph, production_rules):

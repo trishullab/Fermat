@@ -610,7 +610,7 @@ class ComposeRule(ProductionRule):
             )
         else:
             raise ValueError(f"Invalid combination of concept types: {type1} and {type2}")
-        
+        new_concept.map_iterate_depth = max(concept1.map_iterate_depth, concept2.map_iterate_depth)
         new_concept.can_add_examples = can_add_examples
         new_concept.can_add_nonexamples = can_add_nonexamples
 
