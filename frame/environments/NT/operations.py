@@ -254,20 +254,14 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, q,r, b: a*q + r == b and r <a,
         discovered_names={"compose_(eq_product_add_with_lt_shared_vars={0: 1, 2: 0})"}
     ),
-    "gt_square_lt_add_one_square": GroundTruthEntity(
-        canonical_name="gt_square_lt_add_one_square",
+    "is_mod": GroundTruthEntity(
+        canonical_name="is_mod",
         entity_type=EntityType.CONCEPT,
-        description='greater than square of arg and less than square of arg + 1',
-        computational_implementation=lambda a, b: b > a**2 and b < (a+1)**2,
-        discovered_names={"compose_(gt_square_with_lt_add_one_square_shared_vars={0: 0, 1: 1})"}
-    ),        
-    "is_prime_gt_square_lt_add_one_square": GroundTruthEntity(
-        canonical_name="is_prime_gt_square_lt_add_one_square",
-        entity_type=EntityType.CONCEPT,
-        description='is prime, greater than square of arg and less than square of arg + 1',
-        computational_implementation=lambda b,a: b > a**2 and b < (a+1)**2 and is_prime(b),
-        discovered_names={"compose_(is_prime_with_gt_square_lt_add_one_square_shared_vars={0: 1})"}
-    ),
+        description='True if b = c mod a. Require b <= c',
+        computational_implementation=lambda a,b,c: b <=c and c%a==b ,
+        discovered_names={"exists_(product_add_indices_[0])",
+                          "exists_(product_add_indices_[1])"}
+    )
 }
 
 NT_NUMBERS: Dict[str, GroundTruthEntity] = {
