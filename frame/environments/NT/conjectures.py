@@ -85,17 +85,23 @@ NT_CONJECTURES = {
                         #   "forall_(gt_two_with_not_power_eq_sum_two_powers_match_exp_indices_to_map_{0: 1}_indices_to_quantify_[0, 1, 2, 3])"
                           }
     ),
+    "infinitely_many_nats": GroundTruthEntity(
+        canonical_name="infinitely_many_nats",
+        entity_type=EntityType.CONJECTURE,
+        description='There exist infinitely many natural numbers',
+        discovered_names={"forall_(exists_gt_indices_to_quantify_[0])"}
+    ),  
     "infinitely_many_primes": GroundTruthEntity(
         canonical_name="infinitely_many_primes",
         entity_type=EntityType.CONJECTURE,
         description='There exist infinitely many primes',
-        discovered_names={"forall_(exists_gt_is_prime_indices_to_quantify_[0])"}
+        discovered_names={"forall_(exists_is_prime_gt_indices_to_quantify_[0])"}
     ),  
     "twin_primes_conjecture": GroundTruthEntity(
         canonical_name="twin_primes_conjecture",
         entity_type=EntityType.CONJECTURE,
         description='There exist infinitely many twin primes',
-        discovered_names={"forall_(exists_gt_is_twin_prime_indices_to_quantify_[0])"}
+        discovered_names={"forall_(exists_is_twin_prime_gt_indices_to_quantify_[0])"}
     ),  
     "bertrand_postulate": GroundTruthEntity(
         canonical_name="bertrand_postulate",
@@ -142,18 +148,28 @@ NT_PRED_ALWAYS_TRUE={
         computational_implementation=lambda n: True,
         discovered_names={"not_(is_prime_square)"}
     ),
-    "exists_gt_is_prime": GroundTruthEntity(
-        canonical_name="exists_gt_is_prime",
+    "exists_gt": GroundTruthEntity(
+        canonical_name="exists_gt",
+        entity_type=EntityType.CONCEPT,
+        description='there exists a s.t. a > b',
+        computational_implementation=lambda a: True,
+        discovered_names={"exists_(gt_indices_[0])",
+                          "exists_(lt_indices_[1])"}
+    ),
+    "exists_is_prime_gt": GroundTruthEntity(
+        canonical_name="exists_is_prime_gt",
         entity_type=EntityType.CONCEPT,
         description='there exists a s.t. a > b and a is prime',
         computational_implementation=lambda m: True,
-        discovered_names={"exists_(gt_is_prime_indices_[0])"}
+        discovered_names={"exists_(is_prime_gt_indices_[0])",
+                          "exists_(lt_is_prime_indices_[1])"}
     ),  
-    "exists_gt_is_twin_prime": GroundTruthEntity(
-        canonical_name="exists_gt_is_twin_prime",
+    "exists_is_twin_prime_gt": GroundTruthEntity(
+        canonical_name="exists_is_twin_prime_gt",
         entity_type=EntityType.CONCEPT,
         description='exists n > arg s.t. n and n+2 is prime composed with gt',
         computational_implementation=lambda m:True,
-        discovered_names={"exists_(gt_is_twin_prime_indices_[0])"}
+        discovered_names={"exists_(is_twin_prime_gt_indices_[0])",
+                          "exists_(lt_is_twin_prime_indices_[0])"}
     ), 
 }

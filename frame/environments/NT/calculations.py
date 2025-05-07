@@ -210,14 +210,22 @@ NT_PREDICATE_CALCULATIONS = {
     ),
     # ---
     # -- infinitely many primes --
-    "gt_is_prime": GroundTruthEntity(
-        canonical_name="gt_is_prime",
+    "is_prime_gt": GroundTruthEntity(
+        canonical_name="is_prime_gt",
         entity_type=EntityType.CONCEPT,
         description='a > b and a is prime',
         computational_implementation=lambda a, b: a > b and is_prime(a),
         discovered_names={"compose_(gt_with_is_prime_shared_vars={0: 0})",
-                          "compose_(is_prime_with_gt_shared_vars={0: 0})"}
-    ),  
+                          "compose_(is_prime_with_gt_shared_vars={0: 0})",
+                          "compose_(is_prime_with_lt_shared_vars={0: 1})"}
+    ),
+    "lt_is_prime": GroundTruthEntity(
+        canonical_name="lt_is_prime",
+        entity_type=EntityType.CONCEPT,
+        description='a < b and b is prime',
+        computational_implementation=lambda a, b: a < b and is_prime(b),
+        discovered_names={"compose_(lt_with_is_prime_shared_vars={1: 0})"}
+    ),    
     # ---
     # -- twin prime conjecture --
     "is_prime_minus_two": GroundTruthEntity(
@@ -235,14 +243,22 @@ NT_PREDICATE_CALCULATIONS = {
         discovered_names={"compose_(is_prime_minus_two_with_is_prime_shared_vars={0: 0})",
                           "compose_(is_prime_with_is_prime_minus_two_shared_vars={0: 0})"}
     ),    
-    "gt_is_twin_prime": GroundTruthEntity(
-        canonical_name="gt_is_twin_prime",
+    "is_twin_prime_gt": GroundTruthEntity(
+        canonical_name="is_twin_prime_gt",
         entity_type=EntityType.CONCEPT,
-        description='n and n+2 is prime composed with gt',
+        description='a and a+2 is prime and a >b',
         computational_implementation=lambda m, n: m > n and is_prime(m) and is_prime(m+2),
         discovered_names={"compose_(gt_with_is_twin_prime_shared_vars={0: 0})",
-                          "compose_(is_twin_prime_with_gt_shared_vars={0: 0})"}
-    ),    
+                          "compose_(is_twin_prime_with_gt_shared_vars={0: 0})",
+                          "compose_(is_twin_prime_with_lt_shared_vars={0: 1})"}
+    ),
+    "lt_is_twin_prime": GroundTruthEntity(
+        canonical_name="lt_is_twin_prime",
+        entity_type=EntityType.CONCEPT,
+        description='b and b+2 is prime and a < b',
+        computational_implementation=lambda m, n: m < n and is_prime(n) and is_prime(n+2),
+        discovered_names={"compose_(lt_with_is_twin_prime_shared_vars={1: 0})"}
+    ),      
     # ---
     # -- goldbach strong --
     "eq_sum_first_summand_prime": GroundTruthEntity(
