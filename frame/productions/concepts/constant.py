@@ -251,6 +251,7 @@ class ConstantRule(ProductionRule):
 
             # Add the value as an example (ensure it's a tuple)
             new_concept.add_example((constant_value,))
+            new_concept.map_iterate_depth = concept.map_iterate_depth
 
             if self.verbose:
                 print(f"✓ Successfully created constant concept: {new_concept.name}")

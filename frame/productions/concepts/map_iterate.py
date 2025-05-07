@@ -67,19 +67,18 @@ class MapIterateRule(ProductionRule):
         ]
 
     def get_valid_parameterizations(self, *inputs: Entity) -> List[Dict[str, Any]]:
-        """
-        Get valid parameterizations for map iteration.
-
-        Args:
-            *inputs: Either a single unary function or a binary function and an accumulator
-
-        Returns:
-            List of valid parameter dictionaries (empty for this rule as it requires no parameters)
-        """
-        # This rule doesn't require any parameters, so just check if we can apply it
+        """MapIterateRule doesn't require specific parameterizations beyond input validation."""
+        # Basic validation: ensure inputs are Concepts and meet type requirements
         if not self.can_apply(*inputs, verbose=False):
-            return []  # Invalid inputs
-        return [{}]
+            return []
+        
+        # Check map_iterate_depth for the primary function concept (inputs[0]), if it's too deep, skip (heuristic for timeouts)
+        primary_concept = inputs[0]
+        if primary_concept.map_iterate_depth > 2:
+            return []
+            
+        # If validation passes and depth is okay, it's a valid parameterization (with no specific params)
+        return [{}] 
 
     def can_apply(self, *inputs: Entity, verbose: bool = True) -> bool:
         """
@@ -316,6 +315,9 @@ class MapIterateRule(ProductionRule):
             can_add_nonexamples=can_add_nonexamples,
             z3_translation=None,
         )
+
+        # Set map_iterate_depth
+        new_concept.map_iterate_depth = base_concept.map_iterate_depth + 1
 
         # Transform examples
         self._transform_examples(new_concept, base_concept)

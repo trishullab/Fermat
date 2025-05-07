@@ -1704,6 +1704,7 @@ class Entity:
         # verify examples/nonexamples
         self.can_add_examples = can_add_examples
         self.can_add_nonexamples = can_add_nonexamples
+        self.map_iterate_depth: int = 0 # How many times map_iterate has been applied, done because too deep applications leads to excessive recursion and timeouts.
 
     def add_example(self, value: Tuple[Any, ...], override: bool = False):
         """

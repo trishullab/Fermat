@@ -333,6 +333,7 @@ class SpecializeRule(ProductionRule):
                 can_add_examples, 
                 can_add_nonexamples
             )
+            new_concept.map_iterate_depth = concept.map_iterate_depth
         else:
             new_concept = self._create_input_specialized_concept(
                 concept,
@@ -343,7 +344,7 @@ class SpecializeRule(ProductionRule):
                 can_add_examples,
                 can_add_nonexamples,
             )
-
+            new_concept.map_iterate_depth = concept.map_iterate_depth
         # Transform examples
         self._transform_examples(new_concept, concept, index_to_specialize, fixed_value)
         return new_concept

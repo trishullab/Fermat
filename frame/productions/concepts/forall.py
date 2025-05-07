@@ -593,6 +593,7 @@ class ForallRule(ProductionRule):
             new_concept._indices = indices_to_quantify
             new_concept._kept_indices = kept_indices
             new_concept._is_implication = False
+            new_concept.map_iterate_depth = concept.map_iterate_depth
 
             # Transform examples
             self._transform_examples(
@@ -644,6 +645,7 @@ class ForallRule(ProductionRule):
                 )) if concept.has_z3_translation()
                 else None,
             )
+            new_conjecture.map_iterate_depth = concept.map_iterate_depth
             return new_conjecture
 
     def _z3_translate_forall_single_predicate(self, concept, indices_to_quantify, *args):

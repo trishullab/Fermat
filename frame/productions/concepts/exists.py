@@ -323,7 +323,8 @@ class ExistsRule(ProductionRule):
         # Store metadata for use in transform_examples
         new_concept._indices_to_quantify = indices_to_quantify
         new_concept._is_function = is_function
-
+        new_concept.map_iterate_depth = concept.map_iterate_depth
+        
         # Transform examples
         self._transform_examples(new_concept, concept)
 

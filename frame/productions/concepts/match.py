@@ -326,7 +326,7 @@ class MatchRule(ProductionRule):
         # Store indices_to_match for use in transform_examples
         new_concept._indices_to_match = indices_to_match
         new_concept._old_to_new = old_to_new
-
+        new_concept.map_iterate_depth = concept.map_iterate_depth
         # Transform examples
         self._transform_examples(new_concept, concept)
 
