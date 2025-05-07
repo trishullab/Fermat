@@ -262,6 +262,60 @@ NT_PREDICATE_CALCULATIONS = {
         discovered_names={"exists_(eq_sum_of_primes_indices_[0, 1])"}
     ),
     # ---
+    # -- bertrand postulate -- 
+    "double_gt": GroundTruthEntity(
+        canonical_name="double_gt",
+        entity_type=EntityType.CONCEPT,
+        description='first input doubled gt second input',
+        computational_implementation=lambda a, b: a*2 > b,
+        discovered_names={"compose_(double_with_lt_output_to_input_map={0: 1})",
+                          "compose_(double_with_gt_output_to_input_map={0: 0})"
+                        }
+    ),
+    # --   
+    "gt_and_lt_double": GroundTruthEntity(
+        canonical_name="gt_and_lt_double",
+        entity_type=EntityType.CONCEPT,
+        description='b < a < 2*b',
+        computational_implementation=lambda a, b: a >b and 2*b >a,
+        discovered_names={"compose_(gt_with_double_gt_shared_vars={0: 1, 1: 0})"}
+    ),
+    "lt_and_double_gt": GroundTruthEntity(
+        canonical_name="lt_and_double_gt",
+        entity_type=EntityType.CONCEPT,
+        description='a < b < 2*a',
+        computational_implementation=lambda a, b: a < b and 2*a > b,
+        discovered_names={"compose_(lt_with_double_gt_shared_vars={0: 0, 1: 1})",
+                          "compose_(double_gt_with_lt_shared_vars={0: 0, 1: 1})",
+                          "compose_(double_gt_with_gt_shared_vars={1: 0, 0: 1})"} 
+    ),
+    # -- 
+    "is_prime_gt_and_lt_double": GroundTruthEntity(
+        canonical_name="is_prime_gt_and_lt_double",
+        entity_type=EntityType.CONCEPT,
+        description='b < a < 2*b and a is prime',
+        computational_implementation=lambda a, b: is_prime(a) and b < a and b < 2*a, 
+        discovered_names={"compose_(gt_and_lt_double_with_is_prime_shared_vars={0: 0})",
+                          "compose_(is_prime_with_gt_and_lt_double_shared_vars={0: 0})",
+                          "compose_(is_prime_with_lt_and_double_gt_shared_vars={0: 1})"} #Note(Sabrina; 5/6): compose switches order
+    ),
+    "is_prime_lt_and_double_gt": GroundTruthEntity(
+        canonical_name="is_prime_lt_and_double_gt",
+        entity_type=EntityType.CONCEPT,
+        description='a < b < 2*a and b is prime',
+        computational_implementation=lambda a, b: is_prime(a) and b < a and b < 2*a, 
+        discovered_names={"compose_(lt_and_double_gt_with_is_prime_shared_vars={1: 0})"}
+    ),
+    # -- 
+    "bertrand_postulate_q": GroundTruthEntity(
+        canonical_name="bertrand_postulate_q",
+        entity_type=EntityType.CONCEPT,
+        description='exists b s.t. a < b < 2*a and b is prime',
+        computational_implementation=lambda a: a > 1,
+        discovered_names={"exists_(is_prime_gt_and_lt_double_indices_[0])",
+                          "exists_(is_prime_lt_and_double_gt_indices_[1])"}
+    ),
+    # ----
     "is_even_prime": GroundTruthEntity(
         canonical_name="is_even_prime",
         entity_type=EntityType.CONCEPT,

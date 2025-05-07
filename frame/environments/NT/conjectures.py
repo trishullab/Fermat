@@ -88,7 +88,8 @@ NT_CONJECTURES = {
         canonical_name="bertrand_postulate",
         entity_type=EntityType.CONJECTURE,
         description='there exists prime p for all n > 1 s.t. n < p < 2n',
-        discovered_names={"forall_(gt_one_with_bertrand_postulate_q_indices_to_map_{0: 0}_indices_to_quantify_[0])"}
+        discovered_names={"forall_(gt_one_with_bertrand_postulate_q_indices_to_map_{0: 0}_indices_to_quantify_[0])",
+                          "forall_(bertrand_postulate_q_and_gt_one_indices_to_quantify_[0])"}
     ),
     "goldbach_strong": GroundTruthEntity(
         canonical_name="goldbach_strong",
@@ -148,5 +149,13 @@ NT_PRED_ALWAYS_TRUE={
         computational_implementation=lambda a: True,
         discovered_names={"compose_(goldbach_strong_q_with_gt_two_even_shared_vars={0: 0})",
                           "compose_(gt_two_even_with_goldbach_strong_q_shared_vars={0: 0})"}
+    ),
+    "bertrand_postulate_q_and_gt_one": GroundTruthEntity(
+        canonical_name="bertrand_postulate_q_and_gt_one",
+        entity_type=EntityType.CONCEPT,
+        description='exists prime s.t. gt num and lt 2*num and num > 1',
+        computational_implementation=lambda a: True,
+        discovered_names={"compose_(bertrand_postulate_q_and_gt_one_shared_vars={0: 0})",
+                          "compose_(gt_one_and_bertrand_postulate_q_shared_vars={0: 0})"}
     )     
 }
