@@ -127,7 +127,8 @@ apply compose sum_of_fourth_powers_equals_fourth_power_zzzz gt_zero shared_vars=
 apply compose sum_of_fourth_powers_equals_fourth_power_zzz gt_zero shared_vars={1:0}
 apply compose sum_of_fourth_powers_equals_fourth_power_zz gt_zero shared_vars={2:0}
 apply compose sum_of_fourth_powers_equals_fourth_power_z gt_zero shared_vars={3:0}
-apply nonexistence sum_of_fourth_powers_equals_fourth_powerapply specialize eq two index_to_specialize=0
+apply nonexistence sum_of_fourth_powers_equals_fourth_power
+apply specialize eq two index_to_specialize=0
 apply equivalence is_even_prime eq_two
 apply compose is_even is_square shared_vars={0:0}
 apply specialize divides four index_to_specialize=0

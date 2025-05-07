@@ -95,8 +95,8 @@ NT_CONJECTURES = {
         entity_type=EntityType.CONJECTURE,
         description='No three pos ints a, b, c satisfy a^n + b^n = c^n for n > 2',
         discovered_names={"no_(fermats_last_thm_false)",
-                        #   "forall_(gt_two_with_not_sum_two_powers_eq_power_match_exp_indices_to_map_{0: 1}_indices_to_quantify_[0, 1, 2, 3])",
-                        #   "forall_(gt_two_with_not_power_eq_sum_two_powers_match_exp_indices_to_map_{0: 1}_indices_to_quantify_[0, 1, 2, 3])"
+                          "forall_(gt_two_with_fermats_last_thm_true_1_indices_to_map_{0: 1}_indices_to_quantify_[0, 1, 2, 3])",
+                          "forall_(gt_two_with_fermats_last_thm_true_2_indices_to_map_{0: 1}_indices_to_quantify_[0, 1, 2, 3])"
                           }
     ),
     "infinitely_many_nats": GroundTruthEntity(

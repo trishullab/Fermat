@@ -582,6 +582,30 @@ NT_PREDICATE_CALCULATIONS = {
       computational_implementation=lambda a,n,b,c: a**n != b**n + c**n,
       discovered_names={"not_(power_eq_sum_two_powers_match_exp)"}
     ),
+    "fermats_last_thm_true_1_zz": GroundTruthEntity(
+        canonical_name="fermats_last_thm_true_1_zz",
+        entity_type=EntityType.CONCEPT,
+        description="c^n != a^n + b^n, negate to get fermat's last thm, a!=0",
+        computational_implementation=lambda a,n,b,c: a**n != b**n + c**n and a != 0,
+        discovered_names={"compose_(not_power_eq_sum_two_powers_match_exp_with_gt_zero_shared_vars={0: 0})",
+                          "compose_(not_power_eq_sum_two_powers_match_exp_with_gt_zero_shared_vars={2: 0})",
+                          "compose_(not_power_eq_sum_two_powers_match_exp_with_gt_zero_shared_vars={3: 0})"}
+    ),
+    "fermats_last_thm_true_1_z": GroundTruthEntity(
+        canonical_name="fermats_last_thm_true_1_z",
+        entity_type=EntityType.CONCEPT,
+        description="c^n != a^n + b^n, negate to get fermat's last thm, a!=0 and b!=0",
+        computational_implementation=lambda a,n,b,c: a**n != b**n + c**n and a != 0 and b != 0,
+        discovered_names={"compose_(not_power_eq_sum_two_powers_match_exp_with_gt_zero_shared_vars={2: 0})",
+                          "compose_(not_power_eq_sum_two_powers_match_exp_with_gt_zero_shared_vars={3: 0})"}
+    ),
+    "fermats_last_thm_true_1": GroundTruthEntity(
+        canonical_name="fermats_last_thm_true_1",
+        entity_type=EntityType.CONCEPT,
+        description="c^n != a^n + b^n, negate to get fermat's last thm, a!=0 and b!=0 and c !=0",
+        computational_implementation=lambda a,n,b,c: a**n != b**n + c**n and a != 0 and b != 0 and c != 0,
+        discovered_names={"compose_(not_power_eq_sum_two_powers_match_exp_with_gt_zero_shared_vars={3: 0})"}
+    ),
     "not_sum_two_powers_eq_power_match_exp": GroundTruthEntity(
       canonical_name="not_sum_two_powers_eq_power_match_exp",
       entity_type=EntityType.CONCEPT,
@@ -589,6 +613,30 @@ NT_PREDICATE_CALCULATIONS = {
       computational_implementation=lambda a,n,b,c: a**n + b**n != c**n,
       discovered_names={"not_(sum_two_powers_eq_power_match_exp)"}
     ),
+    "fermats_last_thm_true_2_zz": GroundTruthEntity(
+        canonical_name="fermats_last_thm_true_2_zz",
+        entity_type=EntityType.CONCEPT,
+        description="c^n != a^n + b^n, negate to get fermat's last thm, a!=0",
+        computational_implementation=lambda a,n,b,c: a**n + b**n != c**n and a != 0,
+        discovered_names={"compose_(not_sum_two_powers_eq_power_match_exp_with_gt_zero_shared_vars={0: 0})",
+                          "compose_(not_sum_two_powers_eq_power_match_exp_with_gt_zero_shared_vars={2: 0})",
+                          "compose_(not_sum_two_powers_eq_power_match_exp_with_gt_zero_shared_vars={3: 0})"}
+    ),
+    "fermats_last_thm_true_2_z": GroundTruthEntity(
+        canonical_name="fermats_last_thm_true_2_z",
+        entity_type=EntityType.CONCEPT,
+        description="c^n != a^n + b^n, negate to get fermat's last thm, a!=0 and b!=0",
+        computational_implementation=lambda a,n,b,c: a**n + b**n != c**n and a != 0 and b != 0,
+        discovered_names={"compose_(not_sum_two_powers_eq_power_match_exp_with_gt_zero_shared_vars={2: 0})",
+                          "compose_(not_sum_two_powers_eq_power_match_exp_with_gt_zero_shared_vars={3: 0})"}
+    ),
+    "fermats_last_thm_true_2": GroundTruthEntity(
+        canonical_name="fermats_last_thm_true_2",
+        entity_type=EntityType.CONCEPT,
+        description="c^n != a^n + b^n, negate to get fermat's last thm, a!=0 and b!=0 and c !=0",
+        computational_implementation=lambda a,n,b,c: a**n + b**n != c**n and a != 0 and b != 0 and c != 0,
+        discovered_names={"compose_(not_sum_two_powers_eq_power_match_exp_with_gt_zero_shared_vars={3: 0})"}
+    ),    
     # --
     "fermats_last_thm_false_zzz": GroundTruthEntity(
       canonical_name="fermats_last_thm_false_zzz",
@@ -605,14 +653,17 @@ NT_PREDICATE_CALCULATIONS = {
       entity_type=EntityType.CONCEPT,
       description="c^n = a^n + b^n and n > 2, negate to get fermat's last thm",
       computational_implementation=lambda a,n,b,c: a**n == b**n + c**n and n>2 and a!= 0,
-      discovered_names={"compose_(fermats_last_thm_false_zzz_with_gt_zero_shared_vars={0: 0})"}
+      discovered_names={"compose_(fermats_last_thm_false_zzz_with_gt_zero_shared_vars={0: 0})",
+                        "compose_(fermats_last_thm_false_zzz_with_gt_zero_shared_vars={2: 0})",
+                        "compose_(fermats_last_thm_false_zzz_with_gt_zero_shared_vars={3: 0})"}
     ),
     "fermats_last_thm_false_z": GroundTruthEntity(
       canonical_name="fermats_last_thm_false_z",
       entity_type=EntityType.CONCEPT,
       description="c^n = a^n + b^n and n > 2, negate to get fermat's last thm",
       computational_implementation=lambda a,n,b,c: a**n == b**n + c**n and n>2 and a!= 0 and b!= 0,
-      discovered_names={"compose_(fermats_last_thm_false_zz_with_gt_zero_shared_vars={2: 0})"}
+      discovered_names={"compose_(fermats_last_thm_false_zz_with_gt_zero_shared_vars={2: 0})",
+                        "compose_(fermats_last_thm_false_zz_with_gt_zero_shared_vars={3: 0})"}
     ),
     "fermats_last_thm_false": GroundTruthEntity(
       canonical_name="fermats_last_thm_false",
