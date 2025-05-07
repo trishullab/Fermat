@@ -755,9 +755,8 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
             # --- Post-Loop Processing ---
             final_graph_path = None # Initialize as None
 
-            if worker_internally_timed_out:
-                episode_logger.warning("Internal timeout reached. Skipping graph save and visualizations.")
-            else:
+            # --- Graph Saving --- 
+            if not worker_internally_timed_out:
                 # Save final graph for this episode (only if not timed out)
                 timestamp = get_timestamp()
                 final_graph_path = os.path.join(episode_dirs['graphs_dir'], f"final_graph_{timestamp}.pkl")
@@ -768,32 +767,53 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                 except Exception as e:
                     episode_logger.error(f"Failed to save episode graph: {e}", exc_info=True)
                     final_graph_path = None # Set to None if saving failed
+            else: # worker_internally_timed_out is True
+                episode_logger.warning("Internal worker timeout reached. Skipping final graph SAVE.")
 
+            # --- Visualization --- 
+            attempt_visualization = False # Flag to determine if we should try to visualize
+            if save_visualizations: # Only proceed if save_visualizations is true globally
+                if not worker_internally_timed_out:
+                    # Normal completion: respect visualization_step_threshold
+                    if visualization_step_threshold is None or step < visualization_step_threshold:
+                        attempt_visualization = True
+                    else:
+                        episode_logger.info(f"Skipping visualizations (normal completion) - episode steps ({step}) exceeded threshold ({visualization_step_threshold})")
+                else: # Worker internally timed out
+                    if step <= 150:
+                        episode_logger.info(f"Internal worker timeout occurred, but step count ({step}) <= 150. Attempting visualization.")
+                        attempt_visualization = True
+                    else:
+                        episode_logger.info(f"Skipping visualizations (internal timeout) - step count ({step}) > 150 and worker internally timed out.")
+            else: # save_visualizations is False
+                episode_logger.info("Skipping visualizations as save_visualizations is False.")
+
+            if attempt_visualization:
                 # Generate visualizations for this episode if under step threshold (only if not timed out)
                 # --- Add Timeout for Visualization ---
                 viz_executor = None
                 try:
-                    if save_visualizations and (visualization_step_threshold is None or step < visualization_step_threshold):
-                        episode_logger.info("Attempting to generate visualizations (5s timeout)...")
-                        viz_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-                        future = viz_executor.submit(
-                            generate_visualizations,
-                            graph,
-                            episode_dirs['viz_dir'],
-                            timestamp,
-                            episode_logger
-                        )
-                        try:
-                            future.result(timeout=5.0) # 5 second timeout
-                            episode_logger.info(f"Visualizations saved to {episode_dirs['viz_dir']}")
-                        except FuturesTimeoutError:
-                             episode_logger.error("Visualization generation timed out after 5 seconds.")
-                             if future: future.cancel() # Attempt to cancel
-                        except Exception as viz_err_inner:
-                             episode_logger.error(f"Visualization generation failed internally: {viz_err_inner}", exc_info=True)
+                    # The timestamp for visualization filename should be defined even if graph saving was skipped
+                    # Re-fetch timestamp if it wasn't set during graph saving (i.e. if worker timed out)
+                    timestamp_for_viz = timestamp if 'timestamp' in locals() and timestamp else get_timestamp()
+                    episode_logger.info("Attempting to generate visualizations (5s timeout)...")
+                    viz_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+                    future = viz_executor.submit(
+                        generate_visualizations,
+                        graph,
+                        episode_dirs['viz_dir'],
+                        timestamp_for_viz, # Use potentially re-fetched timestamp
+                        episode_logger
+                    )
+                    try:
+                        future.result(timeout=5.0) # 5 second timeout
+                        episode_logger.info(f"Visualizations saved to {episode_dirs['viz_dir']}")
+                    except FuturesTimeoutError:
+                         episode_logger.error("Visualization generation timed out after 5 seconds.")
+                         if future: future.cancel() # Attempt to cancel
+                    except Exception as viz_err_inner:
+                         episode_logger.error(f"Visualization generation failed internally: {viz_err_inner}", exc_info=True)
 
-                    elif save_visualizations:
-                        episode_logger.info(f"Skipping visualizations - episode steps ({step}) exceeded threshold ({visualization_step_threshold})")
                 except Exception as viz_setup_err:
                     # Catch errors during setup/submission, less likely
                     episode_logger.error(f"Error setting up visualization generation: {viz_setup_err}", exc_info=True)
@@ -1231,6 +1251,46 @@ class TheoryBuilder:
         Returns:
             A dictionary containing aggregated results for this function's evaluation run.
         """
+        # --- Log Interestingness Function Content ---
+        interestingness_func_path = None
+        if isinstance(policy_config, (DictConfig, dict)):
+            # Try to get from params first, then directly
+            if 'params' in policy_config and isinstance(policy_config['params'], (DictConfig, dict)):
+                interestingness_func_path = policy_config['params'].get('interestingness_function_path')
+            if not interestingness_func_path:
+                interestingness_func_path = policy_config.get('interestingness_function_path')
+
+        if interestingness_func_path:
+            # Resolve path if it's relative
+            if not os.path.isabs(interestingness_func_path):
+                original_path_for_log = interestingness_func_path
+                try:
+                    import hydra # Import hydra here for utility access
+                    resolved_path = hydra.utils.to_absolute_path(interestingness_func_path)
+                    logging.info(f"(Eval Func {function_index+1}) Resolved relative path '{original_path_for_log}' to '{resolved_path}' using hydra.utils.")
+                    interestingness_func_path = resolved_path
+                except ImportError:
+                    logging.warning(f"(Eval Func {function_index+1}) Hydra utilities not available. Attempting to resolve '{original_path_for_log}' using os.path.abspath.")
+                    current_cwd_for_log = os.getcwd()
+                    resolved_path = os.path.abspath(interestingness_func_path)
+                    logging.info(f"(Eval Func {function_index+1}) CWD for abspath: {current_cwd_for_log}. Resolved relative path '{original_path_for_log}' to '{resolved_path}' using os.path.abspath.")
+                    interestingness_func_path = resolved_path
+                except Exception as e:
+                    logging.error(f"(Eval Func {function_index+1}) Error resolving relative path '{original_path_for_log}': {e}. Will attempt to use as is.")
+            try:
+                if os.path.exists(interestingness_func_path):
+                    with open(interestingness_func_path, 'r') as f_content:
+                        content = f_content.read()
+                    logging.info(f"(Eval Func {function_index+1}) Using interestingness function from: {interestingness_func_path}")
+                    logging.info(f"--- Interestingness Function Content (Eval Func {function_index+1}) ---\n{content}\n--- End Content ---")
+                else:
+                    logging.warning(f"(Eval Func {function_index+1}) Interestingness function path specified but not found: {interestingness_func_path}")
+            except Exception as e:
+                logging.error(f"(Eval Func {function_index+1}) Error reading interestingness function file {interestingness_func_path}: {e}")
+        else:
+            logging.info(f"(Eval Func {function_index+1}) No specific interestingness function path provided in policy_config for this run.")
+        # --- End Log Interestingness Function Content ---
+
         total_reward_for_func = 0.0 # Initialize as float
         best_episode_reward = float('-inf')
         best_episode_result_local = None
@@ -1316,10 +1376,11 @@ class TheoryBuilder:
                         total_reward_for_func += result.get("reward", 0.0)
                         total_steps_across_episodes += result.get('total_steps', 0)
                         episodes_with_steps += 1
+                        completed_episode_rewards.append(result.get("reward", 0.0)) # Append reward if completed or timeout
                     if status == "completed":
                         completed_episodes += 1
                         reward = result.get("reward", 0.0)
-                        completed_episode_rewards.append(reward)
+                        # completed_episode_rewards.append(reward) # Moved up
                         if reward > best_episode_reward:
                             best_episode_reward = reward
                             best_episode_result_local = result # Keep track of the best result dict
@@ -1373,10 +1434,11 @@ class TheoryBuilder:
                                 total_reward_for_func += result.get("reward", 0.0)
                                 total_steps_across_episodes += result.get('total_steps', 0)
                                 episodes_with_steps += 1
+                                completed_episode_rewards.append(result.get("reward", 0.0)) # Append reward if completed or timeout
                             if status == "completed":
                                 completed_episodes += 1
                                 reward = result.get("reward", 0.0)
-                                completed_episode_rewards.append(reward)
+                                # completed_episode_rewards.append(reward) # Moved up
                                 if reward > best_episode_reward:
                                     best_episode_reward = reward
                                     best_episode_result_local = result # Keep track of the best result dict
@@ -1408,12 +1470,12 @@ class TheoryBuilder:
             self._mark_best_episode_local(best_episode_result_local)
 
         avg_reward = total_reward_for_func / episodes_with_steps if episodes_with_steps > 0 else 0.0
-        reward_std_dev = np.std(completed_episode_rewards) if completed_episodes > 0 else 0.0
+        reward_std_dev = np.std(completed_episode_rewards) if episodes_with_steps > 0 else 0.0 # Use episodes_with_steps and the populated list
         avg_steps = total_steps_across_episodes / episodes_with_steps if episodes_with_steps > 0 else 0.0
 
         logging.info(f"--- Evaluation Summary for Function {function_index + 1} ---")
         logging.info(f"Average Reward (Completed + TimedOut): {avg_reward:.4f}")
-        logging.info(f"Reward Std Dev (Completed only): {reward_std_dev:.4f}")
+        logging.info(f"Reward Std Dev (Completed + TimedOut): {reward_std_dev:.4f}") # Updated log message
         logging.info(f"Average Steps (Completed + TimedOut): {avg_steps:.2f}")
         logging.info(f"Total Reward (Completed + TimedOut): {total_reward_for_func:.4f}")
         logging.info(f"Completed Episodes: {completed_episodes}")
