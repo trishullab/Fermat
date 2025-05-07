@@ -122,6 +122,14 @@ NT_EQ_CALCULATIONS = {
         discovered_names={"compose_(add_with_eq_output_to_input_map={0: 0})",
                          "compose_(add_with_eq_output_to_input_map={0: 1})" }
     ),
+    "eq_sum_three_numbers": GroundTruthEntity(
+        canonical_name="eq_sum_three_numbers",
+        entity_type=EntityType.CONCEPT,
+        description='a + b + c == d',
+        computational_implementation=lambda a,b,c,d: a+b+c==d,
+        discovered_names={"compose_(add_three_numbers_with_eq_output_to_input_map={0: 0})",
+                         "compose_(add_three_numbers_with_eq_output_to_input_map={0: 1})"}
+    ),
     "eq_sum_of_doubles": GroundTruthEntity(
         canonical_name="eq_sum_of_doubles",
         entity_type=EntityType.CONCEPT,
@@ -260,6 +268,37 @@ NT_PREDICATE_CALCULATIONS = {
         description='for a given number there exist two primes that sum to it',
         computational_implementation=lambda a: a %2 == 0, #TODO(Sabrina; 5/6): include??
         discovered_names={"exists_(eq_sum_of_primes_indices_[0, 1])"}
+    ),
+    # -- goldbach weak -- 
+    "eq_sum_three_numbers_prime_summand1_prime_summand2": GroundTruthEntity(
+        canonical_name="eq_sum_three_numbers_prime_summand1_prime_summand2",
+        entity_type=EntityType.CONCEPT,
+        description='a + b + c == d and a is prime and b is prime',
+        computational_implementation=lambda a,b,c,d: is_prime(a) and is_prime(b) and a+b+c==d,
+        discovered_names={"compose_(is_prime_with_eq_sum_three_numbers_prime_summand1_shared_vars={0: 1})", 
+                          "compose_(is_prime_with_eq_sum_three_numbers_prime_summand1_shared_vars={0: 2})"}
+    ),
+    "eq_sum_three_numbers_prime_summand1_prime_summand2": GroundTruthEntity(
+        canonical_name="eq_sum_three_numbers_prime_summand1_prime_summand2",
+        entity_type=EntityType.CONCEPT,
+        description='a + b + c == d and a is prime and b is prime',
+        computational_implementation=lambda a,b,c,d: is_prime(a) and is_prime(b) and a+b+c==d,
+        discovered_names={"compose_(is_prime_with_eq_sum_three_numbers_prime_summand1_shared_vars={0: 1})", 
+                          "compose_(is_prime_with_eq_sum_three_numbers_prime_summand1_shared_vars={0: 2})"}
+    ),
+    "eq_sum_three_primes": GroundTruthEntity(
+        canonical_name="eq_sum_three_primes",
+        entity_type=EntityType.CONCEPT,
+        description='a + b + c == d and a, b, c are prime',
+        computational_implementation=lambda a,b,c,d: is_prime(a) and is_prime(b) and is_prime(c) and a+b+c==d,
+        discovered_names={"compose_(is_prime_with_eq_sum_three_numbers_prime_summand1_prime_summand2_shared_vars={0: 2})"}
+    ),
+    "goldbach_weak_q": GroundTruthEntity(
+        canonical_name="goldbach_weak_q",
+        entity_type=EntityType.CONCEPT,
+        description='for all numbers bigger than 5 there exists three primes that sum to it',
+        computational_implementation=lambda d: True, #Note(Sabrina; 5/5) include??
+        discovered_names={"exists_(eq_sum_three_primes_indices_[0, 1, 2])"}
     ),
     # ---
     # -- bertrand postulate -- 

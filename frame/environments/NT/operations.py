@@ -24,6 +24,24 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         a, b
         )
     ),
+    "add_three_numbers": GroundTruthEntity(
+        canonical_name="add_three_numbers",
+        entity_type=EntityType.CONCEPT,
+        description="Addition of natural numbers",
+        computational_implementation=lambda a, b, c: a + b + c,
+        discovered_names={"compose_(add_with_add_output_to_input_map={0: 0})", 
+                          "compose_(add_with_add_output_to_input_map={0: 1})", 
+                          "compose_(add_with_add_output_to_input_map={1: 0})", 
+                          "compose_(add_with_add_output_to_input_map={1: 1})"},
+        z3_translation=lambda a, b, c: Z3Template(f"""
+            params 3;
+            bounded params 0;
+            ReturnExpr x_0 + x_1 + x_2;
+            ReturnPred None;
+        """,
+        a, b, c
+        )
+    ),
     "double": GroundTruthEntity(
         canonical_name="double",
         entity_type=EntityType.CONCEPT,
@@ -339,5 +357,27 @@ NT_NUMBERS: Dict[str, GroundTruthEntity] = {
         description="The natural number 4",
         computational_implementation=lambda: 4,
         discovered_names={"specialized_(successor_at_0_to_three)"} 
+    ), 
+    "five": GroundTruthEntity(
+        canonical_name="five",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 5",
+        computational_implementation=lambda: 5,
+        discovered_names={"specialized_(successor_at_0_to_four)"}
+    ), 
+    "six": GroundTruthEntity(
+        canonical_name="six",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 6",
+        computational_implementation=lambda: 6,
+        discovered_names={"specialized_(successor_at_0_to_five)"}
+    ), 
+    "gt_five": GroundTruthEntity(
+        canonical_name="gt_five",
+        entity_type=EntityType.CONCEPT,
+        description="Greater than five predicate",
+        computational_implementation=lambda a: a > 5,
+        discovered_names={"specialized_(gt_at_1_to_five)", "specialized_(geq_at_1_to_six)",
+                          "specialized_(leq_at_0_to_six)", "specialized_(lt_at_0_to_five)"}
     )
 }
