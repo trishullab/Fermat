@@ -107,6 +107,12 @@ NT_CONJECTURES = {
         entity_type=EntityType.CONJECTURE,
         description='there is a prime number p between n^2 and (n+1)^2 for all n',
         discovered_names={"forall_(gt_zero_with_legendre_conjecture_q_indices_to_map_{0: 0}_indices_to_quantify_[0])"}
+    ),
+    "fermats_little_thm": GroundTruthEntity(
+        canonical_name="fermats_little_thm",
+        entity_type=EntityType.CONJECTURE,
+        description='a^p = a mod p for any int a if p is prime',
+        discovered_names={"forall_(is_prime_with_is_mod_power_matched_base_res_pwr_mod_indices_to_map_{0: 1}_indices_to_quantify_[0, 1])"}
     )
 }
 

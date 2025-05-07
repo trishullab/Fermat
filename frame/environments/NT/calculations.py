@@ -367,7 +367,42 @@ NT_PREDICATE_CALCULATIONS = {
                           "exists_(is_prime_square_lt_and_add_one_square_gt_indices_[1])"}
     ),
     # ----
+    # -- fermat's little thm
+    "is_mod_power": GroundTruthEntity(
+        canonical_name="is_mod_power",
+        entity_type=EntityType.CONCEPT,
+        description='take the power, then check if eq to mod',
+        computational_implementation=lambda a,b,c,d: a**b >= d and a**b % c == d,
+        discovered_names={"compose_(power_with_is_mod_output_to_input_map={0: 2})"}
+    ),
+    # --
+    "is_mod_power_matched_base_res": GroundTruthEntity(
+        canonical_name="is_mod_power_matched_base_res",
+        entity_type=EntityType.CONCEPT,
+        description='lambda a,b,c: a**b % c == a',
+        computational_implementation=lambda a,b,c: a**b % c == a,
+        discovered_names={"matched_(is_mod_power_indices_[0, 3])"}
+    ),
+    "is_mod_power_matched_pwr_mod": GroundTruthEntity(
+        canonical_name="is_mod_power_matched_pwr_mod",
+        entity_type=EntityType.CONCEPT,
+        description='lambda a,b,c: a**b % b == c',
+        computational_implementation=lambda a,b,c: a**b >= c and a**b % b == c,
+        discovered_names={"matched_(is_mod_power_indices_[1, 2])"}
+    ),
+    # --
+    "is_mod_power_matched_base_res_pwr_mod": GroundTruthEntity(
+        canonical_name="is_mod_power_matched_base_res_pwr_mod",
+        entity_type=EntityType.CONCEPT,
+        description='lambda a,b: a**b % b == a',
+        computational_implementation=lambda a,b: a**b % b == a,
+        discovered_names={"matched_(is_mod_power_matched_base_res_indices_[1, 2])",
+                          "matched_(is_mod_power_matched_pwr_mod_indices_[0, 2])"}
+    ),
+    # --
 
+
+    # ----
     "is_even_prime": GroundTruthEntity(
         canonical_name="is_even_prime",
         entity_type=EntityType.CONCEPT,
