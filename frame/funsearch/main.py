@@ -129,6 +129,35 @@ class FunSearchManager:
         # Set up the sandbox -> PASS the abstractions_dir path AND shared_db_path
         self.setup_sandbox(abstractions_dir_path=self.abstractions_dir, shared_db_path=self.shared_db_path)
         
+        # --- Safeguard for excessive parallelism ---
+        # Access TheoryBuilder's num_workers from the base config loaded by the sandbox
+        tb_base_cfg = self.sandbox.base_cfg
+        tb_num_workers = omegaconf.OmegaConf.select(tb_base_cfg, 'experiment.num_workers', default=1)
+        
+        # Access num_islands from FunSearch config (after database setup)
+        num_islands = self.cfg.programs_database.num_islands
+        
+        total_potential_tb_workers = tb_num_workers * num_islands
+        
+        logger.info(f"Potential TheoryBuilder worker calculation for safeguard: "
+                    f"TheoryBuilder experiment.num_workers ({tb_num_workers}) * "
+                    f"FunSearch programs_database.num_islands ({num_islands}) = {total_potential_tb_workers}")
+
+        # The limit is < 64, so >= 64 should raise an error.
+        WORKER_LIMIT = 64 
+        if total_potential_tb_workers > WORKER_LIMIT:
+            error_msg = (
+                f"Potential concurrent TheoryBuilder worker count ({total_potential_tb_workers}) meets or exceeds limit of {WORKER_LIMIT}. "
+                f"This is calculated from: TheoryBuilder's experiment.num_workers ({tb_num_workers}) * "
+                f"FunSearch's programs_database.num_islands ({num_islands}). "
+                f"Please reduce these values in your configurations to prevent system overload."
+            )
+            logger.error(error_msg)
+            raise ValueError(error_msg)
+        else:
+            logger.info(f"Potential concurrent TheoryBuilder worker count ({total_potential_tb_workers}) is within the limit (< {WORKER_LIMIT}).")
+        # --- End safeguard ---
+
         # Evaluate the initial function if the database was just created
         if db_created and initial_function_obj and initial_function_code_str:
             logger.info("Evaluating initial program...")
