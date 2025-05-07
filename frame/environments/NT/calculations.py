@@ -622,9 +622,69 @@ NT_PREDICATE_CALCULATIONS = {
       discovered_names={"compose_(fermats_last_thm_false_z_with_gt_zero_shared_vars={3: 0})"}
     ),
     # ---
-
-
-
+    # -- euler's sum of powers conjecture --
+    "eq_sum_three_numbers_fourth_power_summand1": GroundTruthEntity(
+        canonical_name="eq_sum_three_numbers_fourth_power_summand1",
+        entity_type=EntityType.CONCEPT,
+        description="a^4 + b + c == d",
+        computational_implementation=lambda a,b,c,d: a**4 + b + c == d,
+        discovered_names={"compose_(fourth_power_with_eq_sum_three_numbers_output_to_input_map={0: 0})", 
+                          "compose_(fourth_power_with_eq_sum_three_numbers_output_to_input_map={0: 1})",
+                          "compose_(fourth_power_with_eq_sum_three_numbers_output_to_input_map={0: 2})", 
+                          "compose_(fourth_power_with_eq_sum_three_numbers_output_to_input_map={0: 3})"}
+    ),
+    "eq_sum_three_numbers_fourth_power_summand1_fourth_power_summand2": GroundTruthEntity(
+        canonical_name="eq_sum_three_numbers_fourth_power_summand1_fourth_power_summand2",
+        entity_type=EntityType.CONCEPT,
+        description="a^4 + b^4 + c == d",
+        computational_implementation=lambda a,b,c,d: a**4 + b**4 + c == d,
+        discovered_names={"compose_(fourth_power_with_eq_sum_three_numbers_fourth_power_summand1_output_to_input_map={0: 1})",
+                          "compose_(fourth_power_with_eq_sum_three_numbers_fourth_power_summand1_output_to_input_map={0: 2})", 
+                          "compose_(fourth_power_with_eq_sum_three_numbers_fourth_power_summand1_output_to_input_map={0: 3})"}
+    ),
+    "eq_sum_three_numbers_fourth_power_summand1_fourth_power_summand2_fourth_power_summand3": GroundTruthEntity(
+        canonical_name="eq_sum_three_numbers_fourth_power_summand1_fourth_power_summand2_fourth_power_summand3",
+        entity_type=EntityType.CONCEPT,
+        description="a^4 + b^4 + c^4 == d",
+        computational_implementation=lambda a,b,c,d: a**4 + b**4 + c**4 == d,
+        discovered_names={"compose_(fourth_power_with_eq_sum_three_numbers_fourth_power_summand1_fourth_power_summand2_output_to_input_map={0: 2})",
+                          "compose_(fourth_power_with_eq_sum_three_numbers_fourth_power_summand1_fourth_power_summand2_output_to_input_map={0: 3})"}
+    ),
+    "sum_of_fourth_powers_equals_fourth_power_zzzz": GroundTruthEntity(
+        canonical_name="sum_of_fourth_powers_equals_fourth_power_zzzz",
+        entity_type=EntityType.CONCEPT,
+        description="a^4 + b^4 + c^4 == d^4",
+        computational_implementation=lambda a,b,c,d: a**4 + b**4 + c**4 == d**4,
+        discovered_names={"compose_(fourth_power_with_eq_sum_three_numbers_fourth_power_summand1_fourth_power_summand2_fourth_power_summand3_output_to_input_map={0: 3})"}
+    ),
+    "sum_of_fourth_powers_equals_fourth_power_zzz": GroundTruthEntity(
+        canonical_name="sum_of_fourth_powers_equals_fourth_power_zzz",
+        entity_type=EntityType.CONCEPT,
+        description="a^4 + b^4 + c^4 == d^4 and a > 0",
+        computational_implementation=lambda a,b,c,d: a**4 + b**4 + c**4 == d**4 and a > 0,
+        discovered_names={"compose_(sum_of_fourth_powers_equals_fourth_power_zzzz_with_gt_zero_shared_vars={0: 0})"}
+    ),
+    "sum_of_fourth_powers_equals_fourth_power_zz": GroundTruthEntity(
+        canonical_name="sum_of_fourth_powers_equals_fourth_power_zz",
+        entity_type=EntityType.CONCEPT,
+        description="a^4 + b^4 + c^4 == d^4 and a > 0 and b > 0",
+        computational_implementation=lambda a,b,c,d: a**4 + b**4 + c**4 == d**4 and a > 0 and b > 0,
+        discovered_names={"compose_(sum_of_fourth_powers_equals_fourth_power_zzz_with_gt_zero_shared_vars={1: 0})"}
+    ),
+    "sum_of_fourth_powers_equals_fourth_power_z": GroundTruthEntity(
+        canonical_name="sum_of_fourth_powers_equals_fourth_power_z",
+        entity_type=EntityType.CONCEPT,
+        description="a^4 + b^4 + c^4 == d^4 and a > 0 and b > 0 and c > 0",
+        computational_implementation=lambda a,b,c,d: a**4 + b**4 + c**4 == d**4 and a > 0 and b > 0 and c > 0,
+        discovered_names={"compose_(sum_of_fourth_powers_equals_fourth_power_zz_with_gt_zero_shared_vars={2: 0})"}
+    ),
+    "sum_of_fourth_powers_equals_fourth_power": GroundTruthEntity(
+        canonical_name="sum_of_fourth_powers_equals_fourth_power",
+        entity_type=EntityType.CONCEPT,
+        description="a^4 + b^4 + c^4 == d^4 and a > 0 and b > 0 and c > 0 and d > 0",
+        computational_implementation=lambda a,b,c,d: a**4 + b**4 + c**4 == d**4 and a > 0 and b > 0 and c > 0 and d > 0,
+        discovered_names={"compose_(sum_of_fourth_powers_equals_fourth_power_z_with_gt_zero_shared_vars={3: 0})"}
+    ),
     # number calculations =====================================================
     "gt_two_even": GroundTruthEntity(
         canonical_name="gt_two_even",

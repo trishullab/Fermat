@@ -93,6 +93,13 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a: a * a * a,
         discovered_names={"specialized_(power_at_1_to_three)"}
     ),
+    "fourth_power": GroundTruthEntity(
+        canonical_name="fourth_power",
+        entity_type=EntityType.CONCEPT,
+        description="Fourth power of a natural number",
+        computational_implementation=lambda a: a * a * a * a,
+        discovered_names={"specialized_(power_at_1_to_four)"}
+    ),
     "triple": GroundTruthEntity(
         canonical_name="triple",
         entity_type=EntityType.CONCEPT,
