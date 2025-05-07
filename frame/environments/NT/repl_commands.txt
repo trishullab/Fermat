@@ -66,6 +66,9 @@ apply specialize gt one index_to_specialize=1
 apply specialize gt two index_to_specialize=1
 apply specialize gt five index_to_specialize=1
 apply compose gt_two power_eq_sum_two_powers_match_exp shared_vars={0:1}
+apply compose fermats_last_thm_false_zzz gt_zero shared_vars={0:0}
+apply compose fermats_last_thm_false_zz gt_zero shared_vars={2:0}
+apply compose fermats_last_thm_false_z gt_zero shared_vars={3:0}
 apply nonexistence fermats_last_thm_false
 apply specialize add two index_to_specialize=0
 apply compose add_two is_prime output_to_input_map={0:0}
