@@ -101,3 +101,8 @@ apply compose is_prime eq_sum_three_numbers_prime_summand1 shared_vars={0:1}
 apply compose is_prime eq_sum_three_numbers_prime_summand1_prime_summand2 shared_vars={0:2}
 apply exists eq_sum_three_primes indices_to_quantify=[0,1,2]
 apply forall gt_five goldbach_weak_q indices_to_map={0:0} indices_to_quantify=[0]
+apply exists product_add indices_to_quantify=[0]
+apply compose power is_mod output_to_input_map={0:2}
+apply match is_mod_power indices_to_match=[0,3]
+apply match is_mod_power_matched_base_res indices_to_match=[1,2]
+apply forall is_prime is_mod_power_matched_base_res_pwr_mod indices_to_map={0:1} indices_to_quantify=[0,1]
