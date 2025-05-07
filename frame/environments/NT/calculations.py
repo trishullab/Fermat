@@ -557,8 +557,8 @@ NT_PREDICATE_CALCULATIONS = {
       discovered_names={"not_(sum_two_powers_eq_power_match_exp)"}
     ),
     # --
-    "fermats_last_thm_false": GroundTruthEntity(
-      canonical_name="fermats_last_thm_false",
+    "fermats_last_thm_false_zzz": GroundTruthEntity(
+      canonical_name="fermats_last_thm_false_zzz",
       entity_type=EntityType.CONCEPT,
       description="c^n = a^n + b^n and n > 2, negate to get fermat's last thm",
       computational_implementation=lambda a,n,b,c: a**n == b**n + c**n and n>2,
@@ -566,7 +566,28 @@ NT_PREDICATE_CALCULATIONS = {
                         "compose_(gt_two_with_power_eq_sum_two_powers_match_exp_shared_vars={0: 1})",
                         "compose_(sum_two_powers_eq_power_match_exp_with_gt_two_shared_vars={1: 0})",
                         "compose_(power_eq_sum_two_powers_match_exp_with_gt_two_shared_vars={1: 0})"}
-    ), 
+    ),
+    "fermats_last_thm_false_zz": GroundTruthEntity(
+      canonical_name="fermats_last_thm_false_zz",
+      entity_type=EntityType.CONCEPT,
+      description="c^n = a^n + b^n and n > 2, negate to get fermat's last thm",
+      computational_implementation=lambda a,n,b,c: a**n == b**n + c**n and n>2 and a!= 0,
+      discovered_names={"compose_(fermats_last_thm_false_zzz_with_gt_zero_shared_vars={0: 0})"}
+    ),
+    "fermats_last_thm_false_z": GroundTruthEntity(
+      canonical_name="fermats_last_thm_false_z",
+      entity_type=EntityType.CONCEPT,
+      description="c^n = a^n + b^n and n > 2, negate to get fermat's last thm",
+      computational_implementation=lambda a,n,b,c: a**n == b**n + c**n and n>2 and a!= 0 and b!= 0,
+      discovered_names={"compose_(fermats_last_thm_false_zz_with_gt_zero_shared_vars={2: 0})"}
+    ),
+    "fermats_last_thm_false": GroundTruthEntity(
+      canonical_name="fermats_last_thm_false",
+      entity_type=EntityType.CONCEPT,
+      description="c^n = a^n + b^n and n > 2, negate to get fermat's last thm",
+      computational_implementation=lambda a,n,b,c: a**n == b**n + c**n and n>2 and a!= 0 and b!= 0 and c!= 0, 
+      discovered_names={"compose_(fermats_last_thm_false_z_with_gt_zero_shared_vars={3: 0})"}
+    ),
     # ---
 
 
