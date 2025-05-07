@@ -379,5 +379,5 @@ NT_NUMBERS: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a: a > 5,
         discovered_names={"specialized_(gt_at_1_to_five)", "specialized_(geq_at_1_to_six)",
                           "specialized_(leq_at_0_to_six)", "specialized_(lt_at_0_to_five)"}
-    )
+    ), 
 }
