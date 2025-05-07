@@ -102,6 +102,13 @@ NT_CONJECTURES = {
         description='every even natural > 2 is sum of two primes',
         discovered_names={"forall_(gt_two_even_with_goldbach_strong_q_indices_to_map_{0: 0}_indices_to_quantify_[0])",}
     ),
+    "goldbach_weak": GroundTruthEntity(
+        canonical_name="goldbach_weak",
+        entity_type=EntityType.CONJECTURE,
+        description='for every natural > 5 there exists three primes that sum to it',
+        computational_implementation=None, #Note(Sabrina; 5/5) 
+        discovered_names={"forall_(gt_five_with_goldbach_weak_q_indices_to_map_{0: 0}_indices_to_quantify_[0])",}
+    ),
     "legendre_conjecture": GroundTruthEntity(
         canonical_name="legendre_conjecture",
         entity_type=EntityType.CONJECTURE,
