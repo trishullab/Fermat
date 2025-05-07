@@ -236,35 +236,6 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, q,r, b: a*q + r == b and r <a,
         discovered_names={"compose_(eq_product_add_with_lt_shared_vars={0: 1, 2: 0})"}
     ),
-    "lt_double": GroundTruthEntity(
-        canonical_name="lt_double",
-        entity_type=EntityType.CONCEPT,
-        description='Less than double of second input',
-        computational_implementation=lambda a, b: a < 2*b,
-        discovered_names={"compose_(double_with_lt_output_to_input_map={0: 1})"}
-    ),
-    "gt_and_lt_double": GroundTruthEntity(
-        canonical_name="gt_and_lt_double",
-        entity_type=EntityType.CONCEPT,
-        description='a < b < 2*a',
-        computational_implementation=lambda a, b: a < b and b < 2*a,
-        discovered_names={"compose_(gt_with_lt_double_shared_vars={0: 0, 1: 1})"}
-    ),
-    "is_prime_gt_and_lt_double": GroundTruthEntity(
-        canonical_name="is_prime_gt_and_lt_double",
-        entity_type=EntityType.CONCEPT,
-        description='a < b < 2*a and b is prime',
-        computational_implementation=lambda a, b: is_prime(a) and b < a and b < 2*a, #Note(Sabrina; 5/5): compose switches order
-        discovered_names={"compose_(is_prime_with_gt_and_lt_double_shared_vars={0: 1})"}
-    ),
-    "bertrand_postulate_q": GroundTruthEntity(
-        canonical_name="bertrand_postulate_q",
-        entity_type=EntityType.CONCEPT,
-        description='exists b s.t. a < b < 2*a and b is prime',
-        computational_implementation=lambda a: a > 1,
-        discovered_names={"exists_(is_prime_gt_and_lt_double_indices_[0])"}
-    ),
-
     "lt_add_one_square": GroundTruthEntity(
         canonical_name="lt_add_one_square",
         entity_type=EntityType.CONCEPT,

@@ -69,8 +69,8 @@ apply compose gt is_twin_prime shared_vars={0:0}
 apply exists gt_is_twin_prime indices_to_quantify=[0]
 apply forall exists_gt_is_twin_prime indices_to_quantify=[0]
 apply compose double lt output_to_input_map={0:1}
-apply compose gt lt_double shared_vars={0:0,1:1}
-apply compose is_prime gt_and_lt_double shared_vars={0:1}
+apply compose gt double_gt shared_vars={0:1,1:0}
+apply compose is_prime gt_and_lt_double shared_vars={0:0}
 apply exists is_prime_gt_and_lt_double indices_to_quantify=[0]
 apply forall gt_one bertrand_postulate_q indices_to_map={0:0} indices_to_quantify=[0]
 apply compose gt is_prime shared_vars={0:0}
