@@ -590,9 +590,13 @@ class SpecializeRule(ProductionRule):
                         new_concept.add_example((True,))
                 except ValueError:
                     continue
+            elif index_to_specialize == len(concept.examples.example_structure.component_types) - 1 and concept.is_function() and ex.value[index_to_specialize] != value:
+                # if the index to specialize was the last argument of the input function then we can add nonexamples
+                new_args = list(ex.value)
+                new_args.pop(index_to_specialize)
+                new_concept.add_nonexample(tuple(new_args))
             else:
                 pass
-                # old logic at this point was flawed.
         # Transform negative examples (if available)
         if hasattr(concept.examples, "get_nonexamples"):
             for ex in concept.examples.get_nonexamples():
