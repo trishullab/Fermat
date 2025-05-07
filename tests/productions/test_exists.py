@@ -301,38 +301,39 @@ class TestExistsRuleErrors:
 class TestExistsRuleComplexCases:
     """Test complex cases for the ExistsRule class."""
 
-    def test_is_prime_quantification(self, exists_rule, proper_divisors_count):
-        """Test creating is_prime from proper_divisors_count using exists."""
-        # Create is_prime(n) = ∃k. proper_divisors_count(n, k) ∧ k=1
-        # We're testing if there exists exactly 1 proper divisor
+    # TODO: This test was erroneous as the rule application was incorrect. Now that proper divisors count is a function it also needs to be amended with specialize first.
+    # def test_is_prime_quantification(self, exists_rule, proper_divisors_count):
+    #     """Test creating is_prime from proper_divisors_count using exists."""
+    #     # Create is_prime(n) = ∃k. proper_divisors_count(n, k) ∧ k=1
+    #     # We're testing if there exists exactly 1 proper divisor
 
-        # First we'll create a concept that checks if n has exactly 1 proper divisor
-        has_exactly_one_divisor = exists_rule.apply(
-            proper_divisors_count, indices_to_quantify=[1]
-        )
+    #     # First we'll create a concept that checks if n has exactly 1 proper divisor
+    #     has_exactly_one_divisor = exists_rule.apply(
+    #         proper_divisors_count, indices_to_quantify=[1]
+    #     )
 
-        # Set computational implementation
-        has_exactly_one_divisor.set_computational_implementation(
-            lambda n: len([i for i in range(1, n) if n % i == 0]) == 1
-        )
+    #     # Set computational implementation
+    #     has_exactly_one_divisor.set_computational_implementation(
+    #         lambda n: len([i for i in range(1, n) if n % i == 0]) == 1
+    #     )
 
-        # Test computation for various cases
-        assert has_exactly_one_divisor.compute(
-            2
-        ), "2 has exactly one proper divisor (1)"
-        assert has_exactly_one_divisor.compute(
-            3
-        ), "3 has exactly one proper divisor (1)"
-        assert has_exactly_one_divisor.compute(
-            5
-        ), "5 has exactly one proper divisor (1)"
-        assert has_exactly_one_divisor.compute(
-            7
-        ), "7 has exactly one proper divisor (1)"
-        assert not has_exactly_one_divisor.compute(4), "4 has two proper divisors (1,2)"
-        assert not has_exactly_one_divisor.compute(
-            6
-        ), "6 has three proper divisors (1,2,3)"
+    #     # Test computation for various cases
+    #     assert has_exactly_one_divisor.compute(
+    #         2
+    #     ), "2 has exactly one proper divisor (1)"
+    #     assert has_exactly_one_divisor.compute(
+    #         3
+    #     ), "3 has exactly one proper divisor (1)"
+    #     assert has_exactly_one_divisor.compute(
+    #         5
+    #     ), "5 has exactly one proper divisor (1)"
+    #     assert has_exactly_one_divisor.compute(
+    #         7
+    #     ), "7 has exactly one proper divisor (1)"
+    #     assert not has_exactly_one_divisor.compute(4), "4 has two proper divisors (1,2)"
+    #     assert not has_exactly_one_divisor.compute(
+    #         6
+    #     ), "6 has three proper divisors (1,2,3)"
 
     def test_nested_existential_quantification(self, exists_rule, multiply, is_even):
         """Test creating a concept using nested existential quantification."""
