@@ -377,6 +377,22 @@ NT_PREDICATE_CALCULATIONS = {
                           "compose_(is_prime_with_is_even_shared_vars={0: 0})"}
     ),
     # divides =========================================================================
+    # -- divides reflexivity --
+    "divides_self": GroundTruthEntity(
+        canonical_name='divides_self',
+        entity_type=EntityType.CONCEPT,
+        description='n | n',
+        computational_implementation=lambda a: a != 0,
+        discovered_names={"matched_(divides_indices_[0, 1])"}
+    ),
+    # -- all positives divisor of zero --
+    "is_divisor_of_zero": GroundTruthEntity(
+        canonical_name="is_divisor_of_zero",
+        entity_type=EntityType.CONCEPT,
+        description="n | 0",
+        computational_implementation=lambda a: a != 0,
+        discovered_names={"specialized_(divides_at_1_to_zero)"}
+    ),
     # -- divides each other equals --
     "divides_each_other": GroundTruthEntity(
         canonical_name="divides_each_other",

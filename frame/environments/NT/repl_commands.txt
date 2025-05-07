@@ -23,7 +23,9 @@ apply negation lt
 apply match divides indices_to_match=[0,1]
 apply specialize eq zero index_to_specialize=0
 apply negation eq_zero
-apply forall gt_zero divides_reflexivity indices_to_map={0:0} indices_to_quantify=[0]
+apply forall gt_zero divides_self indices_to_map={0:0} indices_to_quantify=[0]
+apply specialize divides zero index_to_specialize=1
+apply forall gt_zero is_divisor_of_zero indices_to_map={0:0} indices_to_quantify=[0]
 apply compose divides gt_zero shared_vars={1:0}
 apply implication divides_and_multiple_gt_zero leq
 apply compose multiply add output_to_input_map={0:0}
