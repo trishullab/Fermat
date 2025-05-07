@@ -185,11 +185,11 @@ def proper_divisors_count():
         symbolic_definition=lambda n, k: Equals(
             k, SetCardinality(ConceptApplication(proper_divisors, n))
         ),
-        computational_implementation=lambda n, k: len(proper_divisors.compute(n)) == k,
+        computational_implementation=lambda n: len(proper_divisors.compute(n)),
         example_structure=ExampleStructure(
-            concept_type=ConceptType.PREDICATE,
+            concept_type=ConceptType.FUNCTION,
             component_types=(ExampleType.NUMERIC, ExampleType.NUMERIC),
-            input_arity=2,
+            input_arity=1,
         ),
     )
 
