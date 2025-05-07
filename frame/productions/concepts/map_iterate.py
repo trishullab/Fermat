@@ -2,6 +2,10 @@
 This module implements the MapIterate production rule for iterating functions.
 """
 import random
+import time
+import logging
+import concurrent.futures
+from concurrent.futures import TimeoutError as FuturesTimeoutError
 from typing import List, Optional, Set, Tuple, Any, Union, Dict, Type
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
@@ -17,7 +21,23 @@ from frame.knowledge_base.entities import (
     ExampleStructure,
     ConceptType,
 )
+from collections import defaultdict
 
+# Default timeout for the internal iteration loop in seconds
+DEFAULT_INTERNAL_MAP_ITERATE_TIMEOUT = 0.5
+# Default timeout for computing *single* example during transformation
+DEFAULT_DIRECT_COMPUTE_TIMEOUT = 0.05
+# Default timeout for searching *one* chain in example transformation
+DEFAULT_CHAIN_SEARCH_TIMEOUT = 0.05
+# Maximum depth to follow chains during example transformation
+MAX_CHAIN_DEPTH = 3
+# --- New Total Timeouts for Transform --- #
+# Max total time (seconds) allowed for the entire chain following section
+TOTAL_CHAIN_TIMEOUT = 0.2
+# Max total time (seconds) allowed for the entire direct computation section
+TOTAL_COMPUTE_TIMEOUT = 0.2
+
+logger = logging.getLogger(__name__)
 
 class MapIterateRule(ProductionRule):
     """
@@ -317,42 +337,251 @@ class MapIterateRule(ProductionRule):
         )
 
         # Set map_iterate_depth
-        new_concept.map_iterate_depth = base_concept.map_iterate_depth + 1
+        new_concept.map_iterate_depth = max(getattr(inp, 'map_iterate_depth', 0) for inp in inputs) + 1
 
-        # Transform examples
-        self._transform_examples(new_concept, base_concept)
+        # Transform examples, passing accumulator if needed
+        self._transform_examples(
+            new_concept, 
+            base_concept, 
+            accumulator_concept=(inputs[1] if is_binary else None)
+        )
 
         return new_concept
 
-    def _transform_examples(self, new_concept: Entity, base_concept: Entity):
-        """Transform examples from the base concept into examples for the iterated concept."""
-        # Get a sample of examples from the base concept
-        examples = base_concept.examples.get_examples()
-        is_binary = base_concept.get_input_arity() == 2
+    def _transform_examples(self, new_concept: Entity, base_concept: Entity, accumulator_concept: Optional[Entity] = None):
+        """
+        Transform examples using a hybrid approach for both unary and binary base concepts:
+        1. Follow chains of examples up to MAX_CHAIN_DEPTH with timeout.
+        2. Compute examples directly for small n values not covered by chains, with timeout.
+        Generates corresponding non-examples for successful positive examples.
+        """
+        executor = None
+        transform_start_time = time.time() # Overall start time
 
-        for ex in examples:
-            if not isinstance(ex.value, tuple):
-                continue
+        try:
+            executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            base_examples = base_concept.get_examples()
+            input_arity = base_concept.get_input_arity()
 
-            if is_binary:
-                if len(ex.value) != 3:  # input1, input2, output
-                    continue
-                input_val = ex.value[1]  # Use second input as the value to iterate with
+            # --- UNARY CASE: f(a) = b -> g(a, n) --- 
+            if input_arity == 1:
+                lookup: Dict[Any, Any] = {}
+                for ex in base_examples: # Build lookup quickly first
+                    if isinstance(ex.value, tuple) and len(ex.value) == 2:
+                        a, b = ex.value
+                        if a not in lookup: lookup[a] = b
+
+                processed_starts = set()
+                total_chain_section_start_time = time.time() # Start timer for all chaining
+                
+                # --- Chain Following Section (Unary) ---
+                logger.debug(f"Starting unary chain following for {new_concept.name}...")
+                for example in base_examples:
+                    # Check TOTAL chain timeout
+                    if time.time() - total_chain_section_start_time > TOTAL_CHAIN_TIMEOUT:
+                        logger.warning(f"Total chain following time exceeded {TOTAL_CHAIN_TIMEOUT}s for {new_concept.name}. Stopping chain processing.")
+                        break 
+                    
+                    if not isinstance(example.value, tuple) or len(example.value) != 2: continue
+                    start_a, start_b = example.value
+                    if start_a in processed_starts: continue
+                    processed_starts.add(start_a)
+
+                    local_added_n = set() 
+                    try:
+                        self._add_example_and_non(new_concept, start_a, 0, start_a)
+                        local_added_n.add(0)
+                        self._add_example_and_non(new_concept, start_a, 1, start_b)
+                        local_added_n.add(1)
+
+                        current_b = start_b
+                        current_n = 1
+                        # Inner loop timeout for a single chain
+                        single_chain_start_time = time.time()
+                        for _ in range(MAX_CHAIN_DEPTH):
+                            # Check inner loop timeout
+                            if time.time() - single_chain_start_time > DEFAULT_CHAIN_SEARCH_TIMEOUT: 
+                                logger.debug(f"Single chain search timed out for a={start_a}")
+                                break 
+                            next_c = lookup.get(current_b)
+                            if next_c is not None:
+                                current_n += 1
+                                try:
+                                    self._add_example_and_non(new_concept, start_a, current_n, next_c)
+                                    local_added_n.add(current_n)
+                                    current_b = next_c
+                                except Exception as add_err: break
+                            else: break
+                    except Exception as chain_err: logger.error(f"Unary chain error for {new_concept.name}, a={start_a}: {chain_err}")
+                logger.debug(f"Finished unary chain following section for {new_concept.name}.")
+                # --- End Chain Following Section (Unary) --- 
+                
+                # --- Direct Computation Section (Unary) ---
+                logger.debug(f"Starting unary direct computation for {new_concept.name}...")
+                processed_starts_compute = set() # Re-track starts for compute section
+                total_compute_section_start_time = time.time() # Start timer for all direct compute
+                for example in base_examples: # Need to iterate again to get start_a values
+                    # Check TOTAL compute timeout
+                    if time.time() - total_compute_section_start_time > TOTAL_COMPUTE_TIMEOUT:
+                        logger.warning(f"Total direct computation time exceeded {TOTAL_COMPUTE_TIMEOUT}s for {new_concept.name}. Stopping computation processing.")
+                        break
+                        
+                    if not isinstance(example.value, tuple) or len(example.value) != 2: continue
+                    start_a, _ = example.value # Only need start_a here
+                    if start_a in processed_starts_compute: continue
+                    processed_starts_compute.add(start_a)
+                    
+                    # Get the set of n already added for this start_a during chaining
+                    # We need a way to access this... maybe store globally in `added_an_pairs`? Let's refactor.
+                    # For now, assume `local_added_n` is somehow accessible or recomputed if needed.
+                    # Refactoring required here - local_added_n is not available outside the chain loop.
+                    # TEMPORARY: Recompute `local_added_n` based on `new_concept.examples` for this `start_a` - inefficient!
+                    current_examples_for_a = {ex.value[1] for ex in new_concept.get_examples() if ex.value[0] == start_a}
+
+                    for n_compute in range(2, MAX_CHAIN_DEPTH + 2):
+                        # Also check total compute time here
+                        if time.time() - total_compute_section_start_time > TOTAL_COMPUTE_TIMEOUT: break
+                        
+                        if n_compute not in current_examples_for_a: # Check against current examples
+                            self._try_direct_compute_example(executor, new_concept, start_a, n_compute)
+                    if time.time() - total_compute_section_start_time > TOTAL_COMPUTE_TIMEOUT: break # Break outer loop too
+                logger.debug(f"Finished unary direct computation section for {new_concept.name}.")
+                # --- End Direct Computation Section (Unary) ---
+
+            # --- BINARY CASE: f(a, x) = y, acc = c -> g(a, n) --- 
+            elif input_arity == 2:
+                # (Similar structure needed here with TOTAL_CHAIN_TIMEOUT and TOTAL_COMPUTE_TIMEOUT checks)
+                if accumulator_concept is None: # Basic checks first
+                    logger.warning(f"MapIterate (binary) ... Skipping example transformation.")
+                    return
+                try: 
+                    if accumulator_concept.get_input_arity() != 0: # Check arity
+                        logger.warning(f"Accumulator {accumulator_concept.name}... not arity 0... Skipping.")
+                        return
+                    acc_value = accumulator_concept.compute() # Compute accumulator value
+                except Exception as acc_err: logger.error(f"Failed compute acc value... Skipping."); return
+
+                # Preprocessing
+                lookup_by_a: Dict[Any, Dict[Any, Any]] = defaultdict(dict)
+                unique_a_values = set()
+                for ex in base_examples:
+                    if isinstance(ex.value, tuple) and len(ex.value) == 3:
+                        a, x, y = ex.value
+                        unique_a_values.add(a)
+                        if x not in lookup_by_a[a]: lookup_by_a[a][x] = y
+                
+                # --- Chain Following Section (Binary) ---
+                logger.debug(f"Starting binary chain following for {new_concept.name}...")
+                total_chain_section_start_time = time.time() # Start timer
+                for start_a in unique_a_values:
+                    # Check TOTAL chain timeout
+                    if time.time() - total_chain_section_start_time > TOTAL_CHAIN_TIMEOUT: 
+                        logger.warning(f"Total chain following time exceeded {TOTAL_CHAIN_TIMEOUT}s... Stopping."); break
+                        
+                    local_added_n = set()
+                    if start_a not in lookup_by_a: continue
+                    lookup_for_a = lookup_by_a[start_a]
+                    try:
+                        self._add_example_and_non(new_concept, start_a, 0, acc_value)
+                        local_added_n.add(0)
+                        
+                        current_y = acc_value
+                        current_n = 0
+                        # Inner loop timeout for a single chain
+                        single_chain_start_time = time.time()
+                        for _ in range(MAX_CHAIN_DEPTH + 1):
+                            if time.time() - single_chain_start_time > DEFAULT_CHAIN_SEARCH_TIMEOUT: 
+                                logger.debug(f"Single chain search timed out for a={start_a}"); break
+                            next_y = lookup_for_a.get(current_y)
+                            if next_y is not None:
+                                current_n += 1
+                                try:
+                                    self._add_example_and_non(new_concept, start_a, current_n, next_y)
+                                    local_added_n.add(current_n)
+                                    current_y = next_y
+                                except Exception as add_err: break
+                            else: break
+                    except Exception as chain_err: logger.error(f"Binary chain error for {new_concept.name}, a={start_a}: {chain_err}")
+                logger.debug(f"Finished binary chain following section for {new_concept.name}.")
+                # --- End Chain Following Section (Binary) --- 
+
+                # --- Direct Computation Section (Binary) ---
+                logger.debug(f"Starting binary direct computation for {new_concept.name}...")
+                total_compute_section_start_time = time.time() # Start timer
+                for start_a in unique_a_values: # Iterate again over unique a
+                    # Check TOTAL compute timeout
+                    if time.time() - total_compute_section_start_time > TOTAL_COMPUTE_TIMEOUT:
+                        logger.warning(f"Total direct computation time exceeded {TOTAL_COMPUTE_TIMEOUT}s... Stopping."); break
+                        
+                    # TEMPORARY: Recompute `local_added_n` inefficiently!
+                    current_examples_for_a = {ex.value[1] for ex in new_concept.get_examples() if len(ex.value)==3 and ex.value[0] == start_a}
+                        
+                    for n_compute in range(1, MAX_CHAIN_DEPTH + 2):
+                        # Also check total compute time here
+                        if time.time() - total_compute_section_start_time > TOTAL_COMPUTE_TIMEOUT: break
+                        
+                        if n_compute not in current_examples_for_a: # Check against current examples
+                             self._try_direct_compute_example(executor, new_concept, start_a, n_compute)
+                    if time.time() - total_compute_section_start_time > TOTAL_COMPUTE_TIMEOUT: break # Break outer loop too
+                logger.debug(f"Finished binary direct computation section for {new_concept.name}.")
+                # --- End Direct Computation Section (Binary) ---
+
             else:
-                if len(ex.value) != 2:  # input and output
-                    continue
-                input_val = ex.value[0]
+                 logger.warning(f"MapIterate rule does not support transforming examples for base concept arity {input_arity}")
 
-            # Create examples with different iteration counts
-            iterations = [0, 1, 2]  # Keep a small set of examples
-            for n in iterations:
+        finally:
+            if executor:
+                executor.shutdown(wait=False)
+
+    # --- Helper Methods for _transform_examples ---
+    def _add_example_and_non(self, concept: Entity, a_val: Any, n_val: int, actual_result: Any):
+        """Helper to add an example and its corresponding non-example."""
+        example_tuple = (a_val, n_val, actual_result)
+        # TODO(optim): Skip adding examples/non-examples with large values (>50) as a temporary optimization.
+        if any(isinstance(x, (int, float)) and x > 50 for x in example_tuple):
+            return
+            
+        try:
+            concept.add_example(example_tuple)
+            # Attempt to add non-example based on the result
+            self._try_add_non_example(concept, a_val, n_val, actual_result)
+        except Exception as add_err:
+             logger.warning(f"Failed adding example/non-example pair for ({a_val}, {n_val}): {add_err}")
+             
+    def _try_add_non_example(self, concept: Entity, a_val: Any, n_val: int, actual_result: Any):
+        """Helper to attempt adding a perturbed non-example."""
+        try:
+            diff_result = random.randint(0, 10) # Generate random int
+            # Ensure type matches actual_result if possible before comparing
+            if type(diff_result) != type(actual_result):
                 try:
-                    result = new_concept.compute(input_val, n)
-                    new_concept.add_example((input_val, n, result))
-
-                    # pick a number different than result and add as nonexample
-                    diff_result = random.randint(0, 10)
-                    if diff_result != result:
-                        new_concept.add_nonexample((input_val, n, diff_result))
+                    diff_result = type(actual_result)(diff_result) # Attempt type conversion
                 except (ValueError, TypeError):
-                    continue
+                    logger.debug(f"Cannot convert random value {diff_result} to type {type(actual_result)} for non-example.")
+                    return # Cannot compare if types mismatch and conversion fails
+                    
+            if diff_result != actual_result: # Ensure it's actually different
+                non_example = (a_val, n_val, diff_result)
+                # TODO(optim): Skip adding non-examples with large values (>50) as a temporary optimization.
+                if any(isinstance(x, (int, float)) and x > 50 for x in non_example):
+                    return
+                concept.add_nonexample(non_example)
+                
+        except Exception as non_ex_add_err:
+            # Log less verbosely for non-example failures
+            logger.debug(f"Failed to add non-example for ({a_val}, {n_val}): {non_ex_add_err}")
+
+    def _try_direct_compute_example(self, executor, concept: Entity, a_val: Any, n_val: int):
+        """Helper to compute an example directly with timeout and add example/non-example."""
+        compute_input_tuple = (a_val, n_val)
+        try:
+            future = executor.submit(concept.compute, *compute_input_tuple)
+            computed_output = future.result(timeout=DEFAULT_DIRECT_COMPUTE_TIMEOUT)
+            
+            # Use the helper to add example and non-example
+            self._add_example_and_non(concept, a_val, n_val, computed_output)
+                 
+        except FuturesTimeoutError:
+            logger.warning(f"Direct compute timeout ({DEFAULT_DIRECT_COMPUTE_TIMEOUT}s) for {concept.name} input {compute_input_tuple}. Skipping.")
+        except Exception as compute_err:
+             logger.error(f"Error during direct compute for {concept.name} input {compute_input_tuple}: {compute_err}")
