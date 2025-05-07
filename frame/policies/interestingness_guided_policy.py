@@ -534,7 +534,6 @@ class InterestingnessGuidedPolicy(Policy):
             TypeError: If the scoring function returns a non-numeric value
             ValueError: If scores are all identical or all zero
         """
-        # Limit k to the number of available concepts
         k = min(k, len(concepts))
         
         # Score all concepts
@@ -542,20 +541,53 @@ class InterestingnessGuidedPolicy(Policy):
         for concept_id in concepts:
             try:
                 score = self._score_function(concept_id, graph)
-                
+
                 # Validate score type
                 if not isinstance(score, (int, float)):
                     raise TypeError(f"Interestingness scorer returned non-numeric score: {score}")
-                
+
                 scores[concept_id] = max(0.0, float(score))  # Ensure score is non-negative
             except Exception as e:
                 logger.warning(f"Error scoring concept {concept_id}: {e}")
                 scores[concept_id] = 0.0  # Use 0.0 for failed scores
-        
+
+        # --- Log Top Concepts and Scores --- 
+        if scores: # Only log if we actually scored something
+            try: # Add try block to handle potential errors during logging
+                # Sort concepts by score (descending)
+                sorted_concepts = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+                # Get top k (or fewer if less than k total concepts)
+                top_k_to_log = min(k, len(sorted_concepts))
+                top_concepts_log = sorted_concepts[:top_k_to_log]
+
+                log_message = f"Top {top_k_to_log} concepts based on interestingness score (before sampling):\n"
+                for cid, score_val in top_concepts_log:
+                    entity_name = "(Error getting name)" # Default name
+                    if cid in graph.nodes and 'entity' in graph.nodes[cid] and hasattr(graph.nodes[cid]['entity'], 'name'):
+                        entity_name = graph.nodes[cid]['entity'].name
+                    elif cid in graph.nodes:
+                         entity_name = cid # Fallback to ID if name attribute missing
+                    else:
+                         entity_name = f"(ID: {cid} - Not in graph?)"
+                         
+                    log_message += f"  - {entity_name} (ID: {cid}): {score_val:.4f}\n"
+                logger.info(log_message.strip())
+            except Exception as log_e:
+                logger.error(f"Error occurred during logging of top concepts: {log_e}", exc_info=True)
+        else:
+            logger.warning("No concepts were successfully scored.")
+        # --- End Log --- 
+
         # Apply softmax with temperature to get sampling probabilities
         def softmax(values, temp):
+            # Ensure temp is not zero or negative to avoid division errors or invalid results
+            if temp <= 0:
+                logger.warning(f"Temperature ({temp}) is non-positive. Using temp=1.0 instead.")
+                temp = 1.0
+                
             exp_values = [np.exp(val / temp) for val in values]
             sum_exp = sum(exp_values)
+
             if sum_exp == 0:  # Handle all-zero case
                 return [1.0 / len(values)] * len(values)
             return [val / sum_exp for val in exp_values]
