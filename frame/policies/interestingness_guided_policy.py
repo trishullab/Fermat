@@ -238,14 +238,18 @@ class InterestingnessGuidedPolicy(Policy):
                     raise FileNotFoundError(f"Resolved interestingness function file not found: {absolute_function_path} (original path: {interestingness_function_path}, project root: {project_root})")
 
                 self._score_function = self._load_function_from_file(absolute_function_path)
+                logger.info(f"Using directly provided interestingness scorer: {getattr(interestingness_scorer, '__name__', 'Unnamed Scorer')}")
             # Otherwise check for direct interestingness_scorer parameter
             elif interestingness_scorer is None:
                 raise ValueError("For INTERESTINGNESS strategy, either interestingness_scorer or interestingness_function_path must be provided")
             else:
                 self._score_function = interestingness_scorer
+                logger.info(f"Using directly provided interestingness scorer: {getattr(interestingness_scorer, '__name__', 'Unnamed Scorer')}")
         else:
             # For RANDOM concept selection, still need a default function
-            logger.info("Using default interestingness scorer for RANDOM strategy")
+            logger.error(f"Concept selection strategy is {concept_selection.name}. "
+                        f"Using default (e.g., all-zeros) internal interestingness scorer, as this strategy "
+                        f"does not rely on explicit interestingness scores for concept selection.")
             self._score_function = lambda entity_id, graph: 0.0  # Default to zero
         
         # This is the public scoring function that our internal code will call
@@ -336,7 +340,7 @@ class InterestingnessGuidedPolicy(Policy):
                 if not np.isfinite(result):
                     raise ValueError(f"Function returned {result}, which is not a finite number")
                     
-                logger.info(f"Successfully loaded and validated interestingness function from {file_path}")
+                logger.info(f"Successfully loaded and validated interestingness function from {file_path}. This will be used as the policy's scorer.")
                 
                 # Return the function
                 return function
