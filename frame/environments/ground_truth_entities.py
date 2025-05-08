@@ -258,11 +258,12 @@ def update_entity_implementation(entity: Any, name: str, update_implementation: 
             print(f"Removed examples: {', '.join(str(f.value) for f in purged_examples[0])}")
             print(f"Removed nonexamples: {', '.join(str(f.value) for f in purged_examples[1])}")
     
+    # Note(Sabrina; 5/8): only for tau function
     if update_implementation and (ground_truth.new_examples or ground_truth.new_nonexamples):
         for e in ground_truth.new_examples:
-            entity.add_example(e)
+            entity.add_example(e, override=True)
         for e in ground_truth.new_nonexamples:
-            entity.add_nonexample(e)   
+            entity.add_nonexample(e, override=True)   
 
     if ground_truth.z3_translation and update_implementation:
         entity.set_z3_translation(ground_truth.z3_translation)
