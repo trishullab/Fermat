@@ -183,7 +183,13 @@ NT_CONJECTURES = {
         entity_type=EntityType.CONJECTURE,
         description='no a, b, c, d s.t. a^4 + b^4 + c^4 == d^4 and a > 0 and b > 0 and c > 0 and d > 0',
         discovered_names={"no_(sum_of_fourth_powers_equals_fourth_power)"}
-    )
+    ),
+    "infinitely_many_pythagorean_triples": GroundTruthEntity(
+        canonical_name="infinitely_many_pythagorean_triples",
+        entity_type=EntityType.CONJECTURE,
+        description="infinitely_many_pythagorean_triples",
+        discovered_names={"forall_(exists_pythagorean_triple_gt_indices_to_quantify_[0])"}
+    ), 
 }
 
 NT_PRED_ALWAYS_TRUE={
@@ -213,9 +219,16 @@ NT_PRED_ALWAYS_TRUE={
     "exists_is_twin_prime_gt": GroundTruthEntity(
         canonical_name="exists_is_twin_prime_gt",
         entity_type=EntityType.CONCEPT,
-        description='exists n > arg s.t. n and n+2 is prime composed with gt',
+        description='exists n > arg s.t. n and n+2 is prime',
         computational_implementation=lambda m:True,
         discovered_names={"exists_(is_twin_prime_gt_indices_[0])",
                           "exists_(lt_is_twin_prime_indices_[0])"}
-    ), 
+    ),
+    "exists_pythagorean_triple_gt":  GroundTruthEntity(
+        canonical_name="exists_pythagorean_triple_gt",
+        entity_type=EntityType.CONCEPT,
+        description='exists a b c > arg s.t. a b c are pythagorean triples',
+        computational_implementation=lambda m:True,
+        discovered_names={"exists_(is_pythagorean_triple_gt_indices_[0, 1, 2])"}
+    ),  
 }

@@ -631,6 +631,57 @@ NT_PREDICATE_CALCULATIONS = {
         discovered_names={"specialized_(divides_at_0_to_four)"}
     ),
     # ---
+    # -- pythagorean triples --
+    "is_pythagorean_triple_zzz": GroundTruthEntity(
+        canonical_name="is_pythagorean_triple_zzz",
+        entity_type=EntityType.CONCEPT,
+        description="is_pythagorean_triple_zzz",
+        computational_implementation=lambda a,b,c: a**2 + b**2 == c**2,
+        discovered_names={"specialized_(sum_two_powers_eq_power_match_exp_at_1_to_two)",
+                          "specialized_(power_eq_sum_two_powers_match_exp_at_1_to_two)"
+                          }
+    ),
+    "is_pythagorean_triple_zz": GroundTruthEntity(
+        canonical_name="is_pythagorean_triple_zz",
+        entity_type=EntityType.CONCEPT,
+        description="is_pythagorean_triple_zz",
+        computational_implementation=lambda a,b,c: a**2 + b**2 == c**2 and a != 0,
+        discovered_names={"compose_(is_pythagorean_triple_zzz_with_gt_zero_shared_vars={0: 0})",
+                          "compose_(is_pythagorean_triple_zzz_with_gt_zero_shared_vars={1: 0})",
+                          "compose_(is_pythagorean_triple_zzz_with_gt_zero_shared_vars={2: 0})",
+                          }
+    ),
+    "is_pythagorean_triple_z": GroundTruthEntity(
+        canonical_name="is_pythagorean_triple_z",
+        entity_type=EntityType.CONCEPT,
+        description="is_pythagorean_triple_z",
+        computational_implementation=lambda a,b,c: a**2 + b**2 == c**2 and a != 0 and b!= 0,
+        discovered_names={ "compose_(is_pythagorean_triple_zz_with_gt_zero_shared_vars={1: 0})",
+                          "compose_(is_pythagorean_triple_zz_with_gt_zero_shared_vars={2: 0})",
+                          }
+    ),
+    "is_pythagorean_triple": GroundTruthEntity(
+        canonical_name="is_pythagorean_triple",
+        entity_type=EntityType.CONCEPT,
+        description="is_pythagorean_triple",
+        computational_implementation=lambda a,b,c: a**2 + b**2 == c**2 and a != 0 and b!= 0 and c!=0,
+        discovered_names={ "compose_(is_pythagorean_triple_z_with_gt_zero_shared_vars={2: 0})"
+                          }
+    ),
+    "is_pythagorean_triple_gt": GroundTruthEntity(
+        canonical_name="is_pythagorean_triple_gt",
+        entity_type=EntityType.CONCEPT,
+        description="is_pythagorean_triple_gt",
+        computational_implementation=lambda a,b,c: a**2 + b**2 == c**2 and a != 0 and b!= 0 and c!=0,
+        discovered_names={ "compose_(is_pythagorean_triple_with_gt_shared_vars={2: 0})",
+                          "compose_(is_pythagorean_triple_with_gt_shared_vars={1: 0})",
+                          "compose_(is_pythagorean_triple_with_gt_shared_vars={0: 0})",
+                          "compose_(is_pythagorean_triple_with_lt_shared_vars={2: 1})",
+                          "compose_(is_pythagorean_triple_with_lt_shared_vars={1: 1})",
+                          "compose_(is_pythagorean_triple_with_lt_shared_vars={0: 1})",
+                          }
+    ),
+
     # -- fermats last thm --
     "power_eq_sum_two_powers": GroundTruthEntity(
       canonical_name="power_eq_sum_two_powers",
