@@ -2,6 +2,7 @@ from typing import Dict, Set, Optional, Callable, Any, Tuple, List
 from dataclasses import dataclass
 from enum import Enum
 import re
+import random
 
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType, is_prime
 from frame.tools.z3_template import Z3Template
@@ -119,7 +120,9 @@ NT_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         entity_type=EntityType.CONCEPT,
         description="Number of divisors function",
         computational_implementation=lambda n: len([d for d in range(1, n+1) if n % d == 0]),
-        discovered_names={"size_of_(divides_indices_[0])"}
+        discovered_names={"size_of_(divides_indices_[0])"},
+        new_examples={(n, len([d for d in range(1, n+1) if n % d == 0]) ) for n in range (1,21)},
+        new_nonexamples={(n, random.randint(1, 10) + len([d for d in range(1, n+1) if n % d == 0]) ) for n in range (1,21)}
     ),
     "tau_of_tau": GroundTruthEntity( # Note(George; 3/23): HR discovered concept
         canonical_name="tau_of_tau",

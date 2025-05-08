@@ -1,6 +1,6 @@
 from enum import Enum
 from dataclasses import dataclass
-from typing import Dict, Set, Optional, Callable
+from typing import Dict, Set, Optional, Callable, List
 
 class EntityType(Enum):
     CONCEPT = "concept"
@@ -15,6 +15,8 @@ class GroundTruthEntity:
     description: str
     computational_implementation: Optional[Callable] = None
     discovered_names: Set[str] = None  # Names that can be discovered for this entity
+    new_examples: Optional[Set] = None
+    new_nonexamples: Optional[Set] = None
     z3_translation: Optional[Callable] = None
 
     def __post_init__(self):

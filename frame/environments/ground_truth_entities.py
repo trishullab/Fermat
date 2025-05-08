@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from enum import Enum
 import re
 
+from frame.knowledge_base.entities import Example
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
 from frame.environments.NT.operations import NT_FUNCTIONS, NT_PREDICATES, NT_NUMBERS
 from frame.environments.NT.calculations import NT_CALCULATIONS, NT_PREDICATE_CALCULATIONS, NT_EQ_CALCULATIONS
@@ -248,6 +249,12 @@ def update_entity_implementation(entity: Any, name: str, update_implementation: 
             print(f"Removed examples: {', '.join(str(f.value) for f in purged_examples[0])}")
             print(f"Removed nonexamples: {', '.join(str(f.value) for f in purged_examples[1])}")
     
+    if update_implementation and (ground_truth.new_examples or ground_truth.new_nonexamples):
+        for e in ground_truth.new_examples:
+            entity.add_example(e)
+        for e in ground_truth.new_nonexamples:
+            entity.add_nonexample(e)   
+
     if ground_truth.z3_translation and update_implementation:
         entity.set_z3_translation(ground_truth.z3_translation)
 
