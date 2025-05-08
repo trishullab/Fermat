@@ -14,7 +14,9 @@ NT_CONJECTURES = {
         discovered_names={"equiv_(is_sum_of_evens_is_even)",
                           "equiv_(is_even_is_sum_of_evens)",
                           "implies_(is_sum_of_evens_is_even)",
-                          "implies_(is_even_is_sum_of_evens)",}
+                          "implies_(is_even_is_sum_of_evens)",
+                        "forall_(eq_sum_of_doubles_with_is_even_indices_to_map_{2: 0}_indices_to_quantify_[0, 1, 2])"}
+
     ),
     "sum_of_odds_is_even": GroundTruthEntity(
         canonical_name='sum_of_odds_is_even',
@@ -23,7 +25,8 @@ NT_CONJECTURES = {
         discovered_names={"equiv_(is_sum_of_odds_is_even)",
                           "equiv_(is_even_is_sum_of_odds)",
                           "implies_(is_sum_of_odds_is_even)",
-                          "implies_(is_even_is_sum_of_odds)"}
+                          "implies_(is_even_is_sum_of_odds)",
+                          "forall_(eq_sum_of_doubles_incr_with_is_even_indices_to_map_{2: 0}_indices_to_quantify_[0, 1, 2])"}
     ),
     "sum_of_even_odd_is_odd": GroundTruthEntity(
         canonical_name='sum_of_even_odd_is_odd',
@@ -33,6 +36,18 @@ NT_CONJECTURES = {
                           "equiv_(is_odd_is_sum_of_even_odd)",
                           "implies_(is_sum_of_even_odd_is_odd)",
                           "implies_(is_odd_is_sum_of_even_odd)"}
+    ),
+    "product_even_factor_is_even": GroundTruthEntity(
+        canonical_name="product_even_factor_is_even",
+        entity_type=EntityType.CONJECTURE,
+        description="product_even_factor_is_even",
+        discovered_names={"forall_(eq_product_doubled_factor_with_is_even_indices_to_map_{2: 0}_indices_to_quantify_[0, 1, 2])"}
+    ),
+    "product_odds_is_odd": GroundTruthEntity(
+        canonical_name="product_odds_is_odd",
+        entity_type=EntityType.CONJECTURE,
+        description="product_odds_is_odd",
+        discovered_names={"forall_(eq_product_doubled_incr_factors_with_is_odd_indices_to_map_{2: 0}_indices_to_quantify_[0, 1, 2])"}
     ),
     "divides_reflexivity": GroundTruthEntity(
         canonical_name='divides_reflexivity',
@@ -82,13 +97,24 @@ NT_CONJECTURES = {
         entity_type=EntityType.CONJECTURE,
         description='two is (only) even prime',
         discovered_names={"equiv_(eq_two_is_even_prime)", "equiv_(is_even_prime_eq_two)",
-                          "implies_(eq_two_is_even_prime)", "implies_(is_even_prime_eq_two)"}
+                          "implies_(eq_two_is_even_prime)", "implies_(is_even_prime_eq_two)",
+                        "implies_(is_prime_ne_two_is_odd)",
+                        "forall_(is_prime_ne_two_with_is_odd_indices_to_map_{0: 0}_indices_to_quantify_[0])"}
     ),    
     "divides_each_other_equals": GroundTruthEntity(
         canonical_name="divides_each_other_equals",
         entity_type=EntityType.CONJECTURE,
         description='If two numbers divide each other then they are equal',
         discovered_names={"implies_(divides_each_other_eq)"}
+    ),
+    "nonzero_square_odd_number_divisors": GroundTruthEntity(
+        canonical_name="nonzero_square_odd_number_divisors",
+        entity_type=EntityType.CONJECTURE,
+        description="nonzero_square_odd_number_divisors",
+        discovered_names={"equiv_(is_nonzero_square_odd_number_divisors)", "equiv_(odd_number_divisors_is_nonzero_square)",
+                          "implies_(is_nonzero_square_odd_number_divisors)", "implies_(odd_number_divisors_is_nonzero_square)",
+                          "forall_(gt_zero_with_is_square_and_odd_number_divisors_indices_to_map_{0: 0}_indices_to_quantify_[0])",
+                          "forall_(gt_zero_with_not_square_and_even_number_divisors_indices_to_map_{0: 0}_indices_to_quantify_[0])"}
     ),
     "fermats_last_thm": GroundTruthEntity(
         canonical_name="fermats_last_thm",

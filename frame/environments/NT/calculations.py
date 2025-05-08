@@ -88,6 +88,29 @@ NT_CALCULATIONS = {
         computational_implementation=lambda a: 2*a + 1,
         discovered_names={"compose_(double_with_add_one_output_to_input_map={0: 0})"}
     ),
+    "multiply_with_doubled_factor": GroundTruthEntity(
+        canonical_name='multiply_with_doubled_factor',
+        entity_type=EntityType.CONCEPT,
+        description='multiply with first factor doubled ',
+        computational_implementation=lambda a, b: (a*2) * b,
+        discovered_names={'compose_(double_with_multiply_output_to_input_map={0: 0})',
+                          'compose_(double_with_multiply_output_to_input_map={0: 1})'}
+    ),
+    "multiply_with_doubled_incr_factor": GroundTruthEntity(
+        canonical_name='multiply_with_doubled_incr_factor',
+        entity_type=EntityType.CONCEPT,
+        description='multiply with first factor doubled + 1',
+        computational_implementation=lambda a, b: (a*2 + 1) * b,
+        discovered_names={'compose_(double_add_one_with_multiply_output_to_input_map={0: 0})',
+                          'compose_(double_add_one_with_multiply_output_to_input_map={0: 1})'}
+    ),
+    "product_of_doubles_incr": GroundTruthEntity(
+        canonical_name='product_of_doubles_incr',
+        entity_type=EntityType.CONCEPT,
+        description='multiply with both factor doubled + 1',
+        computational_implementation=lambda a, b: (a*2 + 1) * (b*2 + 1),
+        discovered_names={'compose_(double_add_one_with_multiply_with_doubled_incr_factor_output_to_input_map={0: 1})'}
+    ),
     # powers ===========================================================
     "power_zero": GroundTruthEntity(
         canonical_name="power_zero",
@@ -145,6 +168,30 @@ NT_EQ_CALCULATIONS = {
         computational_implementation=lambda a,b,c: a*2 + b*2 == c,
         discovered_names={"compose_(sum_of_doubles_incr_with_eq_output_to_input_map={0: 0})",
                           "compose_(sum_of_doubles_incr_with_eq_output_to_input_map={0: 1})"}
+    ),
+    "eq_product": GroundTruthEntity(
+        canonical_name="eq_product",
+        entity_type=EntityType.CONCEPT,
+        description='a*b == c',
+        computational_implementation=lambda a,b,c: a*b==c,
+        discovered_names={"compose_(multiply_with_eq_output_to_input_map={0: 0})",
+                         "compose_(multiply_with_eq_output_to_input_map={0: 1})" }
+    ),
+    "eq_product_doubled_factor": GroundTruthEntity(
+        canonical_name="eq_product_doubled_factor",
+        entity_type=EntityType.CONCEPT,
+        description='2a*b == c',
+        computational_implementation=lambda a,b,c: 2*a*b==c,
+        discovered_names={"compose_(multiply_with_doubled_factor_with_eq_output_to_input_map={0: 0})",
+                         "compose_(multiply_with_doubled_factor_with_eq_output_to_input_map={0: 1})" }
+    ),
+    "eq_product_doubled_incr_factors": GroundTruthEntity(
+        canonical_name="eq_product_doubled_incr_factors",
+        entity_type=EntityType.CONCEPT,
+        description='eq_product_doubled_incr_factors',
+        computational_implementation=lambda a,b,c: (2*a + 1) * (2*b + 1) == c,
+        discovered_names={"compose_(product_of_doubles_incr_with_eq_output_to_input_map={0: 0})",
+                         "compose_(product_of_doubles_incr_with_eq_output_to_input_map={0: 1})" }
     ),
     "eq_power": GroundTruthEntity(
       canonical_name="eq_power",
@@ -458,7 +505,7 @@ NT_PREDICATE_CALCULATIONS = {
     # --
 
 
-    # ----
+    # -- 2 is only even prime --
     "is_even_prime": GroundTruthEntity(
         canonical_name="is_even_prime",
         entity_type=EntityType.CONCEPT,
@@ -466,6 +513,14 @@ NT_PREDICATE_CALCULATIONS = {
         computational_implementation=lambda n: n == 2,
         discovered_names={"compose_(is_even_with_is_prime_shared_vars={0: 0})",
                           "compose_(is_prime_with_is_even_shared_vars={0: 0})"}
+    ),
+    "is_prime_ne_two": GroundTruthEntity(
+        canonical_name="is_prime_ne_two",
+        entity_type=EntityType.CONCEPT,
+        description='Is prime and not two',
+        computational_implementation=lambda n: n != 2 and is_prime(n),
+        discovered_names={"compose_(ne_two_with_is_prime_shared_vars={0: 0})",
+                          "compose_(is_prime_with_ne_two_shared_vars={0: 0})"}
     ),
     # divides =========================================================================
     # -- divides reflexivity --
@@ -526,6 +581,38 @@ NT_PREDICATE_CALCULATIONS = {
         discovered_names={"compose_(sum_two_products_with_divides_output_to_input_map={0: 1})"}
     ),
     # ---
+    # -- squares have odd number divisors / non-squares have even number divisors
+    "odd_number_divisors": GroundTruthEntity(
+        canonical_name="odd_number_divisors",
+        entity_type=EntityType.CONCEPT,
+        description="odd_number_divisors",
+        computational_implementation=lambda a: a**0.5 == int(a**0.5),
+        discovered_names={"compose_(tau_with_is_odd_output_to_input_map={0: 0})"}
+    ),
+    "is_square_and_odd_number_divisors": GroundTruthEntity(
+        canonical_name="is_square_and_odd_number_divisors",
+        entity_type=EntityType.CONCEPT,
+        description="is_square_and_odd_number_divisors",
+        computational_implementation=lambda a: a**0.5 == int(a**0.5),
+        discovered_names={"compose_(odd_number_divisors_with_is_square_shared_vars={0: 0})",
+                          "compose_(is_square_with_odd_number_divisors_shared_vars={0: 0})"}
+    ),
+    "even_number_divisors": GroundTruthEntity(
+        canonical_name="even_number_divisors",
+        entity_type=EntityType.CONCEPT,
+        description="even_number_divisors",
+        computational_implementation=lambda a: a**0.5 != int(a**0.5),
+        discovered_names={"compose_(tau_with_is_even_output_to_input_map={0: 0})"}
+    ),
+    "not_square_and_even_number_divisors": GroundTruthEntity(
+        canonical_name="not_square_and_even_number_divisors",
+        entity_type=EntityType.CONCEPT,
+        description="not_square_and_even_number_divisors",
+        computational_implementation=lambda a: a**0.5 != int(a**0.5),
+        discovered_names={"compose_(even_number_divisors_with_not_square_shared_vars={0: 0})",
+                          "compose_(not_square_with_even_number_divisors_shared_vars={0: 0})"}
+    ),
+    # --
     # powers ====================================================================
     # -- even square divis by 4 --
     "is_even_square": GroundTruthEntity(

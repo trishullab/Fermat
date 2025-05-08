@@ -178,6 +178,21 @@ NT_PREDICATES:  Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a: a**0.5 == int(a**0.5),
         discovered_names={"exists_(square_indices_[0])"}
     ),
+    "is_nonzero_square": GroundTruthEntity(
+        canonical_name="is_nonzero_square",
+        entity_type=EntityType.CONCEPT,
+        description="Nonzero squareness predicate",
+        computational_implementation=lambda a: a**0.5 == int(a**0.5) and a!= 0,
+        discovered_names={"compose_(is_square_with_gt_zero_shared_vars={0: 0})",
+                          "compose_(gt_zero_with_is_square_shared_vars={0: 0})"}
+    ),
+    "not_square": GroundTruthEntity(
+        canonical_name="not_square",
+        entity_type=EntityType.CONCEPT,
+        description="not Squareness predicate",
+        computational_implementation=lambda a: a**0.5 != int(a**0.5),
+        discovered_names={"not_(is_square)"}
+    ),
     "is_even": GroundTruthEntity( # TODO(George; 3/22): Failure in specialize for some reason, fix this. (when using two obtained via specialize on successor)
         canonical_name="is_even", # NOTE(Sabrina; 4/25): Specialize works,
         entity_type=EntityType.CONCEPT,
@@ -317,6 +332,14 @@ NT_NUMBERS: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a: a == 1,
         discovered_names={"specialized_(eq_at_0_to_one)", "specialized_(eq_at_1_to_one)"}
     ),
+    "ne_one": GroundTruthEntity(
+        canonical_name='ne_one',
+        entity_type=EntityType.CONCEPT,
+        description='not equal to 1',
+        computational_implementation=lambda a: a != 1,
+        discovered_names={"specialized_(ne_at_0_to_one)", "specialized_(ne_at_1_to_one)",
+                          "not_(eq_one)"}
+    ),
     "gt_one": GroundTruthEntity(
         canonical_name="gt_one",
         entity_type=EntityType.CONCEPT,
@@ -346,6 +369,14 @@ NT_NUMBERS: Dict[str, GroundTruthEntity] = {
         description='Is equal to 2',
         computational_implementation=lambda a: a == 2,
         discovered_names={"specialized_(eq_at_0_to_two)", "specialized_(eq_at_1_to_two)"}
+    ),
+    "ne_two": GroundTruthEntity(
+        canonical_name='ne_two',
+        entity_type=EntityType.CONCEPT,
+        description='not equal to 2',
+        computational_implementation=lambda a: a != 2,
+        discovered_names={"specialized_(ne_at_0_to_two)", "specialized_(ne_at_1_to_two)",
+                          "not_(eq_two)"}
     ),
     "gt_two": GroundTruthEntity(
         canonical_name="gt_two",
