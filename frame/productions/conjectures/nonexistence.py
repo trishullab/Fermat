@@ -206,6 +206,7 @@ class NonexistenceRule(ProductionRule):
             return False
             
         # Must have some nonexamples to support conjecture
+        # Note(Sabrina; 5/4): we don't always have nonexamples
         if not concept.examples.get_nonexamples():
             if verbose:
                 print("❌ Failed: Must have nonexamples to support nonexistence")

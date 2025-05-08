@@ -18,11 +18,19 @@ from typing import Dict, Set, Optional, Callable, Any, Tuple, List
 from dataclasses import dataclass
 from enum import Enum
 import re
+import logging
 
+from frame.knowledge_base.entities import Example
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
 from frame.environments.NT.operations import NT_FUNCTIONS, NT_PREDICATES, NT_NUMBERS
-from frame.environments.NT.calculations import NT_CALCULATIONS, NT_PREDICATE_CALCULATIONS
+from frame.environments.NT.calculations import NT_CALCULATIONS, NT_PREDICATE_CALCULATIONS, NT_EQ_CALCULATIONS
 from frame.environments.NT.conjectures import NT_CONJECTURES, NT_PRED_ALWAYS_TRUE
+
+# ANSI color codes
+COLORS = {
+    'CYAN': '\033[36m',
+    'RESET': '\033[0m',  # Reset color
+}
 
 def extract_concept_parts(name: str) -> List[str]:
     """
@@ -176,6 +184,7 @@ GROUND_TRUTH_ENTITIES: Dict[str, GroundTruthEntity] = {
     **NT_PREDICATES,
     **NT_NUMBERS,
     **NT_CALCULATIONS,
+    **NT_EQ_CALCULATIONS,
     **NT_PREDICATE_CALCULATIONS,
     **NT_CONJECTURES,
     **NT_PRED_ALWAYS_TRUE
@@ -227,7 +236,9 @@ def update_entity_implementation(entity: Any, name: str, update_implementation: 
     ground_truth = get_ground_truth_entity(name)
     if not ground_truth:
         return False
-        
+
+    logger = logging.getLogger(__name__)
+
     # Update name to canonical name
     entity.name = ground_truth.canonical_name
     
@@ -247,8 +258,21 @@ def update_entity_implementation(entity: Any, name: str, update_implementation: 
             print(f"Removed examples: {', '.join(str(f.value) for f in purged_examples[0])}")
             print(f"Removed nonexamples: {', '.join(str(f.value) for f in purged_examples[1])}")
     
+    # Note(Sabrina; 5/8): only for tau function
+    if update_implementation and (ground_truth.new_examples or ground_truth.new_nonexamples):
+        for e in ground_truth.new_examples:
+            entity.add_example(e, override=True)
+        for e in ground_truth.new_nonexamples:
+            entity.add_nonexample(e, override=True)   
+
     if ground_truth.z3_translation and update_implementation:
         entity.set_z3_translation(ground_truth.z3_translation)
+
+    # Logging
+    if ground_truth.entity_type == EntityType.CONJECTURE:
+        logger.info(f"{COLORS['CYAN']}FOUND GROUND TRUTH CONJECTURE {ground_truth.canonical_name}{COLORS['RESET']}")
+    if ground_truth.canonical_name == "tau" or ground_truth.canonical_name == "is_prime":
+        logger.info(f"{COLORS['CYAN']}FOUND IMPORTANT GROUND TRUTH ENTITY {ground_truth.canonical_name}{COLORS['RESET']}")
 
     return True
 

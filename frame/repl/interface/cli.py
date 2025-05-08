@@ -343,8 +343,8 @@ class MathREPLShell(RichCmd):
                 # Sort by concept ID (numeric part after 'concept_')
                 concept_pairs.sort(key=lambda x: int(x[0].split('_')[1]) if x[0] and x[0].startswith('concept_') else float('inf'))
                 
-                # Show first 50 concepts
-                shown_concepts = concept_pairs[:50]
+                # Show last 50 concepts
+                shown_concepts = concept_pairs[-50:]
                 
                 for concept_id, concept in shown_concepts:
                     concept_type = concept.examples.example_structure.concept_type if hasattr(concept, 'examples') else "unknown type"
@@ -520,9 +520,10 @@ class MathREPLShell(RichCmd):
                     return
                 
                 # Check if the provided parameters are valid
-                if params and not any(all(k in valid_param and valid_param[k] == v for k, v in params.items()) for valid_param in valid_params):
-                    self.console.print("[red]Invalid parameters for this rule[/red]")
-                    return
+                if rule_name != "forall": #Note(Sabrina; 5/4): This rule doesn't return all valid params atm
+                    if params and not any(all(k in valid_param and valid_param[k] == v for k, v in params.items()) for valid_param in valid_params):
+                        self.console.print("[red]Invalid parameters for this rule[/red]")
+                        return
                 
                 # Apply the rule
                 cmd_parts = ["apply", rule_name] + inputs
