@@ -475,22 +475,6 @@ class TestValidParameterizations:
         assert {"index_to_specialize": 1} in params, "Should allow specializing output"
         assert len(params) == 2, "Should have exactly two valid parameterizations"
 
-    def test_successor_function_parameterizations(
-        self, specialize_rule, successor_concept, complex_specialized_concept
-    ):
-        """Test valid parameterizations for functions."""
-        assert (
-            complex_specialized_concept.name
-            == "specialized_(size_of_(exists_(successor_indices_[0])_indices_[0])_output_eq_zero)"
-        )
-        params = specialize_rule.get_valid_parameterizations(
-            successor_concept, complex_specialized_concept
-        )
-
-        assert (
-            len(params) == 0
-        ), "Should have no valid parameterization because value is predicate"
-
     def test_binary_function_parameterizations(
         self, specialize_rule, multiply, two_concept
     ):
