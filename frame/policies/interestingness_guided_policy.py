@@ -185,6 +185,10 @@ class InterestingnessGuidedPolicy(Policy):
                              'top_k_concepts', 'action_selection', 'action_selection_params', 
                              'temperature'):
                     kwargs[k] = v
+            logger.info(f"top_k_concepts: {top_k_concepts}")
+            logger.info(f"temperature: {temperature}")
+            logger.info(f"action_selection: {action_selection}")
+            logger.info(f"concept_selection: {concept_selection}")
         
         # Convert string enum values to Enum members if needed
         if isinstance(concept_selection, str):
@@ -444,15 +448,22 @@ class InterestingnessGuidedPolicy(Policy):
 
         # 3. Filter out
         # a) actions already applied
-        # b) actions whose extra parameters are too large (< 4 by default)
-        # c) actions that would create an entity with too large of input arity (< 5 by default)
+        # b) actions whose extra parameters are too large (separated by argument names)
+        # c) actions that would create an entity with too large of input arity (< 6 by default)
         # d) actions that are too deep in the rule tree (< 20 by default)
         candidate_actions = [action for action in candidate_actions 
                              if action not in env.applied_actions]
+        # modify to check among hte list for the params 
+        # shared_vars=2, index_to_specialize=1, indices_to_quantify=3, output_to_input_map=1 indices_to_match=3 indices_to_map (forall conjecture) = 3
+        candidate_actions = [action for action in candidate_actions
+                             if len(action.params.get('shared_vars', [])) <= 2 and 
+                                # len(action.params.get('index_to_specialize', [])) <= 1 and # Note: Erroneous
+                                len(action.params.get('indices_to_quantify', [])) <= 5 and # note this 5 can be optimized to 3 in case when its not a forall *conjecture*
+                                len(action.params.get('output_to_input_map', [])) <= 1 and 
+                                len(action.params.get('indices_to_match', [])) <= 3 and 
+                                len(action.params.get('indices_to_map', [])) <= 3]
         candidate_actions = [action for action in candidate_actions 
-                             if all(len(action.params.get(key, [])) < 4 for key in action.params if not isinstance(action.params.get(key, []), int))]
-        candidate_actions = [action for action in candidate_actions 
-                             if all(env.graph.nodes[node_id]['entity'].get_input_arity() < 5 for node_id in action.input_nodes)]
+                             if all(env.graph.nodes[node_id]['entity'].get_input_arity() <= 6 for node_id in action.input_nodes)]
         candidate_actions = [action for action in candidate_actions 
                              if all(env.graph.construction_depth(node_id) < 20 for node_id in action.input_nodes)]
 

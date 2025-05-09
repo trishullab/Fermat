@@ -39,8 +39,8 @@ prompt_yaml_path: ${hydra:runtime.cwd}/frame/configs/prompts/interestingness_pro
 # tb_config_path: ??? # REQUIRED: Set via command line: python -m frame.funsearch.main tb_config_path=/path/to/your/tb_config.yaml
 tb_config_path: "${hydra:runtime.cwd}/frame/configs/succ_zero_generate_interestingness_funsearch.yaml" # Provide the default (which is the generate_interestingness exp)
 frame: 
-  evaluation_episodes_M: 2 # Reduced episodes count (M)
-  evaluation_timeout_seconds: 300 # Reduced timeout to 5 minutes
+  evaluation_episodes_M: 8 # Reduced episodes count (M)
+  evaluation_timeout_seconds: 30 # Reduced timeout to 5 minutes
   save_eval_visualizations: true # Flag to enable visualizations during evaluation
 
 # Template/Specification File
@@ -55,7 +55,7 @@ output_directory: "${hydra:runtime.output_dir}"
 evaluations_dir: "${hydra:runtime.output_dir}/evaluations"
 
 # Iterations of the Funsearch sampling loop
-iterations: 3
+iterations: 40
 
 # --- FunSearch Abstraction Settings ---
 abstraction:

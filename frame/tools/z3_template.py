@@ -32,7 +32,7 @@ class Z3Template:
         """
         return Z3Program.from_code(code).run()
 
-    def check_example(self, is_function: bool, example: tuple):
+    def check_example(self, is_function: bool, example: tuple, timeout=1):
         """Check if the Z3 program is true for the given example."""
         
         if is_function:
@@ -57,5 +57,5 @@ class Z3Template:
                 ReturnExpr None;
                 ReturnPred p_0({_format_args([str(arg.to_z3()) for arg in example])});
             """
-        return Z3Program.from_code(code).run()
+        return Z3Program.from_code(code).run(timeout=timeout)
     
