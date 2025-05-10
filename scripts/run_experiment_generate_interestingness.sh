@@ -18,8 +18,12 @@ echo "Using prompt template directory: $PROMPT_TEMPLATE_DIR"
 # Run the experiment with the generated interestingness config
 python -m frame.theory_builder \
   --config-name succ_zero_generated_interestingness_experiment \
-  experiment.num_episodes=20 \
-  experiment.num_workers=8 \
-  experiment.num_interestingness_to_generate=2 
+  experiment.num_episodes=64 \
+  experiment.max_steps=1000 \
+  experiment.episode_timeout_seconds=100 \
+  experiment.num_workers=32 \
+  z3_usage.use_z3_prover=true \
+  z3_usage.use_z3_example_search=true \
+  experiment.num_interestingness_to_generate=64
 
 echo "Experiment completed!" 

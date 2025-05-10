@@ -21,14 +21,15 @@ policy:
   params:
     concept_selection: INTERESTINGNESS
     top_k_concepts: 5
-    temperature: 0.3
-    action_selection: RULE_BASED_RANDOM
+    temperature: 0.5
+    simulation_limit: 3
+    action_selection: SIMULATE_AND_SCORE # RULE_BASED_RANDOM
     interestingness_function_path: "" #"/home/gtsoukal/Projects/FRAME/frame/interestingness/learning/generated_programs/all_zero.py"
 
 # Logging configuration
 logging:
   level: INFO
-  checkpoint_frequency: 10
+  checkpoint_frequency: 50
 
 # Output settings
 output:
