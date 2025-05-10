@@ -216,7 +216,7 @@ class InterestingnessGuidedPolicy(Policy):
         # Set simulation limit for SIMULATE_AND_SCORE strategy
         # (default used if not provided)
         action_selection_params = action_selection_params or {}
-        self.simulation_limit = action_selection_params.get('simulation_limit', 3)
+        self.simulation_limit = action_selection_params.get('simulation_limit', 3) # TODO(Make this configurable.)
         self.action_selection_params = action_selection_params
         
         # We'll store the current graph for interestingness scoring
