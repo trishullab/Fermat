@@ -55,12 +55,12 @@ output_directory: "${hydra:runtime.output_dir}"
 evaluations_dir: "${hydra:runtime.output_dir}/evaluations"
 
 # Iterations of the Funsearch sampling loop
-iterations: 5
+iterations: 128
 
 # --- FunSearch Abstraction Settings ---
 abstraction:
   enabled: true                      # Master switch: set to false to disable the entire abstraction mechanism
-  frequency: 1                       # Run the abstraction step every N main FunSearch iterations (low for testing).
+  frequency: 5                       # Run the abstraction step every N main FunSearch iterations (low for testing).
   programs_to_sample: 3              # How many top programs to analyze (low for testing).
   max_abstractions_per_step: 2       # Target new abstractions per step (low for testing).
   # Optional LLM override block for abstraction task
