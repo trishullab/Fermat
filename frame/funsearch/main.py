@@ -64,6 +64,7 @@ class FunSearchManager:
             cfg: Configuration object
         """
         self.cfg = cfg
+        self.iteration_rewards_log: List[Tuple[int, float, Optional[str]]] = [] # To store (iteration, reward, best_program_code_at_iteration_end)
         
         # Store the path to the TheoryBuilder base configuration
         if not hasattr(self.cfg, 'tb_config_path') or not self.cfg.tb_config_path:
@@ -461,6 +462,10 @@ class FunSearchManager:
                 
                 # Save checkpoint information
                 self.save_checkpoint_info(i + 1)
+
+                # Record the best reward at the end of this iteration
+                current_best_reward, current_best_code, _ = self._get_overall_best_program_info()
+                self.iteration_rewards_log.append((i + 1, current_best_reward, current_best_code))
                 
                 # Add a small delay between iterations
                 time.sleep(1)
@@ -477,26 +482,61 @@ class FunSearchManager:
             self.show_best_program()
             # Log final abstraction summary
             self._log_final_abstraction_summary()
+            # Log iteration rewards summary
+            self._log_iteration_rewards()
     
-    def show_best_program(self):
-        """Print the best program found so far."""
+    def _log_iteration_rewards(self):
+        """Logs the best reward achieved at the end of each iteration, followed by a simple list of rewards."""
+        logger.info("--- Iteration Rewards Summary ---")
+        if not self.iteration_rewards_log:
+            logger.info("No iteration rewards recorded.")
+            logger.info("--- End Iteration Rewards Summary ---")
+            return
+
+        logger.info("Best reward at the end of each iteration:")
+        for i, (iteration, reward, program_code) in enumerate(self.iteration_rewards_log):
+            logger.info(f"  Iteration {iteration}: Best Reward = {reward}")
+            # Optional: detailed debug log for the program code that achieved this reward
+            # if program_code:
+            #     logger.debug(f"    Code for best program at end of Iteration {iteration} (Reward: {reward}):\\n{textwrap.indent(program_code, '      ')}")
+
+        logger.info("Summary list of rewards per iteration:")
+        rewards_only_list = [reward for _, reward, _ in self.iteration_rewards_log]
+        logger.info(str(rewards_only_list))
+
+        logger.info("--- End Iteration Rewards Summary ---")
+
+    def _get_overall_best_program_info(self) -> Tuple[float, Optional[str], int]:
+        """Helper to get current best program's reward, code, and island ID."""
         best_reward = float('-inf')
         best_code = None
-        best_island_id = -1 # Initialize best island ID
-        
-        # This is a mock if funsearch is not available
-        if not FUNSEARCH_AVAILABLE or not hasattr(self.programs_db, '_best_program_per_island'):
-            logger.info("Cannot show best program: funsearch not available or DB structure mismatch")
-            return
-            
-        # Get best program across all islands
+        best_island_id = -1
+
+        if not FUNSEARCH_AVAILABLE or not hasattr(self.programs_db, '_best_program_per_island') or not hasattr(self.programs_db, '_best_score_per_island'):
+            return best_reward, best_code, best_island_id
+
+        # Ensure the lists are not empty and have the same length
+        if not self.programs_db._best_score_per_island or \
+           len(self.programs_db._best_score_per_island) != len(self.programs_db._best_program_per_island):
+            logger.warning("_best_score_per_island or _best_program_per_island is empty or mismatched in length.")
+            return best_reward, best_code, best_island_id
+
         for island_id in range(len(self.programs_db._best_score_per_island)):
-             score = self.programs_db._best_score_per_island[island_id]
-             program_obj = self.programs_db._best_program_per_island[island_id]
-             if program_obj and score > best_reward:
-                 best_reward = score
-                 best_code = str(program_obj) # Convert Function object to string
-                 best_island_id = island_id # Store the island ID
+            score = self.programs_db._best_score_per_island[island_id]
+            program_obj = self.programs_db._best_program_per_island[island_id]
+            if program_obj and score > best_reward:
+                best_reward = score
+                try:
+                    best_code = str(program_obj)
+                except Exception as e:
+                    logger.warning(f"Could not convert program object to string for island {island_id}: {e}")
+                    best_code = None # Ensure best_code is None if conversion fails
+                best_island_id = island_id
+        return best_reward, best_code, best_island_id
+
+    def show_best_program(self):
+        """Print the best program found so far."""
+        best_reward, best_code, best_island_id = self._get_overall_best_program_info()
         
         if best_code:
             logger.info(f"Best program so far (found in island {best_island_id}, reward={best_reward}):")
@@ -655,7 +695,7 @@ class FunSearchManager:
         logger.info("--- End Summary --- ")
 
     #Note(George; 4/16): Could be moved to a different file
-    async def perform_abstraction_step(self):
+    def perform_abstraction_step(self):
         """Orchestrates the abstraction process, including updating files."""
         if not self.abstraction_enabled:
             logger.warning("perform_abstraction_step called but abstraction is disabled.")
@@ -669,7 +709,7 @@ class FunSearchManager:
         # Get abstraction timeout from config, default to a reasonable value (e.g., 120 seconds)
         abstraction_task_timeout = self.cfg.abstraction.get('task_timeout_seconds', 120.0)
 
-        async def run_abstraction_for_island_task(island_id: int):
+        def run_abstraction_for_island_task(island_id: int):
             """Runs the abstraction generation task and UPDATES the file."""
             logger.info(f"[Island {island_id}] Starting abstraction task (timeout: {abstraction_task_timeout}s)...")
             try:
@@ -699,13 +739,12 @@ class FunSearchManager:
                 new_abstractions = [] # Default to empty list
                 try:
                     # Wrap the potentially hanging call in asyncio.wait_for
-                    new_abstractions = await asyncio.wait_for(
+                    new_abstractions = asyncio.run(
                         self.abstraction_sampler.generate_abstractions(
                             top_programs=top_programs,
                             island_id=island_id,
                             current_abstractions_str=current_abstractions_str
-                        ),
-                        timeout=abstraction_task_timeout
+                        )
                     )
                 except asyncio.TimeoutError:
                      logger.error(f"[Island {island_id}] Abstraction generation timed out after {abstraction_task_timeout} seconds.")
@@ -743,14 +782,14 @@ class FunSearchManager:
             finally:
                  logger.info(f"[Island {island_id}] Abstraction task finished.")
 
-        async def run_all_tasks():
+        def run_all_tasks():
              tasks = [run_abstraction_for_island_task(island_id) for island_id in range(num_islands)]
-             await asyncio.gather(*tasks)
+             asyncio.run(asyncio.gather(*tasks))
 
         logger.info(f"Starting concurrent abstraction step for {num_islands} islands...")
         start_time = time.time()
         try:
-             asyncio.run(run_all_tasks())
+             run_all_tasks()
         except Exception as e:
             logger.error(f"Error running concurrent abstraction tasks: {e}", exc_info=True)
         end_time = time.time()

@@ -1340,7 +1340,7 @@ class TheoryBuilder:
                 try:
                     # Create a new pool for *this episode only*
                     single_episode_pool = pebble.ProcessPool(max_workers=1)
-                    future = single_episode_pool.schedule(run_episode_worker, args=(worker_args_tuple,), timeout=self.config.episode_timeout_seconds * 1.5)
+                    future = single_episode_pool.schedule(run_episode_worker, args=(worker_args_tuple,), timeout=self.config.episode_timeout_seconds * 1.2)
                     
                     # Wait for this single episode to complete or timeout via pebble
                     result = future.result() 
@@ -1391,76 +1391,85 @@ class TheoryBuilder:
             # --- End Sequential Execution ---
             
         elif num_episodes_to_run > 0: # Check needed episodes > 0 before creating pool
-            # --- Parallel Execution ---
-            logging.info(f"(Eval Func {function_index+1}) Running episodes in parallel with pool size {pool_size}.")
-            try:
-                # Use a context manager for the main pool in parallel mode
-                with pebble.ProcessPool(max_workers=pool_size) as executor:
-                    future_to_episode = {
-                        executor.schedule(run_episode_worker, args=(args,), timeout=self.config.episode_timeout_seconds * 1.5):
-                        args[0] for args in all_worker_args
-                    }
+            # --- Parallel Execution with Blocks ---
+            logging.info(f"(Eval Func {function_index+1}) Running episodes in parallel with pool size {pool_size}, in blocks.")
+            
+            num_blocks = (num_episodes_to_run + pool_size - 1) // pool_size  # Calculate total number of blocks
+            logging.info(f"(Eval Func {function_index+1}) Total episodes: {num_episodes_to_run}, Pool size: {pool_size}, Number of blocks: {num_blocks}")
 
-                    for future in concurrent.futures.as_completed(future_to_episode):
-                        global_ep_num = future_to_episode[future]
-                        local_episode_index = global_ep_num % self.config.num_episodes
-                        result = None # Initialize result for this iteration scope
-                        try:
-                            # Short timeout only for result retrieval itself, pebble handles execution timeout
-                            result = future.result(timeout=10.0) 
-                            results.append(result)
+            for block_idx in range(num_blocks):
+                start_episode_idx_in_block = block_idx * pool_size
+                end_episode_idx_in_block = min((block_idx + 1) * pool_size, num_episodes_to_run)
+                
+                current_block_worker_args = all_worker_args[start_episode_idx_in_block:end_episode_idx_in_block]
+                
+                if not current_block_worker_args: # Should not happen if logic is correct
+                    logging.warning(f"(Eval Func {function_index+1}) Block {block_idx + 1}/{num_blocks} has no worker arguments. Skipping.")
+                    continue
 
-                        except ProcessExpired as e:
-                            logging.critical(f'(Eval Func {function_index+1}) Worker for Episode (Global: {global_ep_num}) TERMINATED by orchestrator: {e}')
-                            result = {"episode_num": global_ep_num, "reward": 0.0, "status": "failed_orchestrator_timeout_terminated", "error": str(e)}
-                            results.append(result)
-                        except FuturesTimeoutError:
-                            logging.error(f'(Eval Func {function_index+1}) Orchestrator timed out waiting for result from future for Episode (Global: {global_ep_num})')
-                            result = {"episode_num": global_ep_num, "reward": 0.0, "status": "failed_orchestrator_result_timeout", "error": "Orchestrator result timeout"}
-                            results.append(result)
-                        except Exception as exc:
-                            logging.error(f'(Eval Func {function_index+1}) Episode (Global: {global_ep_num}) generated an exception during result processing: {exc}', exc_info=True)
-                            result = {"episode_num": global_ep_num, "reward": 0.0, "status": "failed_in_main", "error": str(exc)}
-                            results.append(result)
+                logging.info(f"(Eval Func {function_index+1}) Starting Block {block_idx + 1}/{num_blocks}, "
+                             f"processing episodes {start_episode_idx_in_block + 1} to {end_episode_idx_in_block} "
+                             f"(global indices from worker_args).")
 
-                        # Process the result AFTER the try/except block for the future
-                        if result:
-                            # Process logging and simple updates
-                            self._process_episode_result_logging(result, global_ep_num, local_episode_index, function_index, num_episodes_to_run)
-                            
-                            # Update aggregate counters based on the result
-                            status = result.get("status", "unknown")
-                            if status in ["completed", "timeout"]:
-                                total_reward_for_func += result.get("reward", 0.0)
-                                total_steps_across_episodes += result.get('total_steps', 0)
-                                episodes_with_steps += 1
-                                completed_episode_rewards.append(result.get("reward", 0.0)) # Append reward if completed or timeout
-                            if status == "completed":
-                                completed_episodes += 1
-                                reward = result.get("reward", 0.0)
-                                # completed_episode_rewards.append(reward) # Moved up
-                                if reward > best_episode_reward:
-                                    best_episode_reward = reward
-                                    best_episode_result_local = result # Keep track of the best result dict
-                            elif status == "timeout":
-                                timeout_episodes += 1
-                            elif status.startswith("failed"):
-                                failed_episodes += 1
-            except Exception as pool_error:
-                 # Handle errors related to the pool creation/management itself
-                 logging.error(f"(Eval Func {function_index+1}) Error occurred during ProcessPool execution setup: {pool_error}", exc_info=True)
-                 # Ensure failed_episodes reflects all episodes failed due to pool error
-                 failed_episodes = num_episodes_to_run 
-                 completed_episodes = 0
-                 timeout_episodes = 0
-                 # Return a failure status for the entire function evaluation
-                 return {
-                     "function_index": function_index, "status": "evaluation_pool_failed", "error": str(pool_error),
-                     "avg_reward": 0.0, "total_reward": 0.0, "completed_episodes": 0, "failed_episodes": failed_episodes,
-                     "timeout_episodes": 0, "best_episode_reward": float('-inf'), "best_episode_details": None, "individual_results": results, # Include any partial results
-                     "reward_std_dev": 0.0, "avg_steps": 0.0
-                 }
-            # --- End Parallel Execution ---
+                try:
+                    # Create a new pool for *this block only*
+                    with pebble.ProcessPool(max_workers=pool_size) as executor:
+                        future_to_episode_in_block = {
+                            executor.schedule(run_episode_worker, args=(args,), timeout=self.config.episode_timeout_seconds * 1.2):
+                            args[0] for args in current_block_worker_args # args[0] is global_episode_num
+                        }
+
+                        for future in concurrent.futures.as_completed(future_to_episode_in_block):
+                            global_ep_num = future_to_episode_in_block[future]
+                            local_episode_index = global_ep_num % self.config.num_episodes # Relative to the function's M episodes
+                            result = None 
+                            try:
+                                result = future.result(timeout=10.0) 
+                                results.append(result)
+                            except ProcessExpired as e:
+                                logging.critical(f'(Eval Func {function_index+1}) Worker for Episode (Global: {global_ep_num}) TERMINATED by orchestrator (Block {block_idx+1}): {e}')
+                                result = {"episode_num": global_ep_num, "reward": 0.0, "status": "failed_orchestrator_timeout_terminated", "error": str(e)}
+                                results.append(result)
+                            except FuturesTimeoutError:
+                                logging.error(f'(Eval Func {function_index+1}) Orchestrator timed out waiting for result from future for Episode (Global: {global_ep_num}) (Block {block_idx+1})')
+                                result = {"episode_num": global_ep_num, "reward": 0.0, "status": "failed_orchestrator_result_timeout", "error": "Orchestrator result timeout"}
+                                results.append(result)
+                            except Exception as exc:
+                                logging.error(f'(Eval Func {function_index+1}) Episode (Global: {global_ep_num}) generated an exception during result processing (Block {block_idx+1}): {exc}', exc_info=True)
+                                result = {"episode_num": global_ep_num, "reward": 0.0, "status": "failed_in_main", "error": str(exc)}
+                                results.append(result)
+
+                            if result:
+                                self._process_episode_result_logging(result, global_ep_num, local_episode_index, function_index, num_episodes_to_run)
+                                status = result.get("status", "unknown")
+                                if status in ["completed", "timeout"]:
+                                    total_reward_for_func += result.get("reward", 0.0)
+                                    total_steps_across_episodes += result.get('total_steps', 0)
+                                    episodes_with_steps += 1
+                                    completed_episode_rewards.append(result.get("reward", 0.0))
+                                if status == "completed":
+                                    completed_episodes += 1
+                                    reward = result.get("reward", 0.0)
+                                    if reward > best_episode_reward:
+                                        best_episode_reward = reward
+                                        best_episode_result_local = result
+                                elif status == "timeout": # Worker internal timeout
+                                    timeout_episodes += 1
+                                elif status.startswith("failed"):
+                                    failed_episodes += 1
+                    # Pool for this block is automatically closed and joined here by the 'with' statement
+                    logging.info(f"(Eval Func {function_index+1}) Block {block_idx + 1}/{num_blocks} completed and its ProcessPool terminated.")
+
+                except Exception as block_pool_error:
+                    logging.error(f"(Eval Func {function_index+1}) Error occurred during ProcessPool execution for Block {block_idx + 1}: {block_pool_error}", exc_info=True)
+                    # Mark all episodes in this block as failed due to the pool error for this block
+                    for args_tuple in current_block_worker_args:
+                        global_ep_num_fail = args_tuple[0]
+                        results.append({"episode_num": global_ep_num_fail, "reward": 0.0, "status": "failed_block_pool_error", "error": str(block_pool_error)})
+                        failed_episodes += 1 
+                        # No reward, no steps for these.
+                    # Continue to the next block if possible
+            # --- End Parallel Execution with Blocks ---
         else:
              logging.info(f"(Eval Func {function_index+1}) No episodes to run (num_episodes_to_run={num_episodes_to_run}).")
 

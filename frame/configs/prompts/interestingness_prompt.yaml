@@ -27,12 +27,16 @@ one_shot_prompt:
   task: "Write a Python function called `calculate_interestingness` that takes an entity_id and a knowledge graph, and returns a float between 0 and 1 representing how interesting the entity is. Use the primitive functions to extract relevant features and combine them in a meaningful way.
 
   Your function should aim to identify entities that are:
-  1. Not too simple and not too complex
+  1. Not too simple and not overtly complicated and uninteresting.
   2. Likely to be fruitful for further exploration
   3. Have characteristics that mathematicians would find interesting
   4. Possess a good balance of generality and specificity
 
-  You can use mathematical operations (arithmetic, min/max, etc.) and common Python libraries like math and numpy to combine the primitives in a way that captures interestingness."
+  You can use mathematical operations (arithmetic, min/max, etc.) and common Python libraries like math and numpy to combine the primitives in a way that captures interestingness. CONSTRAINTS:
+  - You **MUST** respond with **only** the complete, syntactically correct Python code for the new function (`calculate_interestingness_vN`).
+  - Include the `def calculate_interestingness_vN(...):` signature line and the function body. Add a concise docstring.
+  - **DO NOT** include any introductory text, explanations, comments outside the function body, or usage examples in your response.
+  - If you use any of the primitives or abstractions, make sure you use them correctly. Provide the right inputs as described in the documentation given about the primitives!"
 
   template: |
     def calculate_interestingness(entity_id: str, graph: KnowledgeGraph) -> float:
@@ -80,6 +84,7 @@ funsearch_system_prompt: |
   - Include the `def calculate_interestingness_vN(...):` signature line and the function body. Add a concise docstring.
   - **DO NOT** include any introductory text, explanations, comments outside the function body, or usage examples in your response.
   - Enclose the entire function definition within a single markdown code block like this:
+  - If you use any of the primitives or abstractions, make sure you use them correctly. Provide the right inputs as described in the documentation above!
   ```python
   def calculate_interestingness_vN(entity_id: str, graph: KnowledgeGraph) -> float:
       """A new function version inspired by provided examples."""

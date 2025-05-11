@@ -27,10 +27,16 @@ fi
 INTERESTINGNESS_PATH="$(pwd)/$INTERESTINGNESS_PATH"
 echo "Using interestingness function: $INTERESTINGNESS_PATH"
 
-# TODO(George; 4/23): Re-add simulate and score so this works.
+# TODO(George; 4/23): THIS IS FOR TESTING SPECIFIC PATHS!
 # Run the experiment with the existing interestingness config
 python -m frame.theory_builder \
   --config-name succ_zero_existing_interestingness_experiment \
+  experiment.num_episodes=64 \
+  experiment.max_steps=1000 \
+  experiment.episode_timeout_seconds=120 \
+  experiment.num_workers=32 \
+  z3_usage.use_z3_prover=true \
+  z3_usage.use_z3_example_search=true \
   "+policy.params.interestingness_function_path=$INTERESTINGNESS_PATH"
 
 echo "Experiment completed!" 
