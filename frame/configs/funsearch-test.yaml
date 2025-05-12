@@ -21,10 +21,10 @@ num_evaluators: 1 # Single-threaded setup
 
 # LLM Config (For frame.tools.llm_caller)
 llm:
-  model_name: "gpt-4o-mini" # Less expensive model
-  temperature: 0.8
+  model_name: "gpt-4o" # Less expensive model
+  temperature: 1.0
   top_p: 0.95
-  max_tokens: 1000 # Reduced token count
+  max_tokens: 8192 # Reduced token count
   # API key should be set via environment variable OPENAI_API_KEY
 
 # Path to the interestingness prompt YAML file
@@ -36,7 +36,7 @@ prompt_yaml_path: ${hydra:runtime.cwd}/frame/configs/prompts/interestingness_pro
 tb_config_path: "${hydra:runtime.cwd}/frame/configs/succ_zero_generate_interestingness_funsearch.yaml" # Provide the default (which is the generate_interestingness exp)
 frame: 
   evaluation_episodes_M: 1 # Reduced episodes count (M)
-  evaluation_timeout_seconds: 300 # Reduced timeout to 5 minutes
+  evaluation_timeout_seconds: 15 # Reduced timeout to 5 minutes
   save_eval_visualizations: true # Flag to enable visualizations during evaluation
 
 # Template/Specification File
