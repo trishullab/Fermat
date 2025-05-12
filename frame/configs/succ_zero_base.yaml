@@ -15,9 +15,9 @@ experiment:
   description: "Discover mathematical concepts starting from just successor and zero"
   num_episodes: 1
   seed: 0
-  max_steps: 80  # Default max steps
-  episode_timeout_seconds: 44 # Timeout for the main process waiting for a worker episode result
-  num_workers: 1 # Number of parallel worker processes
+  max_steps: 1000  # Default max steps
+  episode_timeout_seconds: 120 # Timeout for the main process waiting for a worker episode result
+  num_workers: 64 # Number of parallel worker processes
 
 # Timeout settings
 timeouts:

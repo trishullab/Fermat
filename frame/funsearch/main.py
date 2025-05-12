@@ -133,7 +133,7 @@ class FunSearchManager:
         # --- Safeguard for excessive parallelism ---
         # Access TheoryBuilder's num_workers from the base config loaded by the sandbox
         tb_base_cfg = self.sandbox.base_cfg
-        tb_num_workers = omegaconf.OmegaConf.select(tb_base_cfg, 'experiment.num_workers', default=1)
+        tb_num_workers = omegaconf.OmegaConf.select(tb_base_cfg, 'experiment.num_workers', default=64)
         
         # Access num_islands from FunSearch config (after database setup)
         num_islands = self.cfg.programs_database.num_islands
@@ -145,7 +145,7 @@ class FunSearchManager:
                     f"FunSearch programs_database.num_islands ({num_islands}) = {total_potential_tb_workers}")
 
         # The limit is < 64, so >= 64 should raise an error.
-        WORKER_LIMIT = 64 
+        WORKER_LIMIT = 256 
         if total_potential_tb_workers > WORKER_LIMIT:
             error_msg = (
                 f"Potential concurrent TheoryBuilder worker count ({total_potential_tb_workers}) meets or exceeds limit of {WORKER_LIMIT}. "

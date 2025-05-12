@@ -170,7 +170,7 @@ def get_entity_step_age(entity_id: str, graph: KnowledgeGraph) -> int:
         raise ValueError(f"Error getting entity_step_age for entity {entity_id}")
         # return 0
 
-def get_num_concepts(entity_id: Optional[str], graph: KnowledgeGraph) -> int:
+def get_num_concepts(entity_id = None, graph: KnowledgeGraph = None) -> int:
     """Returns the number of concepts in the graph.
     
     Args:
@@ -178,15 +178,16 @@ def get_num_concepts(entity_id: Optional[str], graph: KnowledgeGraph) -> int:
                    If None, counts all concepts in the graph.
         graph: The knowledge graph to analyze
     """
-    if entity_id is not None:
-        # If entity_id is provided, only count concepts in its subgraph
-        subgraph_nodes = set(get_descendants(entity_id, graph)) | {entity_id}
-        return len([node for node in subgraph_nodes if graph.nodes[node]['node_type'] == NodeType.CONCEPT])
-    else:
+    if graph is None:
+        if entity_id is None:
+            raise ValueError("Either entity_id or graph must be provided")
+        else:
+            graph = entity_id # passed the wrong way byGPT
+    if graph is not None:
         # Original behavior - count all concepts in graph
-        return len([node for node in graph.nodes if graph.nodes[node]['node_type'] == NodeType.CONCEPT])
+        return 1 + len([node for node in graph.nodes if graph.nodes[node]['node_type'] == NodeType.CONCEPT])
 
-def get_num_conjectures(entity_id: Optional[str], graph: KnowledgeGraph) -> int:
+def get_num_conjectures(entity_id = None, graph: KnowledgeGraph = None) -> int:
     """Returns the number of conjectures in the graph.
     
     Args:
@@ -194,13 +195,14 @@ def get_num_conjectures(entity_id: Optional[str], graph: KnowledgeGraph) -> int:
                    If None, counts all conjectures in the graph.
         graph: The knowledge graph to analyze
     """
-    if entity_id is not None:
-        # If entity_id is provided, only count conjectures in its subgraph
-        subgraph_nodes = set(get_descendants(entity_id, graph)) | {entity_id}
-        return len([node for node in subgraph_nodes if graph.nodes[node]['node_type'] == NodeType.CONJECTURE])
-    else:
+    if graph is None:
+        if entity_id is None:
+            raise ValueError("Either entity_id or graph must be provided")
+        else:
+            graph = entity_id # passed the wrong way byGPT
+    if graph is not None:
         # Original behavior - count all conjectures in graph
-        return len([node for node in graph.nodes if graph.nodes[node]['node_type'] == NodeType.CONJECTURE])
+        return 1 + len([node for node in graph.nodes if graph.nodes[node]['node_type'] == NodeType.CONJECTURE])
 
 # --- Entity Attribute Primitives ---
 

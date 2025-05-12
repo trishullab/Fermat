@@ -10,10 +10,10 @@ defaults:
   - _self_
 
 programs_database:
-  functions_per_prompt: 1
+  functions_per_prompt: 2
   num_islands: 1
   reset_period: 3600 # 1 hour in seconds
-  cluster_sampling_temperature_init: 0.1
+  cluster_sampling_temperature_init: 0.01
   cluster_sampling_temperature_period: 30000
 samples_per_prompt: 2
 num_samplers: 1 # Single-threaded setup
@@ -54,7 +54,7 @@ evaluations_dir: "${hydra:runtime.output_dir}/evaluations"
 initial_state: "${hydra:runtime.cwd}/frame/configs/theory_building/initial_state/succ_zero_eq.yaml"
 
 # Iterations of the Funsearch sampling loop
-iterations: 8
+iterations: 2
 
 # --- FunSearch Abstraction Settings ---
 abstraction:

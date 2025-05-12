@@ -37,7 +37,7 @@ one_shot_prompt:
   - Include the `def calculate_interestingness_vN(...):` signature line and the function body. Add a concise docstring.
   - **DO NOT** include any introductory text, explanations, comments outside the function body, or usage examples in your response.
   - If you use any of the primitives or abstractions, make sure you use them correctly. Provide the right inputs as described in the documentation given about the primitives!
-  - The descriptions of the primitives and abstractions indicate what arguments they take. Follow proper Python syntax."
+  - The descriptions of the primitives and abstractions indicate what arguments they take. Follow proper Python syntax. Watch out for potential division by zero errors."
 
   template: |
     def calculate_interestingness(entity_id: str, graph: KnowledgeGraph) -> float:
@@ -89,7 +89,8 @@ funsearch_system_prompt: |
   - Try not to rely on the abstractions alone - use them in a compositional way, where you also implement some of the logic yourself (passing interesting arguments to the abstractions counts).
   - Try not to copy the examples exactly, but rather use them as inspiration to create a new, better, function that *can* be similar.
   - You do not have to use all primitives, and you do not have to make extremely complex functions if you don't think it necessary.
-  
+  - Watch out for potential division by zero errors.
+
   ```python
   def calculate_interestingness_vN(entity_id: str, graph: KnowledgeGraph) -> float:
       """A new function version inspired by provided examples."""
