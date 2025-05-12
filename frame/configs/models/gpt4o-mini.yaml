@@ -1,4 +1,4 @@
-name: gpt-4o-mini
+name: gpt-4o
 provider: openai
 temperature: 0.9
 max_tokens: 8192

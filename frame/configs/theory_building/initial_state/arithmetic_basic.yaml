@@ -9,6 +9,7 @@ import_from: "frame.knowledge_base.initial_concepts"
 concepts:
   - "create_zero_concept"
   - "create_one_concept"
+  - "create_two_concept"
   - "create_addition_concept"
   - "create_multiplication_concept"
   - "create_divides_concept"

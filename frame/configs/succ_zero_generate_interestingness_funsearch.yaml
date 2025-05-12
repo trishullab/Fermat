@@ -24,11 +24,11 @@ initial_state:
 experiment:
   name: "succ_zero_multi_generated_interestingness_eval"
   description: "Generate N interestingness functions and evaluate each M times, starting from successor and zero."
-  max_steps: 80
-  num_episodes: 20
-  num_workers: 8
-  seed: ${oc.env:RANDOM_SEED,12345}
-  episode_timeout_seconds: 15 # Timeout for the main process waiting for a worker episode result
+  max_steps: 1000
+  num_episodes: 64
+  num_workers: 64
+  seed: 0 #${oc.env:RANDOM_SEED,12345}
+  episode_timeout_seconds: 120 # Timeout for the main process waiting for a worker episode result
 
   # --- New settings for N x M Evaluation ---
   evaluate_multiple_interestingness: True
@@ -54,13 +54,13 @@ policy:
   type: interestingness_guided
   params:
     concept_selection: INTERESTINGNESS
-    action_selection: RULE_BASED_RANDOM # TODO(George; 4/7): Change this back to SIMULATE_AND_SCORE when that implementation has been verified.
-    top_k_concepts: 5
+    action_selection: SIMULATE_AND_SCORE # TODO(George; 4/7): Change this back to SIMULATE_AND_SCORE when that implementation has been verified.
+    top_k_concepts: 8
     temperature: 1.0
     generate_interestingness: True
     interestingness_function_path: ""
     action_selection_params:
-      simulation_limit: 20
+      simulation_limit: 3
 
 # Production Rules configuration (Explicitly added for manual loading via OmegaConf.load)
 production_rules:
