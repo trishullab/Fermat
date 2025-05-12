@@ -4,7 +4,7 @@
 defaults:
   - theory_building/production_rules: default  # Use all available rules
   - theory_building/interestingness: default  # Use default interestingness measures
-  - theory_building/initial_state: succ_zero # Default initial state
+  - theory_building/initial_state: succ_zero_eq # Default initial state
   # Note(George; 4/25): This is the initial state that will be used, can be subbed out for: succ_zero, succ_zero_eq and arithmetic_basic
   - interestingness: default  # Use default HR interestingness functions
   - _self_
@@ -16,7 +16,7 @@ experiment:
   num_episodes: 1
   seed: 0
   max_steps: 80  # Default max steps
-  episode_timeout_seconds: 60 # Timeout for the main process waiting for a worker episode result
+  episode_timeout_seconds: 44 # Timeout for the main process waiting for a worker episode result
   num_workers: 1 # Number of parallel worker processes
 
 # Timeout settings

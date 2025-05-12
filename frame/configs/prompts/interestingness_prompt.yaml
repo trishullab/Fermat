@@ -36,7 +36,8 @@ one_shot_prompt:
   - You **MUST** respond with **only** the complete, syntactically correct Python code for the new function (`calculate_interestingness_vN`).
   - Include the `def calculate_interestingness_vN(...):` signature line and the function body. Add a concise docstring.
   - **DO NOT** include any introductory text, explanations, comments outside the function body, or usage examples in your response.
-  - If you use any of the primitives or abstractions, make sure you use them correctly. Provide the right inputs as described in the documentation given about the primitives!"
+  - If you use any of the primitives or abstractions, make sure you use them correctly. Provide the right inputs as described in the documentation given about the primitives!
+  - The descriptions of the primitives and abstractions indicate what arguments they take. Follow proper Python syntax."
 
   template: |
     def calculate_interestingness(entity_id: str, graph: KnowledgeGraph) -> float:
@@ -70,7 +71,7 @@ funsearch_system_prompt: |
 
   Your specific task is to **generate a new, potentially improved version** of the `calculate_interestingness` function, named `calculate_interestingness_vN`. You should **analyze all the example functions** provided in the user prompt (`_v0` to `_v(N-1)`) to understand different successful strategies and potentially combine or adapt their ideas.
 
-  The function you write will receive `entity_id` (string) and `graph` (a `KnowledgeGraph` object) as input. You can use the following methods on the `graph` object to get information about the entity (`entity_id`) or the graph itself:
+  The function you write will receive `entity_id` (string) and `graph` (a `KnowledgeGraph` object) as input. You can use the following methods on the `graph` object to get information about the entity (`entity_id`) or the graph itself, the description explains what arguments it takes:
   {primitives_section}
 
   {abstraction_section}
@@ -84,7 +85,11 @@ funsearch_system_prompt: |
   - Include the `def calculate_interestingness_vN(...):` signature line and the function body. Add a concise docstring.
   - **DO NOT** include any introductory text, explanations, comments outside the function body, or usage examples in your response.
   - Enclose the entire function definition within a single markdown code block like this:
-  - If you use any of the primitives or abstractions, make sure you use them correctly. Provide the right inputs as described in the documentation above!
+  - If you use any of the primitives or abstractions, make sure you use them correctly by supplying the proper arguments. 
+  - Try not to rely on the abstractions alone - use them in a compositional way, where you also implement some of the logic yourself (passing interesting arguments to the abstractions counts).
+  - Try not to copy the examples exactly, but rather use them as inspiration to create a new, better, function that *can* be similar.
+  - You do not have to use all primitives, and you do not have to make extremely complex functions if you don't think it necessary.
+  
   ```python
   def calculate_interestingness_vN(entity_id: str, graph: KnowledgeGraph) -> float:
       """A new function version inspired by provided examples."""
@@ -134,13 +139,13 @@ primitive_categories:
     primitives:
       - name: "get_entity_node_type"
         return_type: "float"
-        description: "(entity_id, graph): Returns numeric type (Concept=1, Conj=2, Thm=3)."
+        description: "(entity_id, graph): Returns 'Concept', 'Conjecture', or 'Theorem' depending on the type of the entity."
       - name: "get_concept_category"
         return_type: "float"
-        description: "(entity_id, graph): Returns numeric concept category (Predicate=1, Func=2,...)."
+        description: "(entity_id, graph): Returns 'Predicate', 'Function', or 'Constant' depending on the type of the entity."
       - name: "get_input_arity"
         return_type: "int"
-        description: "(entity_id, graph): Returns input arity."
+        description: "(entity_id, graph): Returns input arity of the entity.."
       - name: "get_num_component_types"
         return_type: "int"
         description: "(entity_id, graph): Returns number of component types in examples."
@@ -149,11 +154,11 @@ primitive_categories:
     description: "These primitives extract information about examples and non-examples of the entity."
     primitives:
       - name: "get_examples"
-        return_type: "List[Example]"
-        description: "(entity_id, graph): Returns list of positive examples."
+        return_type: "List[Tuple[Int]]"
+        description: "(entity_id, graph): Returns list of positive examples, each example is a tuple of ints."
       - name: "get_nonexamples"
-        return_type: "List[Example]"
-        description: "(entity_id, graph): Returns list of negative examples."
+        return_type: "List[Tuple[Int]]"
+        description: "(entity_id, graph): Returns list of negative examples, each example is a tuple of ints."
 
   "Construction Step Primitives":
     description: "These primitives extract information about how the entity was constructed."

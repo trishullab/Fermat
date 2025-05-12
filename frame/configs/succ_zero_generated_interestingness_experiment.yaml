@@ -29,7 +29,7 @@ policy:
   params:
     concept_selection: INTERESTINGNESS
     action_selection: SIMULATE_AND_SCORE # RULE_BASED_RANDOM # TODO(George; 4/7): Change this back to SIMULATE_AND_SCORE when that implementation has been verified.
-    top_k_concepts: 5
+    top_k_concepts: 8
     temperature: 0.5
     generate_interestingness: True
     interestingness_function_path: ""

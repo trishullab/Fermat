@@ -170,13 +170,37 @@ def get_entity_step_age(entity_id: str, graph: KnowledgeGraph) -> int:
         raise ValueError(f"Error getting entity_step_age for entity {entity_id}")
         # return 0
 
-def get_num_concepts(graph: KnowledgeGraph) -> int:
-    """Returns the number of concepts in the graph."""
-    return len([node for node in graph.nodes if graph.nodes[node]['node_type'] == NodeType.CONCEPT])
+def get_num_concepts(entity_id: Optional[str], graph: KnowledgeGraph) -> int:
+    """Returns the number of concepts in the graph.
+    
+    Args:
+        entity_id: Optional entity ID. If provided, only counts concepts in the entity's subgraph.
+                   If None, counts all concepts in the graph.
+        graph: The knowledge graph to analyze
+    """
+    if entity_id is not None:
+        # If entity_id is provided, only count concepts in its subgraph
+        subgraph_nodes = set(get_descendants(entity_id, graph)) | {entity_id}
+        return len([node for node in subgraph_nodes if graph.nodes[node]['node_type'] == NodeType.CONCEPT])
+    else:
+        # Original behavior - count all concepts in graph
+        return len([node for node in graph.nodes if graph.nodes[node]['node_type'] == NodeType.CONCEPT])
 
-def get_num_conjectures(graph: KnowledgeGraph) -> int:
-    """Returns the number of conjectures in the graph."""
-    return len([node for node in graph.nodes if graph.nodes[node]['node_type'] == NodeType.CONJECTURE])
+def get_num_conjectures(entity_id: Optional[str], graph: KnowledgeGraph) -> int:
+    """Returns the number of conjectures in the graph.
+    
+    Args:
+        entity_id: Optional entity ID. If provided, only counts conjectures in the entity's subgraph.
+                   If None, counts all conjectures in the graph.
+        graph: The knowledge graph to analyze
+    """
+    if entity_id is not None:
+        # If entity_id is provided, only count conjectures in its subgraph
+        subgraph_nodes = set(get_descendants(entity_id, graph)) | {entity_id}
+        return len([node for node in subgraph_nodes if graph.nodes[node]['node_type'] == NodeType.CONJECTURE])
+    else:
+        # Original behavior - count all conjectures in graph
+        return len([node for node in graph.nodes if graph.nodes[node]['node_type'] == NodeType.CONJECTURE])
 
 # --- Entity Attribute Primitives ---
 
@@ -185,10 +209,10 @@ def get_entity_node_type(entity_id: str, graph: KnowledgeGraph) -> float:
     """Returns a numeric representation of the node type (e.g., Concept=1, Conj=2, Thm=3)."""
     try:
         node_type = graph.nodes[entity_id]['node_type']
-        if node_type == NodeType.CONCEPT: return 1.0
-        if node_type == NodeType.CONJECTURE: return 2.0
-        if node_type == NodeType.THEOREM: return 3.0
-        return 0.0
+        if node_type == NodeType.CONCEPT: return "Concept"
+        if node_type == NodeType.CONJECTURE: return "Conjecture"
+        if node_type == NodeType.THEOREM: return "Theorem"
+        return "Unknown"
     except Exception:
         raise ValueError(f"Error getting entity_node_type for entity {entity_id}")
         # return 0.0
@@ -199,11 +223,11 @@ def get_concept_category(entity_id: str, graph: KnowledgeGraph) -> float:
         entity = graph.nodes[entity_id]['entity']
         if hasattr(entity, 'example_structure') and entity.example_structure:
             concept_type = entity.example_structure.concept_type
-            if concept_type == ConceptType.PREDICATE: return 1.0
-            if concept_type == ConceptType.FUNCTION: return 2.0
-            if concept_type == ConceptType.RELATION: return 3.0
-            if concept_type == ConceptType.CONSTANT: return 4.0
-        return 0.0
+            if concept_type == ConceptType.PREDICATE: return "Predicate"
+            if concept_type == ConceptType.FUNCTION: return "Function"
+            if concept_type == ConceptType.RELATION: return "Relation"
+            if concept_type == ConceptType.CONSTANT: return "Constant"
+        return "Unknown"
     except Exception:
         raise ValueError(f"Error getting concept_category for entity {entity_id}")
         # return 0.0
@@ -237,7 +261,7 @@ def get_examples(entity_id: str, graph: KnowledgeGraph) -> List[Example]:
     try:
         entity = graph.nodes[entity_id]['entity']
         if hasattr(entity, 'examples'):
-            return entity.examples.get_examples()
+            return [example.value for example in entity.examples.get_examples()]
         return []
     except Exception:
         raise ValueError(f"Error getting examples for entity {entity_id}")
@@ -248,7 +272,7 @@ def get_nonexamples(entity_id: str, graph: KnowledgeGraph) -> List[Example]:
     try:
         entity = graph.nodes[entity_id]['entity']
         if hasattr(entity, 'examples'):
-            return entity.examples.get_nonexamples()
+            return [example.value for example in entity.examples.get_nonexamples()]
         return []
     except Exception:
         raise ValueError(f"Error getting nonexamples for entity {entity_id}")

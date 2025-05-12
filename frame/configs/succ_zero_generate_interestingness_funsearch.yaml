@@ -18,17 +18,17 @@ initial_state:
   concepts:
     - "create_zero_concept"
     - "create_successor_concept"
-    - "create_equality_concept" 
+    # - "create_equality_concept" 
 
 # Experiment settings override
 experiment:
   name: "succ_zero_multi_generated_interestingness_eval"
   description: "Generate N interestingness functions and evaluate each M times, starting from successor and zero."
-  max_steps: 80
-  num_episodes: 20
-  num_workers: 8
-  seed: ${oc.env:RANDOM_SEED,12345}
-  episode_timeout_seconds: 15 # Timeout for the main process waiting for a worker episode result
+  max_steps: 1000
+  num_episodes: 32
+  num_workers: 32
+  seed: 0 #${oc.env:RANDOM_SEED,12345}
+  episode_timeout_seconds: 120 # Timeout for the main process waiting for a worker episode result
 
   # --- New settings for N x M Evaluation ---
   evaluate_multiple_interestingness: True
