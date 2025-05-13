@@ -93,7 +93,9 @@ class SpecializeRule(ProductionRule):
 
         if input_arity == 0:
             return []
-
+        
+        if concept_type == ConceptType.FUNCTION and input_arity == 0:
+            return []
         # Get value type based on concept type
         value_type = value_concept.examples.example_structure.concept_type
         if value_type == ConceptType.CONSTANT:
@@ -162,6 +164,12 @@ class SpecializeRule(ProductionRule):
             if verbose:
                 print("❌ Failed: First concept must be a function or predicate")
             return False
+
+        if concept_type == ConceptType.FUNCTION:
+            if concept.get_input_arity() == 0:
+                if verbose:
+                    print("❌ Failed: Function must have at least one input")
+                return False
 
         # Check that value concept is valid type
         if value_type not in [

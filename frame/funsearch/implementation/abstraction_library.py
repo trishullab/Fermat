@@ -2,6 +2,8 @@
 import dataclasses
 from typing import Optional, List, Dict
 import logging
+import textwrap
+import random # Add random import
 
 logger = logging.getLogger(__name__)
 
@@ -52,11 +54,32 @@ class AbstractionLibrary:
             return "  (No abstraction functions available in this island yet.)"
         
         prompt_lines = ["**Available Abstraction Functions:**"]
-        # Sort alphabetically for consistent prompt appearance
-        sorted_abstractions = sorted(self._abstractions.values(), key=lambda x: x.name)
-        for abs_obj in sorted_abstractions:
-            # Format consistently with DSL primitives if possible
-            prompt_lines.append(f"- `{abs_obj.name}{abs_obj.signature}`: {abs_obj.description}")
+        
+        abstractions_list = list(self._abstractions.values()) # Get a list of abstractions
+        num_abstractions = len(abstractions_list)
+        
+        indices_to_show_code = []
+        if num_abstractions > 0:
+            # Determine how many to pick (up to 2)
+            k = min(num_abstractions, 2)
+            indices_to_show_code = random.sample(range(num_abstractions), k)
+            
+        # Sort alphabetically for consistent prompt appearance (after random selection)
+        # We sort the original list, then iterate with original indices
+        sorted_abstractions_with_original_indices = sorted(
+            [(i, abs_obj) for i, abs_obj in enumerate(abstractions_list)], 
+            key=lambda x: x[1].name
+        )
+
+        for original_idx, abs_obj in sorted_abstractions_with_original_indices:
+            base_info = f"- `{abs_obj.name}{abs_obj.signature}`: {abs_obj.description}"
+            if original_idx in indices_to_show_code:
+                prompt_lines.append(base_info)
+                prompt_lines.append("  ```python")
+                prompt_lines.append(textwrap.indent(abs_obj.code, '  '))
+                prompt_lines.append("  ```")
+            else:
+                prompt_lines.append(base_info)
         return "\n".join(prompt_lines)
 
     def generate_definitions_for_sandbox(self) -> str:

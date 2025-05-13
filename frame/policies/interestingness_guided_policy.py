@@ -185,6 +185,10 @@ class InterestingnessGuidedPolicy(Policy):
                              'top_k_concepts', 'action_selection', 'action_selection_params', 
                              'temperature'):
                     kwargs[k] = v
+            logger.info(f"top_k_concepts: {top_k_concepts}")
+            logger.info(f"temperature: {temperature}")
+            logger.info(f"action_selection: {action_selection}")
+            logger.info(f"concept_selection: {concept_selection}")
         
         # Convert string enum values to Enum members if needed
         if isinstance(concept_selection, str):
@@ -212,7 +216,7 @@ class InterestingnessGuidedPolicy(Policy):
         # Set simulation limit for SIMULATE_AND_SCORE strategy
         # (default used if not provided)
         action_selection_params = action_selection_params or {}
-        self.simulation_limit = action_selection_params.get('simulation_limit', 10)
+        self.simulation_limit = action_selection_params.get('simulation_limit', 3) # TODO(Make this configurable.)
         self.action_selection_params = action_selection_params
         
         # We'll store the current graph for interestingness scoring
@@ -420,10 +424,23 @@ class InterestingnessGuidedPolicy(Policy):
         
         # Sample concepts using the selected strategy
         try:
-            sampled_concepts = self._sample_concepts(graph, all_concepts)
-            if not sampled_concepts:
+            sampled_concepts_ids, sampled_concepts_scores = self._sample_concepts(graph, all_concepts)
+            if not sampled_concepts_ids:
                 logger.info("Could not sample any interesting concepts.")
                 return None
+            else:
+                # Log the sampled concepts and their scores
+                log_message = f"Sampled {len(sampled_concepts_ids)} concepts for action generation:"
+                for i, sc_id in enumerate(sampled_concepts_ids):
+                    try:
+                        sc_entity, _, _ = graph.get_node(sc_id)
+                        name_to_log = sc_entity.name if hasattr(sc_entity, 'name') else sc_id
+                        score_to_log = sampled_concepts_scores[i]
+                        log_message += f"\n  - {name_to_log} (ID: {sc_id}), Score: {score_to_log:.4f}"
+                    except KeyError:
+                        log_message += f"\n  - {sc_id} (not found in graph), Score: N/A"
+                logger.info(log_message)
+
         except TypeError as te:
             # If we get type errors from the interestingness function, log and reraise
             logger.error(f"Type error in interestingness function: {te}")
@@ -436,7 +453,7 @@ class InterestingnessGuidedPolicy(Policy):
         try:
             # Only consider actions derived from the sampled interesting concepts
             candidate_actions = env._compute_valid_actions(
-                concepts=sampled_concepts, conjectures=[]
+                concepts=sampled_concepts_ids, conjectures=[]
             ) 
         except Exception as e:
             logger.error(f"Error computing valid actions: {e}")
@@ -444,15 +461,22 @@ class InterestingnessGuidedPolicy(Policy):
 
         # 3. Filter out
         # a) actions already applied
-        # b) actions whose extra parameters are too large (< 4 by default)
-        # c) actions that would create an entity with too large of input arity (< 5 by default)
+        # b) actions whose extra parameters are too large (separated by argument names)
+        # c) actions that would create an entity with too large of input arity (< 6 by default)
         # d) actions that are too deep in the rule tree (< 20 by default)
         candidate_actions = [action for action in candidate_actions 
                              if action not in env.applied_actions]
+        # modify to check among hte list for the params 
+        # shared_vars=2, index_to_specialize=1, indices_to_quantify=3, output_to_input_map=1 indices_to_match=3 indices_to_map (forall conjecture) = 3
+        candidate_actions = [action for action in candidate_actions
+                             if len(action.params.get('shared_vars', [])) <= 1 and 
+                                # len(action.params.get('index_to_specialize', [])) <= 1 and # Note: Erroneous
+                                len(action.params.get('indices_to_quantify', [])) <= 2 and # note this 5 can be optimized to 3 in case when its not a forall *conjecture*
+                                len(action.params.get('output_to_input_map', [])) <= 1 and 
+                                len(action.params.get('indices_to_match', [])) <= 1 and 
+                                len(action.params.get('indices_to_map', [])) <= 1]
         candidate_actions = [action for action in candidate_actions 
-                             if all(len(action.params.get(key, [])) < 4 for key in action.params if not isinstance(action.params.get(key, []), int))]
-        candidate_actions = [action for action in candidate_actions 
-                             if all(env.graph.nodes[node_id]['entity'].get_input_arity() < 5 for node_id in action.input_nodes)]
+                             if all(env.graph.nodes[node_id]['entity'].get_input_arity() <= 6 for node_id in action.input_nodes)]
         candidate_actions = [action for action in candidate_actions 
                              if all(env.graph.construction_depth(node_id) < 20 for node_id in action.input_nodes)]
 
@@ -475,7 +499,7 @@ class InterestingnessGuidedPolicy(Policy):
             logger.error(f"Type error in interestingness function during action selection: {te}")
             raise
     
-    def _sample_concepts(self, graph: KnowledgeGraph, concepts: List[str]) -> List[str]:
+    def _sample_concepts(self, graph: KnowledgeGraph, concepts: List[str]) -> Tuple[List[str], List[float]]:
         """
         Sample concepts based on the selected strategy.
         
@@ -484,7 +508,7 @@ class InterestingnessGuidedPolicy(Policy):
             concepts: List of concept IDs to sample from.
             
         Returns:
-            A list of sampled concept IDs.
+            A tuple containing the sampled concept IDs and their scores.
         """
         if not concepts:
             raise ValueError("No concepts to sample from.")
@@ -498,7 +522,7 @@ class InterestingnessGuidedPolicy(Policy):
         else:  # ConceptSelectionStrategy.RANDOM
             return self._sample_concepts_random(concepts, self.top_k_concepts)
     
-    def _sample_concepts_random(self, concepts: List[str], k: int) -> List[str]:
+    def _sample_concepts_random(self, concepts: List[str], k: int) -> Tuple[List[str], List[float]]:
         """
         Sample k concepts randomly.
         
@@ -507,15 +531,18 @@ class InterestingnessGuidedPolicy(Policy):
             k: Number of concepts to sample
             
         Returns:
-            List of sampled concept IDs
+            A tuple containing the sampled concept IDs and their scores.
         """
         # Limit k to the number of available concepts
         k = min(k, len(concepts))
         
         # Return random sample using self.rng instead of np.random
-        return self.rng.choice(concepts, size=k, replace=False).tolist()
+        sampled_concepts = self.rng.choice(concepts, size=k, replace=False).tolist()
+        sampled_scores = [self._score_function(concept_id, graph) for concept_id in sampled_concepts]
+        
+        return sampled_concepts, sampled_scores
     
-    def _sample_concepts_interesting(self, graph: KnowledgeGraph, concepts: List[str], k: int) -> List[str]:
+    def _sample_concepts_interesting(self, graph: KnowledgeGraph, concepts: List[str], k: int) -> Tuple[List[str], List[float]]:
         """
         Sample concepts directly using the interestingness score function.
         
@@ -528,7 +555,7 @@ class InterestingnessGuidedPolicy(Policy):
             k: Number of concepts to sample
             
         Returns:
-            List of sampled concept IDs
+            A tuple containing the sampled concept IDs and their scores.
             
         Raises:
             TypeError: If the scoring function returns a non-numeric value
@@ -610,7 +637,10 @@ class InterestingnessGuidedPolicy(Policy):
         # Get the sampled concepts
         sampled_concepts = [concept_list[i] for i in sampled_indices]
         
-        return sampled_concepts
+        # Get the scores for the sampled concepts
+        sampled_scores = [score_list[i] for i in sampled_indices]
+        
+        return sampled_concepts, sampled_scores
         
     def _select_action_by_simulation(self, env: MathEnv, candidate_actions: List[ValidAction]) -> Optional[ValidAction]:
         """
@@ -634,20 +664,41 @@ class InterestingnessGuidedPolicy(Policy):
         Raises:
             TypeError: If the interestingness function returns non-numeric values consistently.
         """
+        logger.info(f"Using 'SIMULATE_AND_SCORE' action selection strategy with temperature: {self.temperature:.2f}")
         graph = env.graph # Keep original graph reference if needed elsewhere, but simulation uses copied env's graph
 
-        # Randomly subsample candidates to keep computation manageable
-        if len(candidate_actions) > self.simulation_limit:
-            indices = self.rng.choice(
-                len(candidate_actions),
-                size=self.simulation_limit,
-                replace=False
-            )
-            actions_to_simulate = [candidate_actions[i] for i in indices]
-            logger.debug(f"Randomly subsampled {self.simulation_limit} actions from {len(candidate_actions)} candidates.")
-        else:
+        if not candidate_actions:
+            logger.warning("No candidate actions provided to _select_action_by_simulation.")
+            return None
+
+        if len(candidate_actions) <= self.simulation_limit:
             actions_to_simulate = candidate_actions
-            logger.debug(f"Using all {len(candidate_actions)} candidate actions for simulation.")
+            logger.debug(f"Using all {len(candidate_actions)} candidate actions for simulation (limit: {self.simulation_limit}).")
+        else:
+            logger.info(f"Sampling {self.simulation_limit} actions from {len(candidate_actions)} candidates for simulation (rule-first uniform sampling).")
+            actions_to_simulate = []
+            
+            # Group candidate actions by rule index
+            grouped_by_rule = defaultdict(list)
+            for action in candidate_actions:
+                grouped_by_rule[action.rule_idx].append(action)
+            
+            available_rule_indices = list(grouped_by_rule.keys())
+
+            if not available_rule_indices:
+                logger.warning("No rules have candidate actions for simulation sampling.")
+                # Fallback: if somehow candidate_actions was not empty but groups are, use original candidates up to limit
+                actions_to_simulate = candidate_actions[:self.simulation_limit]
+            else:
+                for _ in range(self.simulation_limit):
+                    # Uniformly select a rule index from those that have actions
+                    selected_rule_idx = self.rng.choice(available_rule_indices)
+                    
+                    # Uniformly select an action from that rule's list of actions
+                    selected_action = self.rng.choice(grouped_by_rule[selected_rule_idx])
+                    actions_to_simulate.append(selected_action)
+            
+            logger.debug(f"Selected {len(actions_to_simulate)} actions for simulation using rule-first uniform sampling.")
 
         simulated_results = []  # List of (action, score)
         has_type_error = False  # Keep track of type errors during scoring
@@ -757,7 +808,22 @@ class InterestingnessGuidedPolicy(Policy):
             logger.warning("No candidate actions available for fallback.")
             return None # No actions simulated successfully and no candidates to fall back on
         else:
-            logger.info(f"Simulated {len(simulated_results)} actions successfully.")
+            logger.info(f"Successfully simulated {len(simulated_results)} actions. Scores:")
+            for sim_action, sim_score in simulated_results:
+                rule_name_log = "Unknown Rule"
+                if sim_action.rule_idx < len(self.rules):
+                    rule_name_log = self.rules[sim_action.rule_idx].name
+                
+                input_node_names_log = []
+                for node_id_log in sim_action.input_nodes:
+                    try:
+                        entity_log = graph.nodes[node_id_log]['entity']
+                        input_node_names_log.append(entity_log.name if hasattr(entity_log, 'name') else node_id_log)
+                    except KeyError:
+                        input_node_names_log.append(f"{node_id_log} (not found in graph)")
+                
+                logger.info(f"  - Rule: '{rule_name_log}', Inputs: {input_node_names_log}, Simulated Score: {sim_score:.4f}")
+
         # Sample an action probabilistically based on scores
         actions, scores = zip(*simulated_results)
         scores_np = np.array(scores, dtype=float) # Ensure float numpy array
@@ -825,6 +891,7 @@ class InterestingnessGuidedPolicy(Policy):
         Returns:
             A selected ValidAction or None if no valid actions
         """
+        logger.info(f"Using 'RULE_BASED_RANDOM' action selection strategy.")
         # Group actions by rule
         valid_actions_by_rule = defaultdict(list)
         for action in candidate_actions:

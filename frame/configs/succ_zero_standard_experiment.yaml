@@ -12,7 +12,7 @@ defaults:
 experiment:
   name: "succ_zero_standard_experiment"
   description: "Discover mathematical concepts starting from just successor and zero using standard policy"
-  max_steps: 80
+  max_steps: 1000
 
 # Policy configuration override
 policy:
@@ -20,15 +20,16 @@ policy:
   type: interestingness_guided
   params:
     concept_selection: INTERESTINGNESS
-    top_k_concepts: 5
-    temperature: 1.5
-    action_selection: RULE_BASED_RANDOM
+    top_k_concepts: 8
+    temperature: 0.5
+    simulation_limit: 3
+    action_selection: SIMULATE_AND_SCORE # RULE_BASED_RANDOM
     interestingness_function_path: "" #"/home/gtsoukal/Projects/FRAME/frame/interestingness/learning/generated_programs/all_zero.py"
 
 # Logging configuration
 logging:
   level: INFO
-  checkpoint_frequency: 10
+  checkpoint_frequency: 50
 
 # Output settings
 output:

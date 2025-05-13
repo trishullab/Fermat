@@ -111,6 +111,37 @@ def create_one_concept():
     one.add_nonexample((4,))
     return one
 
+def create_two_concept():
+    """Factory function to create the two concept."""
+    two = Concept(
+        name="two",
+        description="The constant two",
+        symbolic_definition=lambda: Succ(Succ(Zero())),
+        computational_implementation=lambda: 2,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=0,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda: Z3Template(
+            """
+            params 0;
+            bounded params 0;
+            ReturnExpr 2;
+            ReturnPred None;
+            """,
+        )
+    )
+    two.add_example((2,))
+    two.add_nonexample((0,))    
+    two.add_nonexample((1,))
+    two.add_nonexample((3,))
+    two.add_nonexample((4,))
+    return two
+
+
 
 def create_addition_concept():
     """Factory function to create the addition concept."""

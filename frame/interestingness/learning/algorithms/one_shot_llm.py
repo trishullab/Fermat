@@ -129,9 +129,9 @@ class OneShotLLMGenerator(BaseInterestingnessGenerator):
             # Create a default config
             class DefaultConfig:
                 def __init__(self):
-                    self.name = "gpt-4o-mini"
-                    self.temperature = 0.7
-                    self.max_tokens = 4000
+                    self.name = "gpt-4o"
+                    self.temperature = 1.0
+                    self.max_tokens = 4096
                     self.system_prompt = "You are a mathematical assistant that specializes in creating interestingness functions."
                     
             return DefaultConfig()
@@ -711,8 +711,8 @@ async def main():
     
     # Create a generator
     generator = OneShotLLMGenerator(
-        model="gpt-4o-mini",
-        temperature=0.7,
+        model="gpt-4o",
+        temperature=1.0,
         logger=logger
     )
     

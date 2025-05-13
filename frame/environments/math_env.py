@@ -316,9 +316,10 @@ class MathEnv(gym.Env):
         info['input_entities'] = action_obj.input_nodes
             
         # Log the rule being attempted
-        logger.info(f"Trying rule: {rule.name}")
-        logger.info(f"  Input entities: {input_entity_names}")
-        logger.info(f"  Parameters: {action_obj.params}")
+        if not is_simulation:
+            logger.info(f"Trying rule: {rule.name}")
+            logger.info(f"  Input entities: {input_entity_names}")
+            logger.info(f"  Parameters: {action_obj.params}")
 
         self.current_step += 1
         done = self.current_step >= self.max_steps
@@ -334,7 +335,8 @@ class MathEnv(gym.Env):
             executor = ThreadPoolExecutor(max_workers=1)
                 
             # Submit the rule application task
-            logger.info(f"Applying rule {rule.name} with timeout of {self.rule_application_timeout} seconds")
+            if not is_simulation:
+                logger.info(f"Applying rule {rule.name} with timeout of {self.rule_application_timeout} seconds")
             future = executor.submit(rule.apply, *input_entities, **action_obj.params)
                 
             # Wait for the result with timeout
@@ -343,10 +345,11 @@ class MathEnv(gym.Env):
 
                 # Log execution time
                 execution_time = time.time() - start_time
-                logger.info(f"Rule {rule.name} completed in {execution_time:.3f} seconds")
+                if not is_simulation:
+                    logger.info(f"Rule {rule.name} completed in {execution_time:.3f} seconds")
 
                 # TODO(George; 5/3): Log the new entity examples and nonexamples for debugging purposes.
-                if not isinstance(new_entity, Conjecture):
+                if not isinstance(new_entity, Conjecture) and not is_simulation:
                     logger.info(f"New entity examples: {[ex.value for ex in new_entity.get_examples()]}")
                     logger.info(f"New entity nonexamples: {[ex.value for ex in new_entity.get_nonexamples()]}")
 
@@ -359,7 +362,7 @@ class MathEnv(gym.Env):
                 assert isinstance(new_entity, Entity)
                 skip_z3 = False # Flag to skip Z3 block if cache hit
 
-                if self.use_z3_prover: # Check if Z3 proving is enabled
+                if self.use_z3_prover and not is_simulation: # Check if Z3 proving is enabled
                     # --- Check Proof Cache before Z3 Call --- 
                     if isinstance(new_entity, Conjecture) and self.episodic_cache:
                         cached_status = self.episodic_cache.get_proof_status(new_entity.name)
@@ -558,7 +561,7 @@ class MathEnv(gym.Env):
                             # --- End Cache Check --- 
 
                             # --- Proceed with Z3 Search if Still Needed --- 
-                            if needs_example or needs_nonexample:
+                            if (needs_example or needs_nonexample) and not is_simulation:
                                 logger.info(f"Concept '{current_entity_in_node.name}' still lacks examples/nonexamples after cache check. Attempting Z3 search (timeout: {self.z3_example_search_timeout}s)...")
                                 try:
                                     # Note(George; 5/4): Works for Nat types right, would need to change for other types.
@@ -595,6 +598,8 @@ class MathEnv(gym.Env):
                                                 )
                                                 if not found_nonexample:
                                                     logger.warning(f"Failed to find Z3 non-example for '{current_entity_in_node.name}'.")
+                                                else:
+                                                    logger.warning(f"Concept '{current_entity_in_node.name}' has Z3 translation but no suitable 'check_example' method found in Z3 program.")
                                         else:
                                             logger.warning(f"Concept '{current_entity_in_node.name}' has Z3 translation but no suitable 'check_example' method found in Z3 program.")
                                 except Exception as search_setup_err:
@@ -602,15 +607,16 @@ class MathEnv(gym.Env):
                     # --- End Z3-Based Example Finding ---
 
                     # --- Name Override Check ---
-                    override_name = self._check_name_override(current_entity_in_node) # Check the entity now in the node
-                    has_override = False
-                    if override_name:
-                        logger.info(f"Applying name override: {current_entity_in_node.name} -> {override_name}")
-                        # Update the name *in the node's entity object*
-                        self.graph.nodes[new_entity_id]['entity'].name = override_name
-                        has_override = True
-                        reward = 1.0 # Reward for ground truth
-                        self.graph.nodes[new_entity_id]['has_manual_override'] = True
+                    if not is_simulation:
+                        override_name = self._check_name_override(current_entity_in_node) # Check the entity now in the node
+                        has_override = False
+                        if override_name:
+                            logger.info(f"Applying name override: {current_entity_in_node.name} -> {override_name}")
+                            # Update the name *in the node's entity object*
+                            self.graph.nodes[new_entity_id]['entity'].name = override_name
+                            has_override = True
+                            reward = 1.0 # Reward for ground truth
+                            self.graph.nodes[new_entity_id]['has_manual_override'] = True
                     # --- End Name Override Check ---
 
 
@@ -654,7 +660,7 @@ class MathEnv(gym.Env):
                 info['rule_applied'] = rule.name
                     
                 # Log the number of valid actions after the step if enumeration is enabled
-                if self.enumerate_actions:
+                if self.enumerate_actions and not is_simulation:
                     logger.info(f"Valid actions after step: {len(self.valid_actions)}")
                     
                 # Make sure we safely shutdown the executor

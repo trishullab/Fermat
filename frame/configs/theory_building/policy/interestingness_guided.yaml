@@ -20,7 +20,7 @@ params:
   top_k_concepts: 10
   
   # Temperature for sampling (higher = more uniform)
-  temperature: 1.5
+  temperature: 0.5
   
   # Use HR interestingness function from file by default
   interestingness_function_path: "frame/interestingness/learning/generated_programs/hr_weighted.py"

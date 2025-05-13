@@ -80,8 +80,8 @@ class LLMCaller:
         self,
         conversation_id: str,
         prompt: str,
-        model: str = "gpt-4o-mini",
-        temperature: float = 0.7,
+        model: str = "gpt-4o",
+        temperature: float = 1.0,
         max_tokens: Optional[int] = None,
         system_prompt: Optional[str] = None,
         n: int = 1,
@@ -167,8 +167,8 @@ class LLMCaller:
         final_params = {}
 
         # Start with base defaults or passed arguments
-        final_params['model'] = model if model is not None else "gpt-4o-mini" # Default model
-        final_params['temperature'] = temperature if temperature is not None else 0.7 # Default temp
+        final_params['model'] = model if model is not None else "gpt-4o" # Default model
+        final_params['temperature'] = temperature if temperature is not None else 1.0 # Default temp
         final_params['max_tokens'] = max_tokens # Can be None
         final_params['top_p'] = top_p # Can be None
         final_system_prompt = system_prompt # Can be None

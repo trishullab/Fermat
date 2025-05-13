@@ -5,7 +5,7 @@ defaults:
   - succ_zero_base  # Inherit from base
   - _self_  # Allow this config to override base values
   - theory_building/policy: biased_random  # Using the biased random policy
-  - override theory_building/initial_state: arithmetic_basic
+  # - override theory_building/initial_state: arithmetic_basic
   - override hydra/job_logging: default
   - override hydra/hydra_logging: default
 

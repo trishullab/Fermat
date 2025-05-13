@@ -10,8 +10,8 @@ cd "$(dirname "$0")/.."
 python -m frame.theory_builder \
   --config-name biased_policy_experiment \
   experiment.num_episodes=1 \
-  experiment.max_steps=150 \
-  experiment.episode_timeout_seconds=60 \
+  experiment.max_steps=200 \
+  experiment.episode_timeout_seconds=90 \
   experiment.num_workers=1 \
   z3_usage.use_z3_prover=true \
   z3_usage.use_z3_example_search=true \
