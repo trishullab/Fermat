@@ -534,6 +534,7 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
     # if isinstance(cfg_dict, str):
     #     cfg_dict = OmegaConf.create(cfg_dict)
     
+    save_visualizations = True
     try:
         # Setup directories and logging for this episode
         episode_dirs = setup_episode_directories(base_output_dir, episode_num)
@@ -768,7 +769,17 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                     episode_logger.error(f"Failed to save episode graph: {e}", exc_info=True)
                     final_graph_path = None # Set to None if saving failed
             else: # worker_internally_timed_out is True
-                episode_logger.warning("Internal worker timeout reached. Skipping final graph SAVE.")
+                # Save final graph for this episode (only if not timed out)
+                timestamp = get_timestamp()
+                final_graph_path = os.path.join(episode_dirs['graphs_dir'], f"final_graph_{timestamp}.pkl")
+                try:
+                    episode_logger.info("Timed out. Attempting to save final graph...")
+                    graph.save(final_graph_path)
+                    episode_logger.info(f"Episode graph saved to {final_graph_path}")
+                except Exception as e:
+                    episode_logger.error(f"Failed to save episode graph: {e}", exc_info=True)
+                    final_graph_path = None # Set to None if saving failed
+                # episode_logger.warning("Internal worker timeout reached. Skipping final graph SAVE.")
 
             # --- Visualization --- 
             attempt_visualization = False # Flag to determine if we should try to visualize
@@ -780,7 +791,7 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                     else:
                         episode_logger.info(f"Skipping visualizations (normal completion) - episode steps ({step}) exceeded threshold ({visualization_step_threshold})")
                 else: # Worker internally timed out
-                    if step <= 150:
+                    if step <= 500:
                         episode_logger.info(f"Internal worker timeout occurred, but step count ({step}) <= 150. Attempting visualization.")
                         attempt_visualization = True
                     else:

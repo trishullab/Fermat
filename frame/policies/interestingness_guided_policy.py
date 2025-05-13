@@ -456,16 +456,16 @@ class InterestingnessGuidedPolicy(Policy):
         # modify to check among hte list for the params 
         # shared_vars=2, index_to_specialize=1, indices_to_quantify=3, output_to_input_map=1 indices_to_match=3 indices_to_map (forall conjecture) = 3
         candidate_actions = [action for action in candidate_actions
-                             if len(action.params.get('shared_vars', [])) <= 2 and 
+                             if len(action.params.get('shared_vars', [])) <= 1 and 
                                 # len(action.params.get('index_to_specialize', [])) <= 1 and # Note: Erroneous
-                                len(action.params.get('indices_to_quantify', [])) <= 5 and # note this 5 can be optimized to 3 in case when its not a forall *conjecture*
+                                len(action.params.get('indices_to_quantify', [])) <= 2 and # note this 5 can be optimized to 3 in case when its not a forall *conjecture*
                                 len(action.params.get('output_to_input_map', [])) <= 1 and 
-                                len(action.params.get('indices_to_match', [])) <= 3 and 
-                                len(action.params.get('indices_to_map', [])) <= 3]
+                                len(action.params.get('indices_to_match', [])) <= 2 and 
+                                len(action.params.get('indices_to_map', [])) <= 2]
         candidate_actions = [action for action in candidate_actions 
-                             if all(env.graph.nodes[node_id]['entity'].get_input_arity() <= 6 for node_id in action.input_nodes)]
+                             if all(env.graph.nodes[node_id]['entity'].get_input_arity() <= 3 for node_id in action.input_nodes)]
         candidate_actions = [action for action in candidate_actions 
-                             if all(env.graph.construction_depth(node_id) < 20 for node_id in action.input_nodes)]
+                             if all(env.graph.construction_depth(node_id) < 15 for node_id in action.input_nodes)]
 
         if not candidate_actions:
             logger.info("No new valid actions found from sampled concepts.")
@@ -844,9 +844,41 @@ class InterestingnessGuidedPolicy(Policy):
         
         # Get all rule names
         rule_names = list(valid_actions_by_rule.keys())
-        
-        # Sample a random rule and then a random action from that rule
-        selected_rule_name = rule_names[self.rng.randint(0, len(rule_names))]
+        # Define individual probabilities for preferred rules
+        rule_preferences = {
+            "compose": 0.12,  # 30% chance for "compose"
+            "exists": 0.12    # 30% chance for "exists"
+        }
+
+        # Find which preferred rules are actually available
+        available_preferred = [rule for rule in rule_preferences if rule in rule_names]
+        total_preferred_prob = sum(rule_preferences[rule] for rule in available_preferred)
+
+        # Calculate remaining probability for other rules
+        remaining_prob = 1.0 - total_preferred_prob
+        num_other_rules = len(rule_names) - len(available_preferred)
+
+        # Handle edge cases
+        if num_other_rules <= 0:  # All rules are preferred rules
+            probabilities = [rule_preferences.get(rule, 0) for rule in rule_names]
+            # Normalize to ensure sum is 1
+            probabilities = np.array(probabilities) / sum(probabilities)
+        else:
+            # Calculate probabilities for each rule
+            probabilities = []
+            for rule in rule_names:
+                if rule in available_preferred:
+                    probabilities.append(rule_preferences[rule])
+                else:
+                    # Distribute remaining probability evenly
+                    probabilities.append(remaining_prob / num_other_rules)
+
+        # Ensure probabilities sum to exactly 1 (to avoid floating point rounding issues)
+        probabilities = np.array(probabilities) / sum(probabilities)
+
+        # Sample a random rule based on the probabilities
+        selected_rule_index = self.rng.choice(len(rule_names), p=probabilities)
+        selected_rule_name = rule_names[selected_rule_index]
         rule_actions = valid_actions_by_rule[selected_rule_name]
         selected_action = rule_actions[self.rng.randint(0, len(rule_actions))]
         
