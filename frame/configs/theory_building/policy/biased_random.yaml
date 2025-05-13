@@ -1,0 +1,5 @@
+# Configuration for the biased random policy
+
+_target_: frame.policies.biased_random_policy.BiasedRandomPolicy
+type: biased_random
+params: {}
