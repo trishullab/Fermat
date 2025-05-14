@@ -33,7 +33,7 @@ prompt_yaml_path: ${hydra:runtime.cwd}/frame/configs/prompts/interestingness_pro
 # FRAME Evaluation Settings (used by TheoryBuilderSandbox)
 # NOTE: base_theory_builder_config is now expected via command-line override or parent config
 # tb_config_path: ??? # REQUIRED: Set via command line: python -m frame.funsearch.main tb_config_path=/path/to/your/tb_config.yaml
-tb_config_path: "${hydra:runtime.cwd}/frame/configs/succ_zero_generate_interestingness_funsearch.yaml" # Provide the default (which is the generate_interestingness exp)
+tb_config_path: "${hydra:runtime.cwd}/frame/configs/funsearch-test_succ_zero.yaml" # Provide the default (which is the generate_interestingness exp)
 frame: 
   evaluation_episodes_M: 1 # Reduced episodes count (M)
   evaluation_timeout_seconds: 15 # Reduced timeout to 5 minutes
@@ -54,12 +54,12 @@ evaluations_dir: "${hydra:runtime.output_dir}/evaluations"
 initial_state: "${hydra:runtime.cwd}/frame/configs/theory_building/initial_state/succ_zero_eq.yaml"
 
 # Iterations of the Funsearch sampling loop
-iterations: 2
+iterations: 4
 
 # --- FunSearch Abstraction Settings ---
 abstraction:
   enabled: true                      # Master switch: set to false to disable the entire abstraction mechanism
-  frequency: 2                       # Run the abstraction step every N main FunSearch iterations (low for testing).
+  frequency: 1                      # Run the abstraction step every N main FunSearch iterations (low for testing).
   programs_to_sample: 2              # How many top programs to analyze (low for testing).
   max_abstractions_per_step: 2       # Target new abstractions per step (low for testing).
   # Optional LLM override block for abstraction task

@@ -4,6 +4,7 @@ from typing import Optional, List, Dict
 import logging
 import textwrap
 import random # Add random import
+import ast # Add ast import
 
 logger = logging.getLogger(__name__)
 
@@ -15,10 +16,42 @@ class Abstraction:
     description: str  # Concise natural language docstring from LLM
     code: str         # Full Python code definition of the function, including 'def' line
 
+    def get_code_without_docstring(self) -> str:
+        """
+        Returns the function's code without its docstring.
+        If parsing fails or no docstring is found, returns the original code.
+        """
+        try:
+            tree = ast.parse(self.code)
+            if not tree.body or not isinstance(tree.body[0], ast.FunctionDef):
+                # Not a function definition at the top level, return original code
+                return self.code
+
+            func_def_node = tree.body[0]
+
+            # Check if the first statement in the function body is a docstring
+            if (func_def_node.body and 
+                isinstance(func_def_node.body[0], ast.Expr) and
+                isinstance(func_def_node.body[0].value, ast.Constant) and
+                isinstance(func_def_node.body[0].value.value, str)):
+                # Remove the docstring node
+                func_def_node.body = func_def_node.body[1:]
+            
+            return ast.unparse(tree)
+        except SyntaxError:
+            # If parsing fails, return the original code as a fallback
+            logger.warning(f"Could not parse code for abstraction '{self.name}' to remove docstring. Returning original code.")
+            return self.code
+        except Exception as e:
+            logger.error(f"Unexpected error removing docstring for abstraction '{self.name}': {e}. Returning original code.")
+            return self.code
+
 class AbstractionLibrary:
     """Manages a collection of learned Abstraction objects for a single island."""
-    def __init__(self):
+    def __init__(self, max_prompt_chars: int = 32768): # Approx 8000 tokens
         self._abstractions: Dict[str, Abstraction] = {} # name -> Abstraction
+        self._max_prompt_chars = max_prompt_chars
+        logger.info(f"AbstractionLibrary initialized with max_prompt_chars: {self._max_prompt_chars}")
 
     def add_abstraction(self, abstraction: Abstraction) -> bool:
         """Adds a new abstraction to the library. Returns True if added, False otherwise."""
@@ -49,38 +82,57 @@ class AbstractionLibrary:
         return len(self._abstractions)
 
     def format_for_sampler_prompt(self) -> str:
-        """Generates a formatted string list of available abstractions for the Sampler's system prompt."""
+        """
+        Generates a formatted string of available abstractions for the Sampler's system prompt.
+        Includes full function definitions without docstrings.
+        Prunes abstractions if the total character count exceeds _max_prompt_chars.
+        Leaves a buffer of ~1000 chars (approx 250 tokens) for the rest of the prompt and response.
+        """
         if not self._abstractions:
             return "  (No abstraction functions available in this island yet.)"
+
+        prompt_buffer = 4096 # Characters to leave for the rest of the prompt and expected output
+        effective_max_chars = self._max_prompt_chars - prompt_buffer
+
+        header = "**Available Abstraction Functions (Implementations):**\n"
+        current_chars = len(header)
         
-        prompt_lines = ["**Available Abstraction Functions:**"]
+        selected_abstractions_code = []
         
-        abstractions_list = list(self._abstractions.values()) # Get a list of abstractions
-        num_abstractions = len(abstractions_list)
-        
-        indices_to_show_code = []
-        if num_abstractions > 0:
-            # Determine how many to pick (up to 2)
-            k = min(num_abstractions, 2)
-            indices_to_show_code = random.sample(range(num_abstractions), k)
-            
-        # Sort alphabetically for consistent prompt appearance (after random selection)
-        # We sort the original list, then iterate with original indices
-        sorted_abstractions_with_original_indices = sorted(
-            [(i, abs_obj) for i, abs_obj in enumerate(abstractions_list)], 
-            key=lambda x: x[1].name
+        # Sort abstractions: shorter ones first, then alphabetically by name for tie-breaking
+        # This way, we prioritize including more, smaller abstractions if space is limited.
+        sorted_abstractions = sorted(
+            self._abstractions.values(),
+            key=lambda abs_obj: (len(abs_obj.get_code_without_docstring()), abs_obj.name)
         )
 
-        for original_idx, abs_obj in sorted_abstractions_with_original_indices:
-            base_info = f"- `{abs_obj.name}{abs_obj.signature}`: {abs_obj.description}"
-            if original_idx in indices_to_show_code:
-                prompt_lines.append(base_info)
-                prompt_lines.append("  ```python")
-                prompt_lines.append(textwrap.indent(abs_obj.code, '  '))
-                prompt_lines.append("  ```")
+        for abs_obj in sorted_abstractions:
+            code_without_docstring = abs_obj.get_code_without_docstring()
+            # Format: def name(args) -> ret:\n  implementation...
+            # The get_code_without_docstring should already provide this structure.
+            # We just need to ensure it's clean.
+            
+            # Estimate additional characters: code length + formatting (e.g., two newlines)
+            # No longer adding "```python" and "```" for each one, just concatenating defs.
+            code_block_to_add = code_without_docstring + "\n\n" # Add two newlines as separator
+            cost = len(code_block_to_add)
+
+            if current_chars + cost <= effective_max_chars:
+                selected_abstractions_code.append(code_block_to_add)
+                current_chars += cost
             else:
-                prompt_lines.append(base_info)
-        return "\n".join(prompt_lines)
+                logger.info(f"Reached character limit ({effective_max_chars} for abstractions). Pruning remaining {len(sorted_abstractions) - len(selected_abstractions_code)} abstractions for prompt.")
+                break
+        
+        if not selected_abstractions_code:
+            # This might happen if even the header + buffer exceeds max_prompt_chars,
+            # or if the very first abstraction is too large.
+            logger.warning("No abstractions could be formatted within the character limit for the prompt.")
+            return "  (No abstraction functions could be included due to token limits.)"
+
+        final_prompt_str = header + "".join(selected_abstractions_code)
+        logger.info(f"Formatted abstractions for prompt. Total chars: {current_chars} (limit for section: {effective_max_chars}). Abstractions included: {len(selected_abstractions_code)}/{len(self._abstractions)}")
+        return final_prompt_str
 
     def generate_definitions_for_sandbox(self) -> str:
         """Generates a string containing Python code definitions for all abstractions.

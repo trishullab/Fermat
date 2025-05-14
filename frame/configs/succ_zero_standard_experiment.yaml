@@ -20,7 +20,7 @@ policy:
   type: interestingness_guided
   params:
     concept_selection: INTERESTINGNESS
-    top_k_concepts: 8
+    top_k_concepts: 4
     temperature: 0.5
     simulation_limit: 3
     action_selection: SIMULATE_AND_SCORE # RULE_BASED_RANDOM

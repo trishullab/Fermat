@@ -83,7 +83,7 @@ class FunSearchManager:
             format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
             handlers=[
                 logging.FileHandler(log_file),
-                logging.StreamHandler(sys.stdout)
+                # logging.StreamHandler(sys.stdout) # Removed to prevent logging to stdout
             ]
         )
         
@@ -325,7 +325,8 @@ class FunSearchManager:
             "num_islands": self.cfg.programs_database.num_islands,
             "reset_period": self.cfg.programs_database.reset_period,
             "cluster_sampling_temperature_init": self.cfg.programs_database.cluster_sampling_temperature_init,
-            "cluster_sampling_temperature_period": self.cfg.programs_database.cluster_sampling_temperature_period
+            "cluster_sampling_temperature_period": self.cfg.programs_database.cluster_sampling_temperature_period,
+            "abstraction_max_prompt_chars": self.cfg.programs_database.get('abstraction_max_prompt_chars', 32768) # Get with a default
         }
         db_config = ProgramsDatabaseConfig(**db_config_dict)
         

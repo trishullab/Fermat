@@ -122,6 +122,7 @@ class InterestingnessGuidedPolicy(Policy):
                  temperature: float = 1.0,
                  # Compatible with Hydra's nested params structure
                  params: Optional[Dict[str, Any]] = None,
+                 max_concept_name_length: int = 2000,
                  **kwargs):
         """
         Initialize the interestingness-guided policy.
@@ -150,6 +151,7 @@ class InterestingnessGuidedPolicy(Policy):
             temperature: Temperature for sampling (higher = more uniform).
             params: Optional dictionary of parameters used with Hydra configs.
                     If provided, parameters from this dict will override direct parameters.
+            max_concept_name_length: Maximum length of concept names for filtering
             **kwargs: Additional parameters.
             
         Raises:
@@ -178,12 +180,14 @@ class InterestingnessGuidedPolicy(Policy):
                 action_selection_params = params['action_selection_params']
             if 'temperature' in params:
                 temperature = params['temperature']
+            if 'max_concept_name_length' in params:
+                max_concept_name_length = params['max_concept_name_length']
                 
             # Merge any additional params into kwargs
             for k, v in params.items():
                 if k not in ('concept_selection', 'interestingness_scorer', 'interestingness_function_path',
                              'top_k_concepts', 'action_selection', 'action_selection_params', 
-                             'temperature'):
+                             'temperature', 'max_concept_name_length'):
                     kwargs[k] = v
             logger.info(f"top_k_concepts: {top_k_concepts}")
             logger.info(f"temperature: {temperature}")
@@ -209,6 +213,7 @@ class InterestingnessGuidedPolicy(Policy):
         
         # Set temperature
         self.temperature = temperature
+        self.max_concept_name_length = max_concept_name_length
         
         # Set action selection strategy
         self.action_selection = action_selection
@@ -263,6 +268,15 @@ class InterestingnessGuidedPolicy(Policy):
         # Initialize action history
         self.action_history = []
     
+    def _get_concept_display_name(self, concept_id: str, graph: KnowledgeGraph) -> str:
+        """Gets the display name of a concept (name attribute or ID), raises KeyError if not found."""
+        if concept_id not in graph.nodes:
+            raise KeyError(f"Concept ID '{concept_id}' not found in the graph when trying to get its display name.")
+        
+        entity_data = graph.nodes[concept_id]
+
+        return entity_data['entity'].name # Fallback to ID if no name attribute or name is empty
+
     def _load_function_from_file(self, file_path: str) -> Callable[[str, KnowledgeGraph], float]:
         """
         Load an interestingness function from a Python file.
@@ -417,16 +431,36 @@ class InterestingnessGuidedPolicy(Policy):
             return None
         
         # 1. Sample interesting concepts based on the selected strategy
-        all_concepts = graph.get_all_concepts()
-        if not all_concepts:
+        all_concepts_in_graph = graph.get_all_concepts()
+        if not all_concepts_in_graph:
             logger.info("No concepts in the graph.")
             return None
+
+        # Filter concepts by name length before sampling
+        pre_filtered_concepts = []
+        for concept_id in all_concepts_in_graph:
+            try:
+                display_name = self._get_concept_display_name(concept_id, graph)
+                if len(display_name) <= self.max_concept_name_length:
+                    pre_filtered_concepts.append(concept_id)
+                else:
+                    logger.debug(f"Concept '{display_name}' (ID: {concept_id}) excluded due to name length: {len(display_name)} > {self.max_concept_name_length}")
+            except KeyError as e:
+                # This error is now raised by _get_concept_display_name if ID not in graph
+                logger.error(f"Error getting display name for concept ID '{concept_id}': {e}. This concept will be excluded.")
+                # Optionally re-raise if this should halt the process: raise
         
-        # Sample concepts using the selected strategy
+        if not pre_filtered_concepts:
+            logger.warning("No concepts remaining after filtering by name length.")
+            return None
+        
+        logger.info(f"Filtered {len(all_concepts_in_graph) - len(pre_filtered_concepts)} concepts due to name length. {len(pre_filtered_concepts)} concepts remaining for sampling.")
+
+        # Sample concepts using the selected strategy from the pre_filtered_concepts
         try:
-            sampled_concepts_ids, sampled_concepts_scores = self._sample_concepts(graph, all_concepts)
+            sampled_concepts_ids, sampled_concepts_scores = self._sample_concepts(graph, pre_filtered_concepts)
             if not sampled_concepts_ids:
-                logger.info("Could not sample any interesting concepts.")
+                logger.info("Could not sample any interesting concepts from the pre-filtered list.")
                 return None
             else:
                 # Log the sampled concepts and their scores
@@ -487,8 +521,13 @@ class InterestingnessGuidedPolicy(Policy):
         # 4. Select an action based on the configured strategy
         try:
             if self.action_selection == ActionSelectionStrategy.SIMULATE_AND_SCORE:
-                return self._select_action_by_simulation(env, candidate_actions)
-            
+                returned_action = self._select_action_by_simulation(env, candidate_actions)
+                if returned_action is not None:
+                    # logger.info(f"Selected action: {returned_action}")
+                    return returned_action
+                else:
+                    # sample random action
+                    return candidate_actions[self.rng.randint(0, len(candidate_actions))]
             elif self.action_selection == ActionSelectionStrategy.RULE_BASED_RANDOM:
                 return self._select_action_by_rule_random(env, candidate_actions)
             

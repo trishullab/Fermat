@@ -87,6 +87,7 @@ funsearch_system_prompt: |
   - Enclose the entire function definition within a single markdown code block like this:
   - If you use any of the primitives or abstractions, make sure you use them correctly by supplying the proper arguments. 
   - Try not to rely on the abstractions alone - use them in a compositional way, where you also implement some of the logic yourself (passing interesting arguments to the abstractions counts).
+  - If an abstraction has a function which does something similar to what you want to do, but not exactly, you can just implement the logic yourself.
   - Try not to copy the examples exactly, but rather use them as inspiration to create a new, better, function that *can* be similar.
   - You do not have to use all primitives, and you do not have to make extremely complex functions if you don't think it necessary.
   - Watch out for potential division by zero errors.

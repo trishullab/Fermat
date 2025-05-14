@@ -20,10 +20,10 @@ policy:
   params:
     concept_selection: INTERESTINGNESS
     action_selection: SIMULATE_AND_SCORE
-    top_k_concepts: 5
+    top_k_concepts: 4
     temperature: 1.0
     action_selection_params:
-      simulation_limit: 20
+      simulation_limit: 3
     # The interestingness_function_path is provided as a command line argument
 
 # Environment variables

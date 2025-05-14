@@ -110,9 +110,10 @@ class ProgramsDatabase:
         [None] * config.num_islands)
 
     # Abstraction libraries, one per island
-    self._abstraction_libraries: Dict[int, AbstractionLibrary] = {
-        island_id: AbstractionLibrary() for island_id in range(config.num_islands)
-    }
+    self._abstraction_libraries: Dict[int, AbstractionLibrary] = {}
+    for island_id in range(config.num_islands):
+      # Pass the configured max_prompt_chars to the AbstractionLibrary constructor
+      self._abstraction_libraries[island_id] = AbstractionLibrary(max_prompt_chars=config.abstraction_max_prompt_chars)
 
     self._last_reset_time: float = time.time()
 
@@ -192,13 +193,18 @@ class ProgramsDatabase:
     return top_programs # List of (score, Function) tuples
 
   def update_abstraction_library(self, island_id: int, new_abstractions: List[Abstraction]):
-    """Adds new abstractions to the specified island's library."""
-    if not (0 <= island_id < len(self._abstraction_libraries)):
-        logger.error(f"Cannot update library for invalid island_id {island_id}.")
-        return
+    """Updates the abstraction library for a given island with new abstractions."""
+    if not (0 <= island_id < self._config.num_islands):
+      logger.error(f"Invalid island_id {island_id} for updating abstraction library.")
+      return
+
+    # Create a new library for the island if it doesn't exist.
+    if island_id not in self._abstraction_libraries:
+      logger.warning(f"Abstraction library for island {island_id} not found during update. Creating one now.")
+      self._abstraction_libraries[island_id] = AbstractionLibrary(max_prompt_chars=self._config.abstraction_max_prompt_chars)
     
     library = self._abstraction_libraries[island_id]
-    count = 0
+    added_count = 0
     for abstraction in new_abstractions:
         original_name = abstraction.name
         version_counter = 1
@@ -230,9 +236,9 @@ class ProgramsDatabase:
         
         # Add the (potentially renamed) abstraction to the library object
         if library.add_abstraction(abstraction):
-            count += 1
+            added_count += 1
                 
-    logger.info(f"Added {count} new/renamed abstractions to library for island {island_id}.")
+    logger.info(f"Added {added_count} new/renamed abstractions to library for island {island_id}.")
 
   def get_abstraction_library_content(self, island_id: int, include_imports: bool = True) -> Optional[str]:
       """Gets the abstraction library content as a string for the specified island.
@@ -244,17 +250,15 @@ class ProgramsDatabase:
       Returns:
           The file content string, or None if the island_id is invalid or library not found.
       """
-      if not (0 <= island_id < len(self._abstraction_libraries)):
-          logger.error(f"Invalid island_id {island_id} requested for library content.")
-          return None
+      if island_id is None or island_id not in self._abstraction_libraries:
+        logger.warning(f"Cannot get abstraction library content: Island ID {island_id} is invalid or library not found.")
+        # Return a default (empty or with minimal necessary imports if sandbox expects a file)
+        # For now, just return an empty string if library not found.
+        # Create a temporary empty library to get default imports if needed.
+        temp_lib = AbstractionLibrary(max_prompt_chars=self._config.abstraction_max_prompt_chars) # Use configured default
+        return temp_lib.get_definitions_file_content(include_imports=include_imports)
       
-      library = self._abstraction_libraries.get(island_id)
-      if library is None:
-          # This shouldn't happen if initialized correctly
-          logger.error(f"Abstraction library not found for island {island_id}.")
-          return None 
-          
-      return library.get_definitions_file_content(include_imports=include_imports)
+      return self._abstraction_libraries[island_id].get_definitions_file_content(include_imports=include_imports)
 
   def reset_islands(self) -> None:
     """Resets the weaker half of islands."""

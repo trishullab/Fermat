@@ -4,7 +4,7 @@
 defaults:
   - theory_building/production_rules: default  # Use all available rules
   - theory_building/interestingness: default  # Use default interestingness measures
-  - theory_building/initial_state: succ_zero_eq # Default initial state
+  - theory_building/initial_state: arithmetic_basic # Default initial state
   # Note(George; 4/25): This is the initial state that will be used, can be subbed out for: succ_zero, succ_zero_eq and arithmetic_basic
   - interestingness: default  # Use default HR interestingness functions
   - _self_
@@ -55,12 +55,12 @@ output_directory: "${hydra:runtime.output_dir}"
 evaluations_dir: "${hydra:runtime.output_dir}/evaluations"
 
 # Iterations of the Funsearch sampling loop
-iterations: 128
+iterations: 100
 
 # --- FunSearch Abstraction Settings ---
 abstraction:
   enabled: true                      # Master switch: set to false to disable the entire abstraction mechanism
-  frequency: 4                       # Run the abstraction step every N main FunSearch iterations (low for testing).
+  frequency: 8                       # Run the abstraction step every N main FunSearch iterations (low for testing).
   programs_to_sample: 3              # How many top programs to analyze (low for testing).
   max_abstractions_per_step: 2       # Target new abstractions per step (low for testing).
   # Optional LLM override block for abstraction task

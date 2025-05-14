@@ -1,5 +1,5 @@
 abstraction_user_prompt_template: |
-  Some abstractions we've already identified are:
+  Below are the abstraction functions already identified and their implementations. Pay close attention to their existing code to avoid creating duplicates. However, you *can* create new abstractions that are thoughtful generalizations or combinations of ideas from these existing abstractions or from the program examples further below, provided the new abstraction is distinct and useful.
   {current_abstractions}
 
   **Output Format:**
@@ -13,21 +13,20 @@ abstraction_user_prompt_template: |
   ```
 
   Do not return more than {max_abstractions} abstractions. If you do not believe there are any useful abstractions, return an empty list. 
-  Do not return any abstractions which are just the calculate_interestingness function themselves. Do not return any abstractions which do error-handling, or anything else unrelated to calculation ofthe interestingness.
-  Keep the documentation concise, explain the arguments and if the function outputs more than a float value (like a dictionary), explain what it returns in a condensed manner.
-  Do not name any abstractions you make the same name as any of the abstractions already provided, and do not name it `calculate_interestingness`
+  Do not return any abstractions which are just the calculate_interestingness function themselves. Do not return any abstractions which do error-handling, or anything else unrelated to calculation of the interestingness.
+  Keep the documentation concise. Do not name any abstractions you make the same name as any of the abstractions already provided, and do not name it `calculate_interestingness`.
+  You can make abstractions which are improvements over other abstractions, if you think they are useful and distinct or more general. If you make an improvement abstraction, add "_vn" for some n to the end of the name to ensure a distinct name.
   Importantly, please do not make abstractions which seem to do things already handled by other abstractions! Do not "abstract" the abstractions themselves, and do not make an entire given program an abstraction, you can and should do smaller subroutines.
   Make sure the abstractions you generate are syntactically correct and do not call variables which don't exist. The abstractions you choose do not have to be common to many of the given functions, they should just abstract out useful operations which are not already handled by other abstractions.
-  You can compose abstractions if you think it makes sense to do so, but importantly, make sure to keep the abstractions *general* - do not hard-code values when they could be passed as arguments, for instance.
-  Keep in mind the examples in general of an entity will be a tuple of ints. YOU MUST PROVIDE THE IMPLEMENTATION OF THE ABSTRACTIONS YOU RETURN!
-  Also, make the description you provide a clear description of what operation is carried out in the implementation, for example if a measure involves a logarithm operation to implement a penalty, mention that in the description.
-  
-  Here are the functions you are given:
+  You can compose abstractions if you think it makes sense to do so, but importantly, make sure to keep the abstractions *general* - do not hard-code values which could be passed as arguments, for instance. YOU MUST PROVIDE THE IMPLEMENTATION OF THE ABSTRACTIONS YOU RETURN!
+  You should prefer making abstractions from functions which have higher scores. 
+
+  Here are the functions (program examples) you are given:
   {program_examples}
 
 abstraction_system_prompt: |
-  You are a helpful assistant that identifies useful abstractions in a set of given functions.
-  You will be given a set of functions used to calculate interestingness. If you believe that there are
+  You are a helpful assistant that identifies useful abstractions/subroutines in a set of given functions.
+  You will be given a set of functions used to calculate interestingness along with a score indicating their value. If you believe that there are
   useful abstractions or subroutines in these functions, you should identify them and return them in a list of
   python code blocks, each representing an abstraction, along with a short description of the abstraction as a docstring. Use your discretion,
   but abstractions can be fairly general.
