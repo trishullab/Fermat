@@ -28,7 +28,7 @@ llm:
   model_name: "gpt-4o" # Less expensive model
   temperature: 1.0
   top_p: 0.95
-  max_tokens: 1000 # Reduced token count
+  max_tokens: 16384 # Reduced token count
   # API key should be set via environment variable OPENAI_API_KEY
 
 # Path to the interestingness prompt YAML file
@@ -41,7 +41,7 @@ tb_config_path: "${hydra:runtime.cwd}/frame/configs/succ_zero_generate_interesti
 frame: 
   evaluation_episodes_M: 64 # Reduced episodes count (M)
   evaluation_timeout_seconds: 120 # Reduced timeout to 5 minutes
-  save_eval_visualizations: true # Flag to enable visualizations during evaluation
+  save_eval_visualizations: false # Flag to enable visualizations during evaluation
 
 # Template/Specification File
 spec_path: "${hydra:runtime.cwd}/frame/funsearch/interestingness_spec.py"

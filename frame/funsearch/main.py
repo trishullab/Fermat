@@ -65,6 +65,7 @@ class FunSearchManager:
         """
         self.cfg = cfg
         self.iteration_rewards_log: List[Tuple[int, float, Optional[str]]] = [] # To store (iteration, reward, best_program_code_at_iteration_end)
+        self.island_progress_log: List[Tuple[int, int, float]] = [] # To store (iteration, island_id, best_score_for_island_at_iteration)
         
         # Store the path to the TheoryBuilder base configuration
         if not hasattr(self.cfg, 'tb_config_path') or not self.cfg.tb_config_path:
@@ -453,7 +454,15 @@ class FunSearchManager:
                 # Run one round of sampling and evaluation (mutation)
                 logger.info("Running Mutation Sampler...")
                 # Sampler uses the latest state of the database (potentially updated by abstraction)
-                self.mutation_sampler.sample(iteration=i) 
+                self.mutation_sampler.sample(iteration=i)
+
+                # --- Populate island_progress_log ---
+                if hasattr(self.programs_db, '_best_score_per_island') and self.programs_db._best_score_per_island:
+                    num_islands_for_log = len(self.programs_db._best_score_per_island)
+                    for island_idx in range(num_islands_for_log):
+                        current_island_score = self.programs_db._best_score_per_island[island_idx]
+                        self.island_progress_log.append((i + 1, island_idx, current_island_score))
+                # --- End populate island_progress_log ---
 
                 # Save the database periodically
                 self.save_database()
@@ -485,6 +494,8 @@ class FunSearchManager:
             self._log_final_abstraction_summary()
             # Log iteration rewards summary
             self._log_iteration_rewards()
+            # Log island progress summary
+            self._log_island_progress_summary()
     
     def _log_iteration_rewards(self):
         """Logs the best reward achieved at the end of each iteration, followed by a simple list of rewards."""
@@ -506,6 +517,67 @@ class FunSearchManager:
         logger.info(str(rewards_only_list))
 
         logger.info("--- End Iteration Rewards Summary ---")
+
+    def _log_island_progress_summary(self):
+        """Logs a summary of the best score achieved by each island at each iteration."""
+        logger.info("--- Island Progress Summary ---") # Simplified title
+        
+        # Part 1: Per-iteration scores (current bests at that iteration)
+        logger.info("--- Per-Iteration Island Best Scores ---")
+        if not self.island_progress_log:
+            logger.info("No island progress recorded for per-iteration view.")
+        else:
+            iterations_logged = sorted(list(set(item[0] for item in self.island_progress_log)))
+            for iteration_num in iterations_logged:
+                logger.info(f"  Iteration {iteration_num}:")
+                iteration_specific_logs = [log for log in self.island_progress_log if log[0] == iteration_num]
+                iteration_specific_logs.sort(key=lambda x: x[1]) 
+                for _, island_id, score in iteration_specific_logs:
+                    score_str = f"{score:.4f}" if isinstance(score, float) and score != float('-inf') else str(score)
+                    logger.info(f"    Island {island_id}: Current Best Score = {score_str}")
+        
+        # Part 2: NEW - Historical best scores per island (list of scores over iterations)
+        logger.info("\n--- Historical Best Scores Per Island (across iterations) ---")
+        if not self.island_progress_log:
+            logger.info("No island progress recorded to show historical scores.")
+        else:
+            try:
+                num_islands = self.cfg.programs_database.num_islands
+                all_island_historical_scores = {island_idx: [] for island_idx in range(num_islands)}
+
+                # Temporary structure to hold (iteration, score) tuples for sorting
+                temp_island_scores_with_iter = {island_idx: [] for island_idx in range(num_islands)}
+
+                for iteration_num, island_id, score in self.island_progress_log:
+                    if 0 <= island_id < num_islands: # Ensure island_id is valid
+                        temp_island_scores_with_iter[island_id].append((iteration_num, score))
+                
+                for island_idx in range(num_islands):
+                    # Sort by iteration number before extracting scores
+                    sorted_scores_for_island = sorted(temp_island_scores_with_iter[island_idx], key=lambda x: x[0])
+                    # Extract just the scores for the list
+                    historical_scores_list = [
+                        f"{s:.4f}" if isinstance(s, float) and s != float('-inf') else str(s) 
+                        for _, s in sorted_scores_for_island
+                    ]
+                    all_island_historical_scores[island_idx] = historical_scores_list
+                    logger.info(f"  Island {island_idx}: Best scores over iterations = {all_island_historical_scores[island_idx]}")
+            except Exception as e:
+                logger.error(f"Error generating historical scores per island: {e}", exc_info=True)
+                logger.info("Could not reliably determine number of islands or process historical data.")
+
+        # Part 3: Final best scores per island (single best score at the end)
+        logger.info("\n--- Final Best Scores Per Island ---")
+        if hasattr(self.programs_db, '_best_score_per_island') and self.programs_db._best_score_per_island:
+            final_best_scores_values = []
+            for island_idx, score in enumerate(self.programs_db._best_score_per_island):
+                score_str = f"{score:.4f}" if isinstance(score, float) and score != float('-inf') else str(score)
+                logger.info(f"  Island {island_idx}: Final Best Score = {score_str}")
+                final_best_scores_values.append(score)
+            logger.info(f"List of final best scores across islands: {[f'{s:.4f}' if isinstance(s, float) and s != float('-inf') else str(s) for s in final_best_scores_values]}")
+        else:
+            logger.info("Could not retrieve final best scores per island from the database.")
+        logger.info("--- End Island Progress Summary ---")
 
     def _get_overall_best_program_info(self) -> Tuple[float, Optional[str], int]:
         """Helper to get current best program's reward, code, and island ID."""
