@@ -298,7 +298,6 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 two_concept = Concept(
                     name="two",
                     description="The natural number 2",
-                    symbolic_definition=lambda: 2,
                     computational_implementation=lambda: 2,
                     example_structure=ExampleStructure(
                         concept_type=ConceptType.CONSTANT,
@@ -360,7 +359,6 @@ def test_math_env_nat_sequence(initial_graph, production_rules):
                 four_concept = Concept(
                     name="four",
                     description="The constant four",
-                    symbolic_definition=lambda: Nat(4),
                     computational_implementation=lambda: 4,
                     example_structure=ExampleStructure(
                         concept_type=ConceptType.FUNCTION,
@@ -1120,7 +1118,6 @@ def test_entity_removal_with_dependencies(initial_graph, production_rules):
     two_concept = Concept(
         name="two",
         description="The natural number 2",
-        symbolic_definition=lambda: 2,
         computational_implementation=lambda: 2,
         example_structure=ExampleStructure(
             concept_type=ConceptType.CONSTANT,

@@ -223,9 +223,6 @@ class SizeRule(ProductionRule):
             new_concept = Concept(
                 name=f"size_of_({concept.name}_indices_{indices_to_quantify})",
                 description=f"Cardinality of the set returned by {concept.name}",
-                symbolic_definition=lambda *args: ConceptApplication(
-                    SetCardinality, ConceptApplication(concept, *args)
-                ),
                 computational_implementation=size_compute,
                 example_structure=ExampleStructure(
                     concept_type=ConceptType.FUNCTION,
@@ -270,26 +267,6 @@ class SizeRule(ProductionRule):
         else:
             default_domain = TupleDomain(tuple(domains))
 
-        def symbolic_definition(*args):
-            # args corresponds to free argument translations.
-            free_args = list(args)
-            full_args = []
-            free_index = 0
-            for i in range(input_arity):
-                if i in indices_to_quantify:
-                    # Insert the corresponding bound variable.
-                    full_args.append(bound_vars[indices_to_quantify.index(i)])
-                else:
-                    full_args.append(free_args[free_index])
-                    free_index += 1
-            pred_expr = ConceptApplication(concept, *full_args)
-            # Build nested lambda abstraction recursively over the bound variables.
-            lam = pred_expr
-            for var in reversed(bound_vars):
-                lam = Lambda(var, lam)
-            set_expr = Set(domain=default_domain, predicate=lam)
-            return ConceptApplication(SetCardinality, set_expr)
-
         # New component types: free argument types plus NUMERIC output.
         new_comp_types = [comp_types[i] for i in free_indices] + [ExampleType.NUMERIC]
 
@@ -298,7 +275,6 @@ class SizeRule(ProductionRule):
             description=(
                 f"Cardinality of the set of values for arguments {indices_to_quantify} satisfying {concept.name}"
             ),
-            symbolic_definition=symbolic_definition,
             computational_implementation=None,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,

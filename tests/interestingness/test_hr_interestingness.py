@@ -159,7 +159,6 @@ def create_simple_test_graph():
     is_negative = Concept(
         name="is_negative",
         description="Represents negative numbers",
-        symbolic_definition=lambda x: x < 0,
         computational_implementation=lambda x: x < 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,

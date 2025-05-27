@@ -300,9 +300,6 @@ class ExistsRule(ProductionRule):
         new_concept = Concept(
             name=f"exists_({concept.name}_indices_{indices_to_quantify})",
             description=f"Existential quantification over {concept.name}",
-            symbolic_definition=lambda *args: self._build_exists_expr(
-                concept, args, indices_to_quantify, is_function
-            ),
             computational_implementation=self._build_computational_impl(
                 concept, indices_to_quantify, is_function
             ),
@@ -452,74 +449,6 @@ class ExistsRule(ProductionRule):
                 # print(f"Successfully added example: {new_value}")
             except Exception as e:
                 print(f"Failed to add example: {str(e)}")
-
-    def _build_exists_expr(
-        self,
-        concept: Concept,
-        args: Tuple[Any, ...],
-        indices_to_quantify: List[int],
-        is_function: bool = False,
-    ) -> Expression:
-        """Build symbolic expression with existential quantifiers.
-
-        For functions f(x1,...,xn) = (y1,...,ym), we have:
-        1. Quantify over some inputs: Creates predicate P(...,y1,...,ym) = ∃xi. f(...,xi,...) = (y1,...,ym)
-
-        For predicates P(x1,...,xn), we have:
-        1. Quantify over some inputs: Creates predicate Q(...) = ∃xi. P(...,xi,...)
-        """
-        if is_function:
-            # For functions, build exists k1,k2,.... f(k1,k2,...) = (y1,...,ym)
-            # First create the inner equality expression
-            inner_args = []
-            arg_idx = 0
-            num_inputs = concept.get_input_arity()
-            num_outputs = len(concept.get_component_types()) - num_inputs
-
-            # Build argument list, using Vars for quantified indices
-            for i in range(num_inputs):
-                if i in indices_to_quantify:
-                    inner_args.append(Var(f"k{i}"))
-                else:
-                    inner_args.append(args[arg_idx])
-                    arg_idx += 1
-
-            # Get output arguments (last num_outputs arguments from args)
-            outputs = args[-num_outputs:]
-
-            # Build equality: f(k1,k2,...) = (y1,...,ym)
-            inner_expr = Equals(
-                ConceptApplication(concept, *inner_args),
-                outputs[0] if num_outputs == 1 else outputs,
-            )
-
-            # Wrap with existential quantifiers
-            expr = inner_expr
-            for i in reversed(indices_to_quantify):
-                expr = Exists(f"k{i}", NatDomain(), expr)
-            return expr
-
-        else:
-            # For predicates, use original logic
-            arg_map = {}
-            arg_idx = 0
-            for i in range(concept.get_input_arity()):
-                if i not in indices_to_quantify:
-                    arg_map[i] = args[arg_idx]
-                    arg_idx += 1
-
-            inner_args = []
-            for i in range(concept.get_input_arity()):
-                if i in indices_to_quantify:
-                    inner_args.append(Var(f"y{i}"))
-                else:
-                    inner_args.append(arg_map[i])
-            inner_expr = ConceptApplication(concept, *inner_args)
-
-            expr = inner_expr
-            for i in reversed(indices_to_quantify):
-                expr = Exists(f"y{i}", NatDomain(), expr)
-            return expr
 
     def _build_computational_impl(
         self,

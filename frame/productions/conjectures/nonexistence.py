@@ -268,7 +268,6 @@ class NonexistenceRule(ProductionRule):
         conjecture = Conjecture(
             name=f"no_({concept.name}{name_suffix})",
             description=f"Conjecture that no inputs to {concept.name} equal {target_concept.name if target_concept else ''}",
-            symbolic_definition=lambda: expr,
             example_structure=concept.examples.example_structure,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
@@ -337,10 +336,6 @@ def create_odd_perfect_concept():
     concept = Concept(
         name="is_odd_perfect",
         description="Tests if a number is both odd and perfect",
-        symbolic_definition=lambda n: And(
-            ConceptApplication(is_odd, n),
-            ConceptApplication(is_perfect, n)
-        ),
         computational_implementation=lambda n:
             is_odd.compute(n) and is_perfect.compute(n),
         example_structure=ExampleStructure(
@@ -365,12 +360,6 @@ def create_prime_square_concept():
     concept = Concept(
         name="is_prime_square",
         description="Tests if a number is both prime and a perfect square",
-        symbolic_definition=lambda n: And(
-            ConceptApplication(is_prime, n),
-            Exists("k", NatDomain(),
-                Equals(n, ConceptApplication(multiplication, Var("k"), Var("k")))
-            )
-        ),
         computational_implementation=lambda n:
             is_prime.compute(n) and int(n ** 0.5) ** 2 == n,
         example_structure=ExampleStructure(
@@ -396,7 +385,6 @@ def create_function_concept():
     concept = Concept(
         name="add_one",
         description="Adds 1 to a number",
-        symbolic_definition=lambda n: ConceptApplication(addition, n, Nat(1)),
         computational_implementation=lambda n: n + 1,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -426,7 +414,6 @@ def create_constant_concept(value, name=None):
     concept = Concept(
         name=name,
         description=f"Constant function that always returns {value}",
-        symbolic_definition=lambda: Nat(value),
         computational_implementation=lambda: value,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -480,9 +467,6 @@ def test_nonexistence():
         print("\nApplying rule to create no_odd_perfect_numbers conjecture...")
         no_odd_perfect = nonexistence.apply(odd_perfect)
         
-        # Show symbolic form
-        print("\nSymbolic form of conjecture:")
-        symbolic_expr = no_odd_perfect.symbolic()
         
     
     # Test 2: No prime square numbers (predicate case)
@@ -505,10 +489,7 @@ def test_nonexistence():
         print("\nApplying rule to create no_prime_squares conjecture...")
         no_prime_squares = nonexistence.apply(prime_square)
         
-        # Show symbolic form
-        print("\nSymbolic form of conjecture:")
-        symbolic_expr = no_prime_squares.symbolic()
-        
+
     
     
     # Test 3: Function case - no number maps to 0 when add_one is applied
@@ -537,10 +518,6 @@ def test_nonexistence():
         print(f"\nApplying rule to create no_add_one_equals_zero conjecture...")
         no_add_one_equals_0 = nonexistence.apply(add_one, zero_concept)
         
-        # Show symbolic form
-        print("\nSymbolic form of conjecture:")
-        symbolic_expr = no_add_one_equals_0.symbolic()
-        
     
         return no_odd_perfect, no_prime_squares, no_add_one_equals_0
     
@@ -558,7 +535,6 @@ if __name__ == "__main__":
     square_concept = Concept(
         name="square_local",
         description="Square a number",
-        symbolic_definition=lambda x: ConceptApplication(multiplication, x, x),
         computational_implementation=lambda x: x * x,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -631,7 +607,6 @@ if __name__ == "__main__":
     less_than_zero_concept = Concept(
         name="less_than_zero",
         description="Tests if a number is less than 0",
-        symbolic_definition=lambda n: Forall(), # placeholder
         computational_implementation=lambda n: n < 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,

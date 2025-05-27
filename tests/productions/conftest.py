@@ -40,7 +40,6 @@ def square():
     concept = Concept(
         name="square",
         description="Square a number",
-        symbolic_definition=lambda x: ConceptApplication(multiplication, x, x),
         computational_implementation=lambda x: x * x,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -71,11 +70,6 @@ def is_square():
     concept = Concept(
         name="is_square",
         description="Test if a number is a perfect square",
-        symbolic_definition=lambda n: Exists(
-            "k",
-            NatDomain(),
-            Equals(n, ConceptApplication(multiplication, Var("k"), Var("k"))),
-        ),
         computational_implementation=lambda n: int(n**0.5) ** 2 == n,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -109,7 +103,6 @@ def is_even():
     concept = Concept(
         name="is_even",
         description="A number divisible by 2",
-        symbolic_definition=lambda n: ConceptApplication(divides, Nat(2), n),
         computational_implementation=lambda n: n % 2 == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -146,7 +139,6 @@ def is_odd():
     concept = Concept(
         name="is_odd",
         description="A number not divisible by 2",
-        symbolic_definition=lambda n: Not(ConceptApplication(divides, Nat(2), n)),
         computational_implementation=lambda n: n % 2 == 1,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -182,9 +174,6 @@ def proper_divisors_count():
     concept = Concept(
         name="proper_divisors_count",
         description="Checks if k is the number of proper divisors of n",
-        symbolic_definition=lambda n, k: Equals(
-            k, SetCardinality(ConceptApplication(proper_divisors, n))
-        ),
         computational_implementation=lambda n: len(proper_divisors.compute(n)),
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -212,18 +201,6 @@ def tau_function_concept():
     concept = Concept(
         name="tau",
         description="The number of divisors of n",
-        symbolic_definition=lambda n: SetCardinality(
-            Set(
-                domain=NatDomain(),
-                predicate=Lambda(
-                    "d",
-                    And(
-                        ConceptApplication(divides, Var("d"), n),
-                        ConceptApplication(less_than, Zero(), Var("d")),
-                    ),
-                ),
-            )
-        ),
         computational_implementation=lambda n: len(
             {i for i in range(1, n + 1) if n % i == 0},
         ),
@@ -247,9 +224,6 @@ def greater_than():
     concept = Concept(
         name="greater_than",
         description="a > b if not (a ≤ b)",
-        symbolic_definition=lambda a, b: Exists(
-            "m", NatDomain(), Equals(b, addition(a, Var("m")))
-        ),
         computational_implementation=lambda a, b: a > b,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -290,7 +264,6 @@ def zero_concept():
     concept = Concept(
         name="zero",
         description="The number zero",
-        symbolic_definition=lambda: Nat(0),
         computational_implementation=lambda: 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.CONSTANT,
@@ -308,7 +281,6 @@ def one_concept():
     concept = Concept(
         name="one",
         description="The number one",
-        symbolic_definition=lambda: Nat(1),
         computational_implementation=lambda: 1,
         example_structure=ExampleStructure(
             concept_type=ConceptType.CONSTANT,
@@ -326,7 +298,6 @@ def two_concept():
     concept = Concept(
         name="two",
         description="The number two",
-        symbolic_definition=lambda: Nat(2),
         computational_implementation=lambda: 2,
         example_structure=ExampleStructure(
             concept_type=ConceptType.CONSTANT,
@@ -352,7 +323,6 @@ def three_concept():
     concept = Concept(
         name="three",
         description="The number three",
-        symbolic_definition=lambda: Nat(3),
         computational_implementation=lambda: 3,
         example_structure=ExampleStructure(
             concept_type=ConceptType.CONSTANT,
@@ -370,7 +340,6 @@ def multi_output_function():
     concept = Concept(
         name="multi_output",
         description="A function that returns multiple values",
-        symbolic_definition=lambda x: (x, x + 1),
         computational_implementation=lambda x: (x, x + 1),
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -394,7 +363,6 @@ def successor_concept():
     concept = Concept(
         name="successor",
         description="The successor function n -> n+1",
-        symbolic_definition=lambda n: Succ(n),
         computational_implementation=lambda n: n + 1,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -416,7 +384,6 @@ def multiply():
     concept = Concept(
         name="multiply",
         description="Multiplication of two numbers",
-        symbolic_definition=lambda a, b: ConceptApplication(multiplication, a, b),
         computational_implementation=lambda a, b: a * b,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -458,11 +425,6 @@ def multiply3():
     concept = Concept(
         name="multiply3",
         description="Multiplication of three numbers",
-        symbolic_definition=lambda a, b, c: ConceptApplication(
-            multiplication,
-            ConceptApplication(multiplication, a, b),
-            c,
-        ),
         computational_implementation=lambda a, b, c: a * b * c,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -499,7 +461,6 @@ def add2():
     concept = Concept(
         name="add2",
         description="Add 2 to a number",
-        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(2)),
         computational_implementation=lambda x: x + 2,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -528,7 +489,6 @@ def add3():
     concept = Concept(
         name="add3",
         description="Add 3 to a number",
-        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(3)),
         computational_implementation=lambda x: x + 3,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -558,7 +518,6 @@ def add_two_numbers():
     concept = Concept(
         name="add_two_numbers",
         description="Addition of two numbers",
-        symbolic_definition=lambda a, b: ConceptApplication(addition, a, b),
         computational_implementation=lambda a, b: a + b,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -598,11 +557,6 @@ def add_three_numbers():
     concept = Concept(
         name="add_three_numbers",
         description="Addition of three numbers",
-        symbolic_definition=lambda a, b, c: ConceptApplication(
-            addition,
-            ConceptApplication(addition, a, b),
-            c,
-        ),
         computational_implementation=lambda a, b, c: a + b + c,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -647,9 +601,6 @@ def many_args_concept():
     concept = Concept(
         name="many_args",
         description="A function with many arguments",
-        symbolic_definition=lambda a, b, c, d, e, f, g, h: Set(
-            domain=NatDomain(), elements=[a, b, c, d, e, f, g, h]
-        ),
         computational_implementation=lambda a, b, c, d, e, f, g, h: {
             a,
             b,
@@ -675,14 +626,6 @@ def mixed_types_concept():
     concept = Concept(
         name="mixed_types",
         description="A function with mixed argument types",
-        symbolic_definition=lambda a, b, c: ConceptApplication(
-            ConceptApplication(
-                addition,
-                a,
-                ConceptApplication(SetCardinality, b),
-            ),
-            c,
-        ),
         computational_implementation=lambda a, b, c: a + len(b) + c,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -704,7 +647,6 @@ def equals_predicate():
     concept = Concept(
         name="equals",
         description="Equality of two numbers",
-        symbolic_definition=lambda a, b: Equals(a, b),
         computational_implementation=lambda a, b: a == b,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -731,10 +673,6 @@ def set_of_divisors_concept():
     concept = Concept(
         name="set_of_divisors",
         description="Returns the set of divisors of a number",
-        symbolic_definition=lambda n: Set(
-            domain=NatDomain(),
-            predicate=Lambda("x", ConceptApplication(divides, Var("x"), n)),
-        ),
         computational_implementation=lambda n: {
             i for i in range(1, n + 1) if n % i == 0
         },
@@ -763,9 +701,6 @@ def divides_predicate():
     concept = Concept(
         name="divides",
         description="Checks if one number divides another",
-        symbolic_definition=lambda a, b: Equals(
-            ConceptApplication(divides, a, b),
-        ),
         computational_implementation=lambda a, b: b % a == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -791,25 +726,6 @@ def prime_of_form_n2_plus_n_plus_1_predicate():
     concept = Concept(
         name="is_prime_of_form_n2_plus_n_plus_1",
         description="Checks if a number is prime and of the form n^2 + n + 1",
-        symbolic_definition=lambda p: Exists(
-            "n",
-            NatDomain(),
-            And(
-                ConceptApplication(is_prime, p),
-                Equals(
-                    ConceptApplication(
-                        addition,
-                        ConceptApplication(
-                            addition,
-                            ConceptApplication(multiplication, Var("n"), Var("n")),
-                            Var("n"),
-                        ),
-                        Nat(1),
-                    ),
-                    p,
-                ),
-            ),
-        ),
         computational_implementation=lambda p: p > 1
         and all(p % i != 0 for i in range(2, int(p**0.5) + 1))
         and any(p == n**2 + n + 1 for n in range(int(p**0.5) + 1)),
@@ -838,12 +754,6 @@ def multi_arg_predicate():
     concept = Concept(
         name="sum_equals_product",
         description="Checks if a + b + c = a * b * c",
-        symbolic_definition=lambda a, b, c: Equals(
-            ConceptApplication(addition, ConceptApplication(addition, a, b), c),
-            ConceptApplication(
-                multiplication, ConceptApplication(multiplication, a, b), c
-            ),
-        ),
         computational_implementation=lambda a, b, c: a + b + c == a * b * c,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -874,9 +784,6 @@ def divides_and_even():
     concept = Concept(
         name="divides_and_even",
         description="Tests if b divides a and b is even",
-        symbolic_definition=lambda a, b: And(
-            ConceptApplication(divides, b, a), ConceptApplication(is_even, b)
-        ),
         computational_implementation=lambda a, b: b != 0 and a % b == 0 and b % 2 == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -912,10 +819,6 @@ def add_multiply():
     concept = Concept(
         name="add_multiply",
         description="Function that returns both sum and product of inputs",
-        symbolic_definition=lambda x, y: (
-            ConceptApplication(addition, x, y),
-            ConceptApplication(multiplication, x, y),
-        ),
         computational_implementation=lambda x, y: (x + y, x * y),
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -943,10 +846,6 @@ def is_proper_divisor():
     concept = Concept(
         name="is_proper_divisor",
         description="Tests if d is a proper divisor of n (d divides n and d != n)",
-        symbolic_definition=lambda n, d: And(
-            ConceptApplication(divides, d, n),
-            ConceptApplication(less_than, d, n),
-        ),
         computational_implementation=lambda n, d: n != d and n % d == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -983,10 +882,6 @@ def divisor_mod_k_equals_r():
     concept = Concept(
         name="divisor_mod_k_equals_r",
         description="Tests if d divides n and d % k == r",
-        symbolic_definition=lambda n, d, k, r: And(
-            ConceptApplication(divides, d, n),
-            Equals(ConceptApplication(lambda x, y: x % y, d, k), r),
-        ),
         computational_implementation=lambda n, d, k, r: (
             d != 0 and n % d == 0 and d % k == r
         ),
@@ -1035,9 +930,6 @@ def commutes():
     concept = Concept(
         name="commutes",
         description="Tests if two elements commute under group operation",
-        symbolic_definition=lambda G, a, b: Equals(
-            Apply(G.op, a, b), Apply(G.op, b, a)
-        ),
         computational_implementation=lambda G, a, b: G.op(a, b) == G.op(b, a),
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,

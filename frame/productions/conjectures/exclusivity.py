@@ -232,7 +232,6 @@ class ExclusivityRule(ProductionRule):
         conjecture = Conjecture(
             name=f"excl_({concept.name}{name_suffix}_{valid_set})",
             description=f"Conjecture that '{concept.name}' is satisfied exactly on the set {valid_set}",
-            symbolic_definition=lambda: expr,
             example_structure=concept.examples.example_structure,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples
@@ -246,10 +245,6 @@ def create_even_prime_concept():
     concept = Concept(
         name="is_even_prime",
         description="Tests if a number is both even and prime",
-        symbolic_definition=lambda n: And(
-            ConceptApplication(is_even, n),
-            ConceptApplication(is_prime, n)
-        ),
         computational_implementation=lambda n:
             is_even.compute(n) and is_prime.compute(n),
         example_structure=ExampleStructure(
@@ -277,9 +272,6 @@ def create_sum_equals_concept():
     concept = Concept(
         name="sum_equals_4",
         description="Tests if two numbers sum to 4",
-        symbolic_definition=lambda x, y: Equals(
-            ConceptApplication(addition, x, y), Nat(4)
-        ),
         computational_implementation=lambda x, y: x + y == 4,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -323,10 +315,7 @@ def test_exclusivity():
     if can_apply:
         print("\nApplying rule to create excl_even_prime_numbers conjecture...")
         excl_even_prime = exclusivity.apply(even_prime, valid_set={(2,)})
-        
-        # Show symbolic form
-        print("\nSymbolic form of conjecture:")
-        symbolic_expr = excl_even_prime.symbolic()
+    
         
 
     # Test 2: Pairs of numbers that sum to 4
@@ -347,9 +336,6 @@ def test_exclusivity():
         print("\nApplying rule to create excl_sum_equals_4 conjecture...")
         excl_sum_equals_4 = exclusivity.apply(sum_equals_4, valid_set=valid_pairs)
 
-        # Show symbolic form
-        print("\nSymbolic form of conjecture:")
-        symbolic_expr = excl_sum_equals_4.symbolic()
 
         return excl_even_prime, excl_sum_equals_4
 

@@ -657,10 +657,6 @@ class ComposeRule(ProductionRule):
                         return None
 
             return outer_function(*outer_args)
-        
-        def symbolic_definition(*args):
-            """Build function composition"""
-            return _translation(*args, inner_function=inner.symbolic, outer_function=outer.symbolic)
 
         def compute(*args):
             """Compute composition"""
@@ -741,7 +737,6 @@ class ComposeRule(ProductionRule):
         new_concept = Concept(
             name=f"compose_({inner.name}_with_{outer.name}_output_to_input_map={output_to_input_map})",
             description=f"Function composition of {inner.name} and {outer.name}",
-            symbolic_definition=symbolic_definition,
             computational_implementation=compute
                 if inner.has_computational_implementation()
                 and outer.has_computational_implementation()
@@ -806,15 +801,6 @@ class ComposeRule(ProductionRule):
                 # Handle case where method exists but isn't callable
                 # or returns a non-callable value
                 return None
-
-        def symbolic_definition(*args):
-            """Build conjunction of predicates with shared variables"""
-            result1, result2 = _translation(*args, 
-                                pred1_function=pred1.symbolic, 
-                                pred2_function=pred2.symbolic, 
-                                shared_vars=shared_vars)
-
-            return And(result1, result2)
 
         def compute(*args):
             """Compute conjunction of predicates"""
@@ -917,7 +903,6 @@ class ComposeRule(ProductionRule):
         new_concept = Concept(
             name=f"compose_({pred1.name}_with_{pred2.name}_shared_vars={shared_vars})",
             description=f"Predicate composition of {pred1.name} and {pred2.name}",
-            symbolic_definition=symbolic_definition,
             computational_implementation=compute
                 if pred1.has_computational_implementation()
                 and pred2.has_computational_implementation()
@@ -975,11 +960,6 @@ class ComposeRule(ProductionRule):
                         return None
 
             return pred_function(*pred_args)
-
-        
-        def symbolic_definition(*args):
-            """Build predicate from function application"""
-            return _translation(*args, func_function=func.symbolic, pred_function=pred.symbolic)
 
         def compute(*args):
             """Compute by applying function then predicate"""
@@ -1052,7 +1032,6 @@ class ComposeRule(ProductionRule):
         new_concept = Concept(
             name=f"compose_({func.name}_with_{pred.name}_output_to_input_map={output_to_input_map})",
             description=f"Function-to-predicate composition of {func.name} and {pred.name}",
-            symbolic_definition=symbolic_definition,
             computational_implementation=compute
                 if func.has_computational_implementation()
                 and pred.has_computational_implementation()

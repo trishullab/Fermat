@@ -115,9 +115,6 @@ class TestSizeRuleParameterizations:
         invalid_concept = Concept(
             name="invalid",
             description="A function that doesn't return a set",
-            symbolic_definition=lambda x: ConceptApplication(
-                addition, Var("x"), Nat(1)
-            ),
             computational_implementation=lambda x: x + 1,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,
@@ -216,9 +213,6 @@ class TestSizeRuleErrors:
         invalid_concept = Concept(
             name="invalid",
             description="A function that doesn't return a set",
-            symbolic_definition=lambda x: ConceptApplication(
-                addition, Var("x"), Nat(1)
-            ),
             computational_implementation=lambda x: x + 1,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,

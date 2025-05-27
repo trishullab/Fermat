@@ -375,7 +375,6 @@ class TestComposeRuleEdgeCases:
         empty_func = Concept(
             name="empty_func",
             description="Function with no examples",
-            symbolic_definition=lambda x: x + 1,
             computational_implementation=lambda x: x + 1,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,
@@ -387,7 +386,6 @@ class TestComposeRuleEdgeCases:
         empty_pred = Concept(
             name="empty_pred",
             description="Predicate with no examples",
-            symbolic_definition=lambda x: x > 0,
             computational_implementation=lambda x: x > 0,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.PREDICATE,

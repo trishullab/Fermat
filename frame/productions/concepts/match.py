@@ -302,12 +302,6 @@ class MatchRule(ProductionRule):
         new_concept = Concept(
             name=f"matched_({concept.name}_indices_{indices_to_match})",
             description=f"Specialization of {concept.name} with arguments {indices_to_match} made equal",
-            symbolic_definition=lambda *args: ConceptApplication(
-                concept,
-                *[
-                    args[old_to_new[i]] for i in range(input_arity)
-                ],  # Only use input indices
-            ),
             computational_implementation=matched_compute
                 if concept.has_computational_implementation()
                 else None,

@@ -74,7 +74,6 @@ class TestMatchRuleParameterizations:
         single_arg = Concept(
             name="single_arg",
             description="A function with a single argument",
-            symbolic_definition=lambda a: ConceptApplication(multiply, a, a),
             computational_implementation=lambda a: a * a,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,
@@ -216,7 +215,6 @@ class TestMatchRuleErrors:
         dummy = Concept(
             name="dummy",
             description="A dummy concept",
-            symbolic_definition=lambda a: a,
             computational_implementation=lambda a: a,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,
@@ -261,7 +259,6 @@ class TestMatchRuleErrors:
         single_arg = Concept(
             name="single_arg",
             description="A function with a single argument",
-            symbolic_definition=lambda a: ConceptApplication(single_arg, a),
             computational_implementation=lambda a: a * 2,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,
@@ -314,9 +311,6 @@ class TestMatchRuleIntegration:
         square_times_plus = Concept(
             name="square_times_plus",
             description="Square of first argument times second argument plus third argument",
-            symbolic_definition=lambda a, b, c: ConceptApplication(
-                square_times_plus, a, b, c
-            ),
             computational_implementation=lambda a, b, c: (a * a * b) + c,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,

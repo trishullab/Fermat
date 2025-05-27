@@ -15,7 +15,6 @@ def create_successor_concept():
     succ = Concept(
         name="successor",
         description="The successor function n -> n+1",
-        symbolic_definition=lambda n: Succ(n),
         computational_implementation=lambda n: n + 1,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -55,7 +54,6 @@ def create_zero_concept():
     zero = Concept(
         name="zero",
         description="The constant zero",
-        symbolic_definition=lambda: Zero(),
         computational_implementation=lambda: 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.CONSTANT,
@@ -86,7 +84,6 @@ def create_one_concept():
     one = Concept(
         name="one",
         description="The constant one",
-        symbolic_definition=lambda: Succ(Zero()),
         computational_implementation=lambda: 1,
         example_structure=ExampleStructure(
             concept_type=ConceptType.CONSTANT,
@@ -116,7 +113,6 @@ def create_two_concept():
     two = Concept(
         name="two",
         description="The constant two",
-        symbolic_definition=lambda: Succ(Succ(Zero())),
         computational_implementation=lambda: 2,
         example_structure=ExampleStructure(
             concept_type=ConceptType.CONSTANT,
@@ -148,7 +144,6 @@ def create_addition_concept():
     add = Concept(
         name="add",
         description="Addition of natural numbers defined by repeated succession",
-        symbolic_definition=lambda a, b: Fold(b, a, Lambda("x", Succ(Var("x")))),
         computational_implementation=lambda a, b: a + b,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -195,9 +190,6 @@ def create_multiplication_concept():
     mult = Concept(
         name="multiply",
         description="Multiplication of natural numbers defined by repeated addition",
-        symbolic_definition=lambda a, b: Fold(
-            b, Zero(), Lambda("x", ConceptApplication(addition_concept, Var("x"), a))
-        ),
         computational_implementation=lambda a, b: a * b,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -242,9 +234,6 @@ def create_divides_concept():
     div = Concept(
         name="divides",
         description="a divides b if there exists n such that b = a*n",
-        symbolic_definition=lambda a, b: Exists(
-            "n", NatDomain(), Equals(b, ConceptApplication(multiplication_concept, a, Var("n")))
-        ),
         computational_implementation=lambda a, b: (a == 0 and b == 0) or (a != 0 and b % a == 0),
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -286,9 +275,6 @@ def create_leq_than_concept():
     leq = Concept(
         name="leq_than",
         description="a ≤ b if there exists m such that b = a + m",
-        symbolic_definition=lambda a, b: Exists(
-            "m", NatDomain(), Equals(b, ConceptApplication(addition_concept, a, Var("m")))
-        ),
         computational_implementation=lambda a, b: a <= b,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -332,7 +318,6 @@ def create_equality_concept():
     eq = Concept(
         name="eq",
         description="a equals b",
-        symbolic_definition=lambda a, b: Equals(a, b),
         computational_implementation=lambda a, b: a == b,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,

@@ -273,7 +273,6 @@ class EquivalenceRule(ProductionRule):
         conjecture = Conjecture(
             name=f"equiv_({concept1.name}_{concept2.name})",
             description=f"Conjecture that {concept1.name} and {concept2.name} are equivalent",
-            symbolic_definition=lambda: expr,
             example_structure=concept1.examples.example_structure,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
@@ -291,13 +290,6 @@ def create_subtraction_concept():
     concept = Concept(
         name="subtraction",
         description="Subtraction of natural numbers (returns 0 if result would be negative)",
-        symbolic_definition=lambda a, b: 
-            Exists("k", NatDomain(),
-                And(
-                    ConceptApplication(addition, b, Var("k")),
-                    Equals(Var("k"), a)
-                )
-            ),
         computational_implementation=lambda a, b: max(0, a - b),
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -322,8 +314,6 @@ def create_power_concept():
     concept = Concept(
         name="power",
         description="Power function a^n defined by repeated multiplication",
-        symbolic_definition=lambda a, n:
-            Fold(n, one_concept.symbolic(), Lambda("x", multiplication(Var("x"), a))),
         computational_implementation=lambda a, n: a ** n,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -350,30 +340,6 @@ def create_mersenne_form_concept():
     concept = Concept(
         name="is_mersenne_form",
         description="Tests if n is of the form 2^k * (2^(k+1) - 1) where 2^(k+1) - 1 is prime",
-        symbolic_definition=lambda n:
-            Exists("k", NatDomain(),
-                And(
-                    ConceptApplication(is_prime,
-                        ConceptApplication(subtraction,
-                            ConceptApplication(power, Nat(2), 
-                                ConceptApplication(addition, Var("k"), Nat(1))
-                            ),
-                            Nat(1)
-                        )
-                    ),
-                    Equals(n,
-                        ConceptApplication(multiplication,
-                            ConceptApplication(power, Nat(2), Var("k")),
-                            ConceptApplication(subtraction,
-                                ConceptApplication(power, Nat(2), 
-                                    ConceptApplication(addition, Var("k"), Nat(1))
-                                ),
-                                Nat(1)
-                            )
-                        )
-                    )
-                )
-            ),
         computational_implementation=lambda n:
             any(
                 is_prime.compute(2**(k+1) - 1) and
@@ -410,7 +376,6 @@ def create_add1_concept():
     concept = Concept(
         name="add1",
         description="Add 1 to a natural number",
-        symbolic_definition=lambda n: Lambda("x", addition(Var("x"), Succ(Zero()))),
         computational_implementation=lambda n: n + 1,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -438,11 +403,6 @@ def test_equivalence():
     even_perfect = Concept(
         name="is_even_perfect",
         description="Tests if n is an even perfect number",
-        symbolic_definition=lambda n:
-            And(
-                ConceptApplication(is_even, n),
-                ConceptApplication(is_perfect, n)
-            ),
         computational_implementation=lambda n:
             is_even.compute(n) and is_perfect.compute(n),
         example_structure=ExampleStructure(
@@ -485,10 +445,7 @@ def test_equivalence():
     if can_apply:
         print("\nApplying rule to create predicate conjecture...")
         conjecture = equivalence.apply(even_perfect, mersenne_form)
-        
-        # Show symbolic form
-        print("\nSymbolic form of conjecture:")
-        symbolic_expr = conjecture.symbolic()
+
         
     
     # Test function equivalence
@@ -499,8 +456,6 @@ def test_equivalence():
     if can_apply:
         print("\nApplying rule to create function conjecture...")
         conjecture = equivalence.apply(add1, successor)
-        print("\nSymbolic form of function conjecture:")
-        symbolic_expr = conjecture.symbolic()
 
         
         return conjecture
@@ -516,7 +471,6 @@ def create_is_even_concept_z3():
     concept = Concept(
         name="is_even_z3",
         description="Tests if a number is even (Z3)",
-        symbolic_definition=lambda n: n % 2 == 0, # Simplified for testing
         computational_implementation=lambda n: n % 2 == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -538,7 +492,6 @@ def create_is_square_concept_z3():
     concept = Concept(
         name="is_square_z3",
         description="Tests if a number is a perfect square (Z3)",
-        symbolic_definition=lambda n: Exists("k", NatDomain(), Equals(n, ConceptApplication(multiplication, Var("k"), Var("k")))),
         computational_implementation=lambda n: n >= 0 and int(n**0.5)**2 == n,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -565,7 +518,6 @@ def create_is_even_square_concept_z3():
     concept = Concept(
         name="is_even_square_z3",
         description="Tests if a number's square is an even number (Z3)",
-        symbolic_definition=lambda n: And(ConceptApplication(is_even_c, n), ConceptApplication(is_square_c, n)),
         computational_implementation=lambda n: (n % 2 == 0) and (n >= 0 and int(n**0.5)**2 == n),
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -590,7 +542,6 @@ def create_divisible_by_4_concept_z3():
     concept = Concept(
         name="is_divisible_by_4_z3",
         description="Tests if a number is divisible by 4 (Z3)",
-        symbolic_definition=lambda n: ConceptApplication(divides, Nat(4), n),
         computational_implementation=lambda n: n % 4 == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -611,7 +562,6 @@ def create_double_concept_z3():
     concept = Concept(
         name="double_z3",
         description="Multiplies input by 2 (Z3)",
-        symbolic_definition=lambda x: ConceptApplication(multiplication, Nat(2), x),
         computational_implementation=lambda x: 2 * x,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -632,7 +582,6 @@ def create_add_self_concept_z3():
     concept = Concept(
         name="add_self_z3",
         description="Adds input to itself (Z3)",
-        symbolic_definition=lambda x: ConceptApplication(addition, x, x),
         computational_implementation=lambda x: x + x,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -653,7 +602,6 @@ def create_add_two_concept_z3():
     concept = Concept(
         name="add_two_z3",
         description="Adds 2 to input (Z3)",
-        symbolic_definition=lambda x: ConceptApplication(addition, x, Nat(2)),
         computational_implementation=lambda x: x + 2,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,

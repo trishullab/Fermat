@@ -566,9 +566,6 @@ class ForallRule(ProductionRule):
             new_concept = Concept(
                 name=f"forall_({concept.name}_indices_to_quantify_{indices_to_quantify})",
                 description=f"Universal quantification over {concept.name}",
-                symbolic_definition=lambda *args: self._build_single_forall_expr(
-                    concept, args, indices_to_quantify, kept_indices#, domains
-                ),
                 computational_implementation=self._build_computational_impl(
                     concept,
                     indices=indices_to_quantify,
@@ -630,7 +627,6 @@ class ForallRule(ProductionRule):
             new_conjecture = Conjecture(
                 name=f"forall_({concept.name}_indices_to_quantify_{indices_to_quantify})",
                 description=f"Universal quantification conjecture over {concept.name}",
-                symbolic_definition=lambda: expr,
                 example_structure=ExampleStructure(
                     concept_type=ConceptType.PREDICATE,
                     component_types=(),
@@ -819,11 +815,6 @@ class ForallRule(ProductionRule):
             self.determine_verification_capabilities(primary, secondary)
         )
 
-        # 5. Build Symbolic Definition
-        symbolic_definition_lambda = self._build_symbolic_definition_two_pred(
-            primary, secondary, var_info, quantified_var_ids, parameter_var_ids, is_conjecture
-        )
-
         # 6. Build Computational Implementation
         computational_impl_lambda = self._build_computational_impl_two_pred(
              primary, secondary, var_info, quantified_var_ids, parameter_var_ids
@@ -837,7 +828,6 @@ class ForallRule(ProductionRule):
             new_entity = Conjecture(
                 name=name,
                 description=description,
-                symbolic_definition=symbolic_definition_lambda,
                 example_structure=ExampleStructure(
                     concept_type=ConceptType.PREDICATE,
                     component_types=(),
@@ -856,7 +846,6 @@ class ForallRule(ProductionRule):
             new_entity = Concept(
                 name=name,
                 description=description,
-                symbolic_definition=symbolic_definition_lambda,
                 computational_implementation=computational_impl_lambda,
                 example_structure=ExampleStructure(
                     concept_type=ConceptType.PREDICATE,
@@ -983,102 +972,6 @@ class ForallRule(ProductionRule):
         template = Z3Template(code)
         template.set_args(*args)
         return template
-
-
-    def _build_single_forall_expr(
-        self,
-        concept: Concept,
-        args: Tuple[Any, ...],
-        indices: List[int],
-        kept_indices: List[int],
-        # domains: List[Entity],
-    ) -> Expression:
-        """Build symbolic expression with universal quantifiers for a single predicate."""
-        # Map the unquantified (kept) arguments to their positions
-        arg_map = {}
-        for i, kept_idx in enumerate(kept_indices):
-            arg_map[kept_idx] = args[i]
-
-        # Build the predicate arguments
-        concept_args = []
-        for i in range(concept.get_input_arity()):
-            if i in indices:
-                # Use Var for quantified indices
-                concept_args.append(Var(f"x{i}"))
-            else:
-                # Use the actual argument for unquantified indices
-                concept_args.append(arg_map[i])
-
-        # Create the inner expression: P(...)
-        expr = ConceptApplication(concept, *concept_args)
-
-        # Wrap with universal quantifiers (starting from the innermost)
-        for i, idx in enumerate(reversed(indices)):
-            domain_idx = len(indices) - i - 1  # Adjust for reversed order
-            expr = Forall(f"x{idx}", NatDomain(), expr)
-
-        return expr
-
-    def _build_symbolic_definition_two_pred(
-        self,
-        primary: Concept,
-        secondary: Concept,
-        var_info: Dict[str, Dict[str, Any]],
-        quantified_var_ids: set[str],
-        parameter_var_ids: List[str],
-        is_conjecture: bool
-    ) -> callable:
-        """Builds the symbolic definition lambda for the two-predicate case."""
-
-        def build_expression(*param_values):
-            # Create argument lists for P and Q applications
-            primary_args = [None] * primary.get_input_arity()
-            secondary_args = [None] * secondary.get_input_arity()
-            value_map = {} # Maps var_id to Var obj or parameter value
-
-            # Populate value_map with parameter values first
-            for i, var_id in enumerate(parameter_var_ids):
-                 value_map[var_id] = param_values[i]
-
-            # Populate value_map with Var objects for quantified/shared vars
-            # And build argument lists
-            for var_id, info in var_info.items():
-                if var_id not in value_map: # Quantified or shared
-                     value_map[var_id] = info["var_obj"]
-
-                # Assign to primary_args if applicable
-                if "primary_idx" in info:
-                    primary_args[info["primary_idx"]] = value_map[var_id]
-
-                # Assign to secondary_args if applicable
-                if "secondary_idx" in info:
-                    secondary_args[info["secondary_idx"]] = value_map[var_id]
-
-            # Create the core implication P(...) => Q(...)
-            antecedent = ConceptApplication(primary, *primary_args)
-            consequent = ConceptApplication(secondary, *secondary_args)
-            implication = Implies(antecedent, consequent)
-
-            # Wrap with Forall quantifiers
-            expr = implication
-            quantified_vars_ordered = sorted(list(quantified_var_ids)) # Consistent order
-            quantified_types = [var_info[vid]["type"] for vid in quantified_vars_ordered]
-            # domains = self._infer_domains(quantified_types)
-
-            for i, var_id in enumerate(reversed(quantified_vars_ordered)):
-                var_obj = var_info[var_id]["var_obj"]
-                domain = NatDomain()
-                expr = Forall(var_obj.name, domain, expr) # Use var_obj.name for consistency
-
-            return expr
-
-        if is_conjecture:
-            # For conjectures, build the expression immediately
-            static_expr = build_expression()
-            return lambda: static_expr
-        else:
-            # For concepts, return the function that takes params and builds expression
-            return build_expression
 
     def _build_computational_impl_two_pred(
         self,

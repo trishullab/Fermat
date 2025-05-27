@@ -1677,7 +1677,6 @@ class Entity:
         self,
         name: str,
         description: str,
-        symbolic_definition: callable,
         computational_implementation: callable,
         example_structure: "Optional[ExampleStructure]" = None,
         lean4_translation: "Optional[callable]" = None,
@@ -1689,7 +1688,6 @@ class Entity:
         """Initialize a mathematical entity with its definitions and translations"""
         self.name = name
         self.description = description
-        self._symbolic = symbolic_definition
         self._compute = computational_implementation
         self._has_computational_implementation = (
             computational_implementation is not None
@@ -1845,10 +1843,6 @@ class Entity:
         
         return (removed_examples, removed_nonexamples)
 
-    def symbolic(self, *args) -> Expression:
-        """Returns the raw symbolic mathematical definition"""
-        return self._symbolic(*args)
-
     def compute(self, *args):
         """Returns the computational result"""
         return self._compute(*args)
@@ -1881,18 +1875,6 @@ class Entity:
     ) -> str:
         """Returns Z3 translation."""
         return self._z3(*args)
-
-    def __call__(self, *args) -> Expression:
-        """Returns symbolic definition unless one of the arguments is an Entity."""
-        # Check if any of the arguments is an Entity
-        if any(isinstance(arg, Entity) for arg in args):
-            # If we have nested concepts, evaluate them first
-            evaluated_args = [
-                arg(*args) if isinstance(arg, Entity) else arg for arg in args
-            ]
-            return self.symbolic(*evaluated_args)
-        # Otherwise just return the symbolic definition
-        return self.symbolic(*args)
 
     def set_z3_translation(
         self,
@@ -2047,7 +2029,6 @@ class Concept(Entity):
         self,
         name: str,
         description: str,
-        symbolic_definition: callable,
         computational_implementation: callable,
         example_structure: ExampleStructure,
         lean4_translation: "Optional[callable]" = None,
@@ -2059,7 +2040,6 @@ class Concept(Entity):
         super().__init__(
             name,
             description,
-            symbolic_definition,
             computational_implementation,
             example_structure,
             lean4_translation,
@@ -2084,7 +2064,6 @@ class Conjecture(Entity):
         self,
         name: str,
         description: str,
-        symbolic_definition: callable,
         example_structure: "Optional[ExampleStructure]" = None,
         lean4_translation: "Optional[callable]" = None,
         prolog_translation: "Optional[callable]" = None,
@@ -2100,7 +2079,6 @@ class Conjecture(Entity):
         super().__init__(
             name,
             description,
-            symbolic_definition,
             computational_implementation,
             example_structure,
             lean4_translation,
@@ -2135,7 +2113,6 @@ class Theorem(Entity):
         self,
         name: str,
         description: str,
-        symbolic_definition: callable,
         proof: Proof,
         example_structure: "Optional[ExampleStructure]" = None,
         lean4_translation: "Optional[callable]" = None,
@@ -2148,7 +2125,6 @@ class Theorem(Entity):
         super().__init__(
             name=name,
             description=description,
-            symbolic_definition=symbolic_definition,
             computational_implementation=computational_implementation,
             example_structure=example_structure,
             lean4_translation=lean4_translation,
