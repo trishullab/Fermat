@@ -7,6 +7,3 @@ FRAME interestingness metrics are used to evaluate the quality and importance of
    :maxdepth: 1
    :caption: Contents:
 
-   interestingness/base
-   interestingness/comprehensibility
-   interestingness/parsimony
