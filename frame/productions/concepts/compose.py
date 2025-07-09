@@ -766,7 +766,6 @@ class ComposeRule(ProductionRule):
 
         def _translation(*args, pred1_function, pred2_function, shared_vars): 
             """Build conjunction of predicates with shared variables"""
-            # Similar logic to symbolic_definition
             args1 = [None] * arity1
             args2 = [None] * arity2
 

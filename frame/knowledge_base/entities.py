@@ -1912,7 +1912,6 @@ class Entity:
         1. They are of the same type (both Concepts, both Conjectures, or both Theorems)
         2. If they are concepts, they must have the same concept type (function/predicate)
         3. If they have arities, they must match
-        4. Their symbolic definitions produce identical expressions for all possible inputs
         """
         if not isinstance(other, Entity):
             return NotImplemented
@@ -1942,66 +1941,6 @@ class Entity:
                     != other.examples.example_structure.input_arity
                 ):
                     return False
-
-        # Compare symbolic definitions
-        if hasattr(self, "_symbolic") and hasattr(other, "_symbolic"):
-            try:
-                # Get function signatures
-                if isinstance(self, Concept):
-                    self_sig = self.get_input_arity()
-                    other_sig = other.get_input_arity()
-                else:
-                    # Fallback to co_argcount for non-Concept entities
-                    self_sig = self._symbolic.__code__.co_argcount
-                    other_sig = other._symbolic.__code__.co_argcount
-
-                if self_sig != other_sig:
-                    return False
-
-                # Create dummy arguments for testing symbolic equality
-                # Test with varied inputs to catch differences
-                test_cases = [
-                    tuple(1 for _ in range(self_sig)),  # All 1s
-                    tuple(i+1 for i in range(self_sig)), # Sequential numbers
-                    # tuple(2**i for i in range(self_sig)),  # Powers of 2
-                ]
-                
-                for test_idx, test_args in enumerate(test_cases):
-                    
-                    try:
-                        self_expr = self.symbolic(*test_args)
-                    except Exception as e:
-                        continue  # Try next test case instead of failing
-                    
-                    try:
-                        other_expr = other.symbolic(*test_args)
-                    except Exception as e:
-                        continue  # Try next test case instead of failing
-                    
-                    # Only compare if both evaluations succeeded
-                    if self_expr != other_expr:
-                        return False
-                
-                # If we reached here, consider them equal
-                # Additional safety check: ensure at least one test succeeded
-                successful_tests = 0
-                for test_args in test_cases:
-                    try:
-                        self_expr = self.symbolic(*test_args)
-                        other_expr = other.symbolic(*test_args)
-                        if self_expr == other_expr:
-                            successful_tests += 1
-                    except Exception:
-                        continue
-                
-                # Only consider equal if at least one test passed
-                return successful_tests > 0
-                
-            except Exception as e:
-                print(f"Unexpected error in equality check: {e}")
-                import traceback
-                traceback.print_exc()
-                return False
 
         return False
 

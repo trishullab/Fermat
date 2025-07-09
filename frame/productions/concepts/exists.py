@@ -49,9 +49,8 @@ class ExistsRule(ProductionRule):
 
     The rule:
     1. Takes a concept and indices of arguments to quantify over
-    2. Creates new symbolic definition with existential quantifiers
-    3. Creates computational implementation that searches for witnesses
-    4. Transforms examples based on existence of witnesses
+    2. Creates computational implementation that searches for witnesses
+    3. Transforms examples based on existence of witnesses
     """
 
     def __init__(self, internal_search_timeout: float = DEFAULT_INTERNAL_EXISTS_SEARCH_TIMEOUT):
