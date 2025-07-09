@@ -29,9 +29,8 @@ class MatchRule(ProductionRule):
 
     The rule:
     1. Takes a concept and indices of arguments to match
-    2. Creates new symbolic definition where specified arguments are the same
-    3. Creates computational implementation that passes the same value to matched arguments
-    4. Transforms examples by filtering for cases where specified arguments are equal
+    2. Creates computational implementation that passes the same value to matched arguments
+    3. Transforms examples by filtering for cases where specified arguments are equal
     """
 
     def __init__(self):
@@ -302,12 +301,6 @@ class MatchRule(ProductionRule):
         new_concept = Concept(
             name=f"matched_({concept.name}_indices_{indices_to_match})",
             description=f"Specialization of {concept.name} with arguments {indices_to_match} made equal",
-            symbolic_definition=lambda *args: ConceptApplication(
-                concept,
-                *[
-                    args[old_to_new[i]] for i in range(input_arity)
-                ],  # Only use input indices
-            ),
             computational_implementation=matched_compute
                 if concept.has_computational_implementation()
                 else None,

@@ -309,9 +309,6 @@ class TestMapIterateIntegration:
             for b in range(5):
                 assert addition.compute(a, b) == a + b
 
-        # Check symbolic definition
-        assert "Fold" in str(addition.symbolic(Nat(3), Nat(4)))
-
     def test_addition_to_multiplication(
         self, map_iterate_rule, add_two_numbers, zero_concept
     ):
@@ -322,9 +319,6 @@ class TestMapIterateIntegration:
         for a in range(5):
             for b in range(5):
                 assert multiplication.compute(a, b) == a * b
-
-        # Check symbolic definition
-        assert "Fold" in str(multiplication.symbolic(Nat(3), Nat(4)))
 
     def test_multiplication_to_power(self, map_iterate_rule, multiply, one_concept):
         """Test iterating multiplication to produce power."""
@@ -337,9 +331,6 @@ class TestMapIterateIntegration:
                     assert power.compute(a, b) == 1
                 else:
                     assert power.compute(a, b) == a**b
-
-        # Check symbolic definition
-        assert "Fold" in str(power.symbolic(Nat(3), Nat(4)))
 
     def test_nested_iteration(
         self,

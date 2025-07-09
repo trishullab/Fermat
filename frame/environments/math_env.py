@@ -374,7 +374,6 @@ class MathEnv(gym.Env):
                                 theorem = Theorem(
                                     name=new_entity.name,
                                     description=new_entity.description,
-                                    symbolic_definition=new_entity._symbolic,
                                     proof=cached_proof,
                                     example_structure=new_entity.examples.example_structure,
                                     lean4_translation=new_entity._lean4,
@@ -422,7 +421,6 @@ class MathEnv(gym.Env):
                                     theorem = Theorem(
                                         name=new_entity.name,
                                         description=new_entity.description,
-                                        symbolic_definition=new_entity._symbolic,
                                         proof=proof,
                                         example_structure=new_entity.examples.example_structure,
                                         lean4_translation=new_entity._lean4,

@@ -199,7 +199,6 @@ def test_knowledge_graph_construction():
     two_concept = Concept(
         name="two",
         description="The constant two",
-        symbolic_definition=lambda: Nat(2),
         computational_implementation=lambda: 2,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
@@ -213,7 +212,6 @@ def test_knowledge_graph_construction():
     four_concept = Concept(
         name="four",
         description="The constant four",
-        symbolic_definition=lambda: Nat(4),
         computational_implementation=lambda: 4,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,

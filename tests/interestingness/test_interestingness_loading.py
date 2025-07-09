@@ -40,7 +40,6 @@ class TestInterestingnessLoading(unittest.TestCase):
         self.concept = Concept(
             name="TestConcept",
             description="A test concept",
-            symbolic_definition=lambda: Zero(),
             computational_implementation=lambda: 0,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.CONSTANT,
@@ -54,7 +53,6 @@ class TestInterestingnessLoading(unittest.TestCase):
         self.conjecture = Conjecture(
             name="TestConjecture", 
             description="A test conjecture",
-            symbolic_definition=lambda: Zero(),  # Simple placeholder
             computational_implementation=lambda: True,  # Simple placeholder
             example_structure=ExampleStructure(
                 concept_type=ConceptType.CONSTANT,

@@ -405,9 +405,6 @@ class SpecializeRule(ProductionRule):
         return Concept(
             name=f"specialized_({concept.name}_output_eq_{value_name})",
             description=f"Specialization of {concept.name} checking if output equals {fixed_value}",
-            symbolic_definition=lambda *args: Equals(
-                ConceptApplication(concept, *args), Nat(fixed_value)
-            ),
             computational_implementation=lambda *args: (
                 _compute_output_specialized(concept, *args)
                 if concept.has_computational_implementation()
@@ -469,13 +466,6 @@ class SpecializeRule(ProductionRule):
         else:
             component_types = tuple(component_types)
 
-        def specialized_input_symbolic(*args):
-            """Create symbolic definition with fixed value"""
-            symbolic_args = list(args)
-            # We assume the fixed value needs wrapping for the symbolic representation
-            symbolic_args.insert(index_to_specialize, Nat(fixed_value))
-            return ConceptApplication(concept, *symbolic_args)
-
         def specialized_input_compute(*args):
             """Insert fixed value at specialized index"""
             full_args = list(args)
@@ -486,7 +476,6 @@ class SpecializeRule(ProductionRule):
         return Concept(
             name=f"specialized_({concept.name}_at_{index_to_specialize}_to_{value_name})",
             description=f"Specialization of {concept.name} with argument {index_to_specialize} fixed to {fixed_value}",
-            symbolic_definition=specialized_input_symbolic,
             computational_implementation=(
                 specialized_input_compute
                 if concept.has_computational_implementation()

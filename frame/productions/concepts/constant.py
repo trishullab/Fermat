@@ -232,9 +232,6 @@ class ConstantRule(ProductionRule):
             new_concept = Concept(
                 name=f"constant_({constant_value}_from_{concept.name})",
                 description=f"Constant value {constant_value} derived from {concept.name}",
-                # Symbolic definition should ideally use a proper Constant entity if available
-                # For now, using the value directly might suffice for simple cases
-                symbolic_definition=lambda val=constant_value: val, 
                 computational_implementation=constant_compute,
                 example_structure=ExampleStructure(
                     concept_type=ConceptType.CONSTANT,

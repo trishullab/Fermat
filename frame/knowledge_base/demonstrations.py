@@ -32,7 +32,6 @@ from frame.knowledge_base.entities import (
 addition = Concept(
     name="add",
     description="Addition of natural numbers defined by repeated succession",
-    symbolic_definition=lambda a, b: Fold(b, a, Lambda("x", Succ(Var("x")))),
     computational_implementation=lambda a, b: a + b,
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
@@ -47,9 +46,6 @@ addition = Concept(
 multiplication = Concept(
     name="multiply",
     description="Multiplication of natural numbers defined by repeated addition",
-    symbolic_definition=lambda a, b: Fold(
-        b, Zero(), Lambda("x", addition(Var("x"), a))
-    ),
     computational_implementation=lambda a, b: a * b,
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
@@ -65,9 +61,6 @@ multiplication = Concept(
 divides = Concept(
     name="divides",
     description="a divides b if there exists n such that b = a*n",
-    symbolic_definition=lambda a, b: Exists(
-        "n", NatDomain(), Equals(b, multiplication(a, Var("n")))
-    ),
     computational_implementation=lambda a, b: a == 0
     and b == 0  # Special case: 0 divides 0
     or a != 0
@@ -85,9 +78,6 @@ divides = Concept(
 less_than = Concept(
     name="less_than",
     description="a < b if there exists m such that b = a + succ(m)",
-    symbolic_definition=lambda a, b: Exists(
-        "m", NatDomain(), Equals(b, addition(a, Succ(Var("m"))))
-    ),
     computational_implementation=lambda a, b: a < b,
     example_structure=ExampleStructure(
         concept_type=ConceptType.PREDICATE,
@@ -103,19 +93,6 @@ less_than = Concept(
 proper_divisors = Concept(
     name="proper_divisors",
     description="The set of proper divisors of n (positive divisors less than n)",
-    symbolic_definition=lambda n: Set(
-        domain=NatDomain(),
-        predicate=Lambda(
-            "d",
-            And(
-                And(
-                    ConceptApplication(divides, Var("d"), n),
-                    ConceptApplication(less_than, Zero(), Var("d")),
-                ),
-                ConceptApplication(less_than, Var("d"), n),
-            ),
-        ),
-    ),
     computational_implementation=lambda n: {i for i in range(1, n) if n % i == 0},
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
@@ -128,18 +105,6 @@ proper_divisors = Concept(
 is_prime = Concept(
     name="is_prime",
     description="A number greater than 1 whose number of divisors is exactly 2",
-    symbolic_definition=lambda n: And(
-        ConceptApplication(less_than, Nat(1), n),
-        Equals(
-            SetCardinality(
-                Set(
-                    domain=NatDomain(),
-                    predicate=Lambda("k", ConceptApplication(divides, Var("k"), n)),
-                )
-            ),
-            Nat(2),
-        ),
-    ),
     computational_implementation=lambda n: n > 1
     and all(n % i != 0 for i in range(2, int(n**0.5) + 1)),
     example_structure=ExampleStructure(
@@ -158,9 +123,6 @@ return Not(Exists(x, And(And(x < n, x > 1), n % x == 0)))""",
 is_perfect = Concept(
     name="is_perfect",
     description="A number that equals the sum of its proper divisors",
-    symbolic_definition=lambda n: Equals(
-        n, SetSum(ConceptApplication(proper_divisors, n))
-    ),
     computational_implementation=lambda n: n
     == sum(i for i in range(1, n) if n % i == 0),
     example_structure=ExampleStructure(
@@ -173,7 +135,6 @@ is_perfect = Concept(
 is_even = Concept(
     name="is_even",
     description="A number divisible by 2",
-    symbolic_definition=lambda n: ConceptApplication(divides, Nat(2), n),
     computational_implementation=lambda n: n % 2 == 0,
     example_structure=ExampleStructure(
         concept_type=ConceptType.PREDICATE,
@@ -185,7 +146,6 @@ is_even = Concept(
 is_odd = Concept(
     name="is_odd",
     description="Tests if a number is not divisible by 2",
-    symbolic_definition=lambda n: Not(ConceptApplication(is_even, n)),
     computational_implementation=lambda n: n % 2 == 1,
     example_structure=ExampleStructure(
         concept_type=ConceptType.PREDICATE,
@@ -197,9 +157,6 @@ is_odd = Concept(
 leq_than = Concept(
     name="leq_than",
     description="a ≤ b if there exists m such that b = a + m",
-    symbolic_definition=lambda a, b: Exists(
-        "m", NatDomain(), Equals(b, addition(a, Var("m")))
-    ),
     computational_implementation=lambda a, b: a <= b,
     example_structure=ExampleStructure(
         concept_type=ConceptType.PREDICATE,
@@ -214,7 +171,6 @@ leq_than = Concept(
 greater_than = Concept(
     name="greater_than",
     description="a > b if not (a ≤ b)",
-    symbolic_definition=lambda a, b: Not(ConceptApplication(leq_than, a, b)),
     computational_implementation=lambda a, b: a > b,
     example_structure=ExampleStructure(
         concept_type=ConceptType.PREDICATE,
@@ -229,7 +185,6 @@ greater_than = Concept(
 geq_than = Concept(
     name="geq_than",
     description="a ≥ b if not (a < b)",
-    symbolic_definition=lambda a, b: Not(ConceptApplication(less_than, a, b)),
     computational_implementation=lambda a, b: a >= b,
     example_structure=ExampleStructure(
         concept_type=ConceptType.PREDICATE,
@@ -244,26 +199,6 @@ geq_than = Concept(
 gcd = Concept(
     name="gcd",
     description="Greatest common divisor - largest number that divides both inputs",
-    symbolic_definition=lambda a, b: Lambda(
-        "d",
-        And(
-            And(
-                ConceptApplication(divides, Var("d"), a),
-                ConceptApplication(divides, Var("d"), b),
-            ),
-            Forall(
-                "k",
-                NatDomain(),
-                Implies(
-                    And(
-                        ConceptApplication(divides, Var("k"), a),
-                        ConceptApplication(divides, Var("k"), b),
-                    ),
-                    ConceptApplication(leq_than, Var("k"), Var("d")),
-                ),
-            ),
-        ),
-    ),
     computational_implementation=lambda a, b: b if a == 0 else gcd.compute(b % a, a),
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
@@ -275,26 +210,6 @@ gcd = Concept(
 lcm = Concept(
     name="lcm",
     description="Least common multiple - smallest number divisible by both inputs",
-    symbolic_definition=lambda a, b: Lambda(
-        "l",
-        And(
-            And(
-                ConceptApplication(divides, a, Var("l")),
-                ConceptApplication(divides, b, Var("l")),
-            ),
-            Forall(
-                "k",
-                NatDomain(),
-                Implies(
-                    And(
-                        ConceptApplication(divides, a, Var("k")),
-                        ConceptApplication(divides, b, Var("k")),
-                    ),
-                    ConceptApplication(leq_than, Var("l"), Var("k")),
-                ),
-            ),
-        ),
-    ),
     computational_implementation=lambda a, b: abs(a * b) // gcd.compute(a, b),
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
@@ -312,18 +227,6 @@ lcm = Concept(
 infinitude_of_primes = Conjecture(
     name="infinitude_of_primes",
     description="For every natural number n, there exists a prime number greater than n",
-    symbolic_definition=lambda: Forall(
-        "n",
-        NatDomain(),
-        Exists(
-            "p",
-            NatDomain(),
-            And(
-                ConceptApplication(greater_than, Var("p"), Var("n")),
-                ConceptApplication(is_prime, Var("p")),
-            ),
-        ),
-    ),
     computational_implementation=lambda bound=1000: all(
         any(p > n and is_prime.compute(p) for p in range(n + 1, min(2 * n, bound)))
         for n in range(1, bound)
@@ -333,21 +236,6 @@ infinitude_of_primes = Conjecture(
 twin_prime_conjecture = Conjecture(
     name="twin_prime_conjecture",
     description="There are infinitely many pairs of prime numbers that differ by 2",
-    symbolic_definition=lambda: Forall(
-        "n",
-        NatDomain(),
-        Exists(
-            "p",
-            NatDomain(),
-            And(
-                ConceptApplication(greater_than, Var("p"), Var("n")),
-                And(
-                    ConceptApplication(is_prime, Var("p")),
-                    ConceptApplication(is_prime, addition(Var("p"), Nat(2))),
-                ),
-            ),
-        ),
-    ),
     computational_implementation=lambda bound=1000: all(
         any(
             is_prime.compute(p) and is_prime.compute(p + 2)
@@ -360,31 +248,6 @@ twin_prime_conjecture = Conjecture(
 goldbach_conjecture = Conjecture(
     name="goldbach_conjecture",
     description="Every even integer greater than 2 can be expressed as the sum of two primes",
-    symbolic_definition=lambda: Forall(
-        "n",
-        NatDomain(),
-        Implies(
-            And(
-                ConceptApplication(greater_than, Var("n"), Nat(2)),
-                ConceptApplication(is_even, Var("n")),
-            ),
-            Exists(
-                "p",
-                NatDomain(),
-                Exists(
-                    "q",
-                    NatDomain(),
-                    And(
-                        And(
-                            ConceptApplication(is_prime, Var("p")),
-                            ConceptApplication(is_prime, Var("q")),
-                        ),
-                        Equals(Var("n"), addition(Var("p"), Var("q"))),
-                    ),
-                ),
-            ),
-        ),
-    ),
     computational_implementation=lambda bound=1000: all(
         any(is_prime.compute(p) and is_prime.compute(n - p) for p in range(2, n - 1))
         for n in range(4, bound, 2)
@@ -399,10 +262,6 @@ goldbach_conjecture = Conjecture(
 set_union = Concept(
     name="union",
     description="Union of two sets (A ∪ B) = {x | x ∈ A ∨ x ∈ B}",
-    symbolic_definition=lambda A, B: Set(
-        domain=A.domain,  # Assuming both sets have same domain
-        predicate=Lambda("x", Or(In(Var("x"), A), In(Var("x"), B))),
-    ),
     computational_implementation=lambda A, B: A.union(B),
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
@@ -418,10 +277,6 @@ set_union = Concept(
 set_intersection = Concept(
     name="intersection",
     description="Intersection of two sets (A ∩ B) = {x | x ∈ A ∧ x ∈ B}",
-    symbolic_definition=lambda A, B: Set(
-        domain=A.domain,  # Assuming both sets have same domain
-        predicate=Lambda("x", And(In(Var("x"), A), In(Var("x"), B))),
-    ),
     computational_implementation=lambda A, B: A.intersection(B),
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
@@ -437,10 +292,6 @@ set_intersection = Concept(
 set_difference = Concept(
     name="difference",
     description="Set difference (A \\ B) = {x | x ∈ A ∧ x ∉ B}",
-    symbolic_definition=lambda A, B: Set(
-        domain=A.domain,  # Assuming both sets have same domain
-        predicate=Lambda("x", And(In(Var("x"), A), Not(In(Var("x"), B)))),
-    ),
     computational_implementation=lambda A, B: A.difference(B),
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
@@ -456,16 +307,6 @@ set_difference = Concept(
 symmetric_difference = Concept(
     name="symmetric_difference",
     description="Symmetric difference of two sets (A △ B) = {x | (x ∈ A ∧ x ∉ B) ∨ (x ∈ B ∧ x ∉ A)}",
-    symbolic_definition=lambda A, B: Set(
-        domain=A.domain,  # Assuming both sets have same domain
-        predicate=Lambda(
-            "x",
-            Or(
-                And(In(Var("x"), A), Not(In(Var("x"), B))),
-                And(In(Var("x"), B), Not(In(Var("x"), A))),
-            ),
-        ),
-    ),
     computational_implementation=lambda A, B: A.symmetric_difference(B),
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
@@ -481,9 +322,6 @@ symmetric_difference = Concept(
 subset = Concept(
     name="subset",
     description="A is a subset of B (A ⊆ B) if every element of A is in B",
-    symbolic_definition=lambda A, B: Forall(
-        "x", A.domain, Implies(In(Var("x"), A), In(Var("x"), B))
-    ),
     computational_implementation=lambda A, B: A.issubset(B),
     example_structure=ExampleStructure(
         concept_type=ConceptType.PREDICATE,
@@ -499,10 +337,6 @@ subset = Concept(
 power_set = Concept(
     name="power_set",
     description="Power set of A (𝒫(A)) is the set of all subsets of A",
-    symbolic_definition=lambda A: Set(
-        domain=SetDomain(),  # The domain is now a set of sets
-        predicate=Lambda("B", ConceptApplication(subset, Var("B"), A)),
-    ),
     computational_implementation=lambda A: {
         frozenset(x for j, x in enumerate(A) if i & (1 << j))
         for i in range(1 << len(A))
@@ -517,30 +351,6 @@ power_set = Concept(
 distributivity_union_over_intersection = Conjecture(
     name="distributivity_union_over_intersection",
     description="Union distributes over intersection: A ∪ (B ∩ C) = (A ∪ B) ∩ (A ∪ C)",
-    symbolic_definition=lambda: Forall(
-        "A",
-        SetDomain(),
-        Forall(
-            "B",
-            SetDomain(),
-            Forall(
-                "C",
-                SetDomain(),
-                Equals(
-                    ConceptApplication(
-                        set_union,
-                        Var("A"),
-                        ConceptApplication(set_intersection, Var("B"), Var("C")),
-                    ),
-                    ConceptApplication(
-                        set_intersection,
-                        ConceptApplication(set_union, Var("A"), Var("B")),
-                        ConceptApplication(set_union, Var("A"), Var("C")),
-                    ),
-                ),
-            ),
-        ),
-    ),
     computational_implementation=lambda bound=10: all(
         A.union(B.intersection(C)) == A.union(B).intersection(A.union(C))
         for A in [{i for i in range(bound)} for _ in range(3)]
@@ -561,8 +371,6 @@ group_cardinality = Concept(
         "For a group represented as an instance of Group, this is simply the size of its carrier."
     ),
     # Symbolically, we extract the carrier (a Set) from the group and apply SetCardinality.
-    symbolic_definition=lambda grp: SetCardinality(grp.carrier),
-    # Computationally, we evaluate the carrier to a concrete Python set and take its length.
     computational_implementation=lambda grp: len(grp.carrier.evaluate()),
     example_structure=ExampleStructure(
         concept_type=ConceptType.FUNCTION,
@@ -578,18 +386,6 @@ group_cardinality = Concept(
 is_abelian = Concept(
     name="is_abelian",
     description="A group is abelian if its operation is commutative.",
-    symbolic_definition=lambda grp: Forall(
-        "a",
-        grp.carrier,
-        Forall(
-            "b",
-            grp.carrier,
-            Equals(
-                grp.op(Var("a"), Var("b")),
-                grp.op(Var("b"), Var("a")),
-            ),
-        ),
-    ),
     computational_implementation=lambda grp: all(
         grp.op(a, b) == grp.op(b, a)
         for a in grp.carrier.evaluate()
@@ -608,11 +404,6 @@ conjugation = Concept(
     description=(
         "Conjugation of a group element x by an element g is defined as g * x * g⁻¹. "
         "This operation is fundamental in group theory, capturing how one element 'acts' on another."
-    ),
-    # Symbolic definition: for a group 'grp', g and x in its carrier, the conjugate is:
-    # op(op(g, x), inverse(g))
-    symbolic_definition=lambda grp, g, x: ConceptApplication(
-        grp.op, ConceptApplication(grp.op, g, x), ConceptApplication(grp.inverse, g)
     ),
     # Computational implementation: perform the operation using the group's op and inverse functions.
     computational_implementation=lambda grp, g, x: grp.op(grp.op(g, x), grp.inverse(g)),

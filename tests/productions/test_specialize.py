@@ -56,7 +56,6 @@ def complex_specialized_concept(specialize_rule, successor_concept, zero_concept
     size_concept = Concept(
         name="size_of_(exists_(successor_indices_[0])_indices_[0])",
         description="Size of the set defined by existential quantification over successor",
-        symbolic_definition=lambda: SetCardinality(exists_expr),
         computational_implementation=lambda: float(
             "inf"
         ),  # This set is infinite in size
@@ -176,7 +175,6 @@ class TestInputSpecialization:
         five_concept = Concept(
             name="five",
             description="The number five",
-            symbolic_definition=lambda: Nat(5),
             computational_implementation=lambda: 5,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.CONSTANT,
@@ -250,7 +248,6 @@ class TestOutputSpecialization:
         four_concept = Concept(
             name="four",
             description="The number four",
-            symbolic_definition=lambda: Nat(4),
             computational_implementation=lambda: 4,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.CONSTANT,
@@ -403,7 +400,6 @@ class TestSpecializeRuleErrors:
         string_concept = Concept(
             name="hello",
             description="The string 'hello'",
-            symbolic_definition=lambda: "hello",
             computational_implementation=lambda: "hello",
             example_structure=ExampleStructure(
                 concept_type=ConceptType.CONSTANT,
@@ -505,7 +501,6 @@ class TestValidParameterizations:
         string_concept = Concept(
             name="hello",
             description="The string 'hello'",
-            symbolic_definition=lambda: "hello",
             computational_implementation=lambda: "hello",
             example_structure=ExampleStructure(
                 concept_type=ConceptType.CONSTANT,
@@ -569,7 +564,6 @@ class TestSpecializeIntegration:
         six_concept = Concept(
             name="six",
             description="The number six",
-            symbolic_definition=lambda: Nat(6),
             computational_implementation=lambda: 6,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.CONSTANT,

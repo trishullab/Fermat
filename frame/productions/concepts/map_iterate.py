@@ -309,18 +309,6 @@ class MapIterateRule(ProductionRule):
                 else f"iterate_({base_concept.name}_with_{inputs[1].name})"
             ),
             description=f"Applies {base_concept.name} iteratively",
-            symbolic_definition=lambda a, n: Fold(
-                n,  # Number of iterations
-                inputs[1].symbolic() if is_binary else a,  # Starting value
-                Lambda(
-                    "x",
-                    (
-                        ConceptApplication(base_concept, a, Var("x"))
-                        if is_binary
-                        else ConceptApplication(base_concept, Var("x"))
-                    ),
-                ),  # Step function
-            ),
             computational_implementation=iterate_compute,
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,

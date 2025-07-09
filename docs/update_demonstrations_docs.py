@@ -100,10 +100,6 @@ def generate_demonstrations_docs():
             ):
                 rst_content += f"**Arity**: {concept.example_structure.input_arity}\n\n"
 
-            # Add symbolic definition if available
-            if hasattr(concept, "symbolic_definition"):
-                rst_content += "This concept is formally defined in the FRAME expression language.\n\n"
-
             # Show computational implementation availability
             if hasattr(concept, "computational_implementation"):
                 rst_content += "The concept has a computational implementation that can execute on concrete values.\n\n"

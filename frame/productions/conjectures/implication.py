@@ -225,7 +225,6 @@ class ImplicationRule(ProductionRule):
         conjecture = Conjecture(
             name=f"implies_({concept1.name}_{concept2.name})",
             description=f"Conjecture that {concept1.name} implies {concept2.name}",
-            symbolic_definition=lambda: expr,
             example_structure=concept1.examples.example_structure,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
@@ -278,7 +277,6 @@ def create_divisible_by_4_concept():
     concept = Concept(
         name="is_divisible_by_4",
         description="Tests if a number is divisible by 4",
-        symbolic_definition=lambda n: ConceptApplication(divides, Nat(4), n),
         computational_implementation=lambda n: n % 4 == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -311,10 +309,6 @@ def create_even_square_concept():
     square = Concept(
         name="is_square",
         description="Tests if a number is a perfect square",
-        symbolic_definition=lambda n: 
-            Exists("k", NatDomain(),
-                Equals(n, ConceptApplication(multiplication, Var("k"), Var("k")))
-            ),
         computational_implementation=lambda n: 
             int(n ** 0.5) ** 2 == n,
         example_structure=ExampleStructure(
@@ -344,10 +338,6 @@ def create_even_square_concept():
     concept = Concept(
         name="is_even_square",
         description="Tests if a number is both even and a perfect square",
-        symbolic_definition=lambda n: And(
-            ConceptApplication(is_even, n),
-            ConceptApplication(square, n)
-        ),
         computational_implementation=lambda n:
             n % 2 == 0 and int(n ** 0.5) ** 2 == n,
         example_structure=ExampleStructure(
@@ -406,10 +396,6 @@ def test_implication():
         print("\nApplying rule to create conjecture...")
         conjecture = implication.apply(even_square, div_by_4)
         
-        # Show symbolic form
-        print("\nSymbolic form of conjecture:")
-        symbolic_expr = conjecture.symbolic()
-        
         
         return conjecture
     return None
@@ -423,7 +409,6 @@ def test_implication_z3():
     is_even = Concept(
         name="is_even",
         description="Tests if a number is even",
-        symbolic_definition=lambda n: n % 2 == 0,
         computational_implementation=lambda n: n % 2 == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
@@ -449,7 +434,6 @@ def test_implication_z3():
     is_divisible_by_4 = Concept(
         name="is_divisible_by_4",
         description="Tests if a number is divisible by 4",
-        symbolic_definition=lambda n: n % 4 == 0,
         computational_implementation=lambda n: n % 4 == 0,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,

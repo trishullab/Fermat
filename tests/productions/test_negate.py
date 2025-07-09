@@ -140,7 +140,6 @@ class TestNegateRuleErrors:
         conjecture = Conjecture(
             name="test_conjecture",
             description="A test conjecture",
-            symbolic_definition=lambda: True,
             example_structure=None,
         )
         assert not negate_rule.can_apply(
