@@ -59,7 +59,7 @@ class MathREPLShell(RichCmd):
         from frame.repl.commands.basic import (
             HelpCommand, ListCommand, RenameCommand,
             ClearCommand, VisualizeCommand, ExitCommand,
-            SaveCommand, RemoveCommand
+            SaveCommand, RemoveCommand, DomainCommand
         )
         from frame.repl.commands.math import ApplyRuleCommand, InspectCommand, ComputeCommand
         
@@ -74,6 +74,7 @@ class MathREPLShell(RichCmd):
         self.repl.registry.register(SaveCommand())
         self.repl.registry.register(ComputeCommand())
         self.repl.registry.register(RemoveCommand())
+        self.repl.registry.register(DomainCommand())
 
         # Cache commonly used commands
         self._inspect_cmd = self.repl.registry.get_command('inspect')
