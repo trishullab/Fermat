@@ -15,7 +15,7 @@ defaults:
 
 programs_database:
   functions_per_prompt: 2
-  num_islands: 3
+  num_islands: 1
   reset_period: 360000 # 1 hour in seconds
   cluster_sampling_temperature_init: 0.01
   cluster_sampling_temperature_period: 1000
@@ -55,12 +55,12 @@ output_directory: "${hydra:runtime.output_dir}"
 evaluations_dir: "${hydra:runtime.output_dir}/evaluations"
 
 # Iterations of the Funsearch sampling loop
-iterations: 32
+iterations: 24
 
 # --- FunSearch Abstraction Settings ---
 abstraction:
   enabled: true                      # Master switch: set to false to disable the entire abstraction mechanism
-  frequency: 3                       # Run the abstraction step every N main FunSearch iterations (low for testing).
+  frequency: 2                       # Run the abstraction step every N main FunSearch iterations (low for testing).
   programs_to_sample: 2              # How many top programs to analyze (low for testing).
   max_abstractions_per_step: 2       # Target new abstractions per step (low for testing).
   # Optional LLM override block for abstraction task

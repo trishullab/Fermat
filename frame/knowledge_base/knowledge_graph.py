@@ -241,7 +241,7 @@ class KnowledgeGraph(nx.DiGraph):
         if entity_id not in self:
             raise ValueError(f"Entity {entity_id} not found in graph")
         creation_step = self.nodes[entity_id].get("creation_step", 0)
-        return self._step_counter - creation_step
+        return max(self._step_counter - creation_step, 0)
 
     def get_node(self, node_id: str) -> Tuple[Entity, NodeType, Optional[ConstructionStep]]:
         """Get a node's data from the graph."""

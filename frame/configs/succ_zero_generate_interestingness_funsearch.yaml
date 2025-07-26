@@ -8,34 +8,34 @@ defaults:
   - override hydra/hydra_logging: default
 
 # # Note(George; 5/5): Due to some config loading issues, I've just pasted this directly here, change for diff FunSearch experiments.
-initial_state:
-  _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
-  name: "succ_zero_eq_initial"
-  description: "Initial knowledge graph with Zero, Successor, and Equality"
-
-  # Import settings
-  import_from: "frame.knowledge_base.initial_concepts"
-  concepts:
-    - "create_zero_concept"
-    - "create_successor_concept"
-    - "create_equality_concept" 
-
 # initial_state:
 #   _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
-#   name: "arithmetic_basic_initial"
-#   description: "Initial knowledge graph with arithmetic basic concepts"
+#   name: "succ_zero_eq_initial"
+#   description: "Initial knowledge graph with Zero, Successor, and Equality"
 
 #   # Import settings
 #   import_from: "frame.knowledge_base.initial_concepts"
 #   concepts:
 #     - "create_zero_concept"
-#     - "create_one_concept"
-#     - "create_two_concept"
-#     - "create_addition_concept"
-#     - "create_multiplication_concept"
-#     - "create_divides_concept"
-#     - "create_leq_than_concept"
+#     - "create_successor_concept"
 #     - "create_equality_concept" 
+
+initial_state:
+  _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
+  name: "arithmetic_basic_initial"
+  description: "Initial knowledge graph with arithmetic basic concepts"
+
+  # Import settings
+  import_from: "frame.knowledge_base.initial_concepts"
+  concepts:
+    - "create_zero_concept"
+    - "create_one_concept"
+    - "create_two_concept"
+    - "create_addition_concept"
+    - "create_multiplication_concept"
+    - "create_divides_concept"
+    - "create_leq_than_concept"
+    - "create_equality_concept" 
 
 # Experiment settings override
 experiment:
@@ -43,7 +43,7 @@ experiment:
   description: "Generate N interestingness functions and evaluate each M times, starting from successor and zero."
   max_steps: 1000
   num_episodes: 16
-  num_workers: 2
+  num_workers: 4
   seed: 0 #${oc.env:RANDOM_SEED,12345}
   episode_timeout_seconds: 30 # Timeout for the main process waiting for a worker episode result
 

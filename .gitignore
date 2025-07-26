@@ -70,3 +70,6 @@ multirun/
 
 # Scratch notebooks
 scratch_notebooks/
+
+nohup.out
+last_50_nohup.out
