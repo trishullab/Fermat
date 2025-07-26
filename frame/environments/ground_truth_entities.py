@@ -25,6 +25,9 @@ from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
 from frame.environments.NT.operations import NT_FUNCTIONS, NT_PREDICATES, NT_NUMBERS
 from frame.environments.NT.calculations import NT_CALCULATIONS, NT_PREDICATE_CALCULATIONS, NT_EQ_CALCULATIONS
 from frame.environments.NT.conjectures import NT_CONJECTURES, NT_PRED_ALWAYS_TRUE
+from frame.environments.FF.operations import FF_FUNCTIONS, FF_PREDICATES, FF_CONSTANTS
+from frame.environments.FF.calculations import FF_CALCULATIONS, FF_PREDICATE_CALCULATIONS, FF_CONSTANTS_CALCULATIONS
+from frame.environments.FF.conjectures import FF_CONJECTURES
 
 # ANSI color codes
 COLORS = {
@@ -171,15 +174,16 @@ def normalize_name(name: str) -> str:
     
     # Create mapping of discovered names to canonical names
     name_mapping = {}
-    for entity in GROUND_TRUTH_ENTITIES.values():
+    # TODO: This needs to be coordinated later. For now, using all.
+    for entity in {**GROUND_TRUTH_ENTITIES_NT, **GROUND_TRUTH_ENTITIES_FF}.values():
         for discovered_name in entity.discovered_names:
             name_mapping[discovered_name] = entity.canonical_name
     
     # Recursively substitute known names
     return substitute_concept_name(name, name_mapping)
 
-# Dictionary mapping normalized names to ground truth entities
-GROUND_TRUTH_ENTITIES: Dict[str, GroundTruthEntity] = {
+# Dictionary mapping normalized names to ground truth entities for Number Theory
+GROUND_TRUTH_ENTITIES_NT: Dict[str, GroundTruthEntity] = {
     **NT_FUNCTIONS,
     **NT_PREDICATES,
     **NT_NUMBERS,
@@ -189,6 +193,24 @@ GROUND_TRUTH_ENTITIES: Dict[str, GroundTruthEntity] = {
     **NT_CONJECTURES,
     **NT_PRED_ALWAYS_TRUE
 }
+
+# Dictionary mapping normalized names to ground truth entities for Finite Fields
+GROUND_TRUTH_ENTITIES_FF: Dict[str, GroundTruthEntity] = {
+    **FF_FUNCTIONS,
+    **FF_PREDICATES,
+    **FF_CONSTANTS,
+    **FF_CALCULATIONS,
+    **FF_PREDICATE_CALCULATIONS,
+    **FF_CONSTANTS_CALCULATIONS,
+    **FF_CONJECTURES,
+}
+
+# TODO: This needs to be coordinated later. For now, using all.
+GROUND_TRUTH_ENTITIES: Dict[str, GroundTruthEntity] = {
+    **GROUND_TRUTH_ENTITIES_NT,
+    **GROUND_TRUTH_ENTITIES_FF
+}
+
 
 def get_ground_truth_entity(name: str) -> Optional[GroundTruthEntity]:
     """
@@ -210,6 +232,7 @@ def get_ground_truth_entity(name: str) -> Optional[GroundTruthEntity]:
         The ground truth entity if found, None otherwise
     """
     normalized_name = normalize_name(name)
+    # TODO: This needs to be coordinated later. For now, using all.
     return GROUND_TRUTH_ENTITIES.get(normalized_name)
 
 def is_ground_truth_entity(name: str) -> bool:

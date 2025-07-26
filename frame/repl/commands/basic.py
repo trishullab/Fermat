@@ -184,6 +184,34 @@ class VisualizeCommand(BaseCommand):
             return ["knowledge_graph.png"]
         return [f for f in ["knowledge_graph.png"] if f.startswith(partial)]
 
+# Note(tsoukalas): This may be slightly buggy, fix later
+class DomainCommand(BaseCommand):
+    """Switch the mathematical domain for the environment.
+    
+    Usage: domain <nt|ff>
+    
+    This will reset the environment with the initial concepts for the chosen domain.
+    """
+    
+    VALID_DOMAINS = ["nt", "ff"]
+    
+    def execute(self, state: REPLContext, *args) -> CommandResult:
+        """Execute the domain command."""
+        if len(args) != 1 or args[0] not in self.VALID_DOMAINS:
+            return CommandResult(False, "Usage: domain <nt|ff>")
+            
+        domain_name = args[0]
+        
+        # The actual environment reset is handled in the REPL core engine
+        # This command just needs to return a success message.
+        return CommandResult(True, f"Domain changed to '{domain_name}'. Environment has been reset.")
+        
+    def get_completions(self, state: REPLContext, partial: str) -> List[str]:
+        """Get completions for domain names."""
+        if not partial:
+            return self.VALID_DOMAINS
+        return [d for d in self.VALID_DOMAINS if d.startswith(partial)]
+
 class ExitCommand(BaseCommand):
     """Exit the REPL."""
     

@@ -16,7 +16,9 @@ class MathREPLCore(EventEmitter):
     """Core logic for the mathematical discovery REPL."""
     
     def __init__(self, initial_graph: Optional[KnowledgeGraph] = None,
-                 production_rules: Optional[List[ProductionRule]] = None):
+                 production_rules: Optional[List[ProductionRule]] = None,
+                 # To start the REPL with the Number Theory domain by default, change "ff" to "nt"
+                 domain: str = "ff"):
         """Initialize the REPL core with optional initial state."""
         super().__init__()
         
@@ -28,7 +30,7 @@ class MathREPLCore(EventEmitter):
         
         # Initialize environment
         self.env = MathEnv(
-            initial_graph=initial_graph or self._create_initial_graph(),
+            initial_graph=initial_graph or self._create_initial_graph(domain),
             production_rules=production_rules or self._get_default_rules(),
             max_steps=1000,
             enumerate_actions=True
@@ -53,6 +55,14 @@ class MathREPLCore(EventEmitter):
             
         cmd_name, args = parts[0], parts[1:]
         
+        # Handle the domain command as a special case to reset the environment
+        if cmd_name == "domain":
+            if len(args) != 1 or args[0] not in ['nt', 'ff']:
+                return CommandResult(False, "Usage: domain <nt|ff>")
+            domain_name = args[0]
+            self.reset_with_domain(domain_name)
+            return CommandResult(True, f"Domain changed to '{domain_name}'. Environment has been reset.")
+
         # Get command handler
         command = self.registry.get_command(cmd_name)
         if not command:
@@ -117,21 +127,38 @@ class MathREPLCore(EventEmitter):
             conjecture, _, _ = new_state.graph.get_node(conjecture_id)
             self.emit(create_new_entity_event(conjecture, conjecture_id, "conjecture"))
         
-    def _create_initial_graph(self) -> KnowledgeGraph:
-        """Create initial graph with Zero and Successor."""
-        from frame.knowledge_base.initial_concepts import create_successor_concept, zero_concept, create_equality_concept
-
+    def reset_with_domain(self, domain_name: str):
+        """Resets the environment with a new initial graph for the given domain."""
+        new_initial_graph = self._create_initial_graph(domain_name)
+        self.env.initial_graph = new_initial_graph
+        self.env.reset()
+        self.history.clear()
+        
+    def _create_initial_graph(self, domain: str = "ff") -> KnowledgeGraph:
+        """Create initial graph based on the specified domain."""
         graph = KnowledgeGraph()
-        
-        # Add Zero and Successor concepts
-        zero = zero_concept
-        successor = create_successor_concept()
-        equals = create_equality_concept()
-        
-        zero_id = graph.add_concept(zero)
-        succ_id = graph.add_concept(successor)
-        equals_id = graph.add_concept(equals)
-        
+
+        if domain == "nt":
+            from frame.knowledge_base.initial_concepts import create_successor_concept, zero_concept, create_equality_concept
+            graph.add_concept(zero_concept)
+            graph.add_concept(create_successor_concept())
+            graph.add_concept(create_equality_concept())
+        elif domain == "ff":
+            from frame.knowledge_base.initial_concepts import (
+                create_finite_field_zero_concept,
+                create_finite_field_one_concept,
+                create_finite_field_addition_concept,
+                create_finite_field_multiplication_concept,
+                create_finite_field_equality_concept,
+            )
+            graph.add_concept(create_finite_field_zero_concept())
+            graph.add_concept(create_finite_field_one_concept())
+            graph.add_concept(create_finite_field_addition_concept())
+            graph.add_concept(create_finite_field_multiplication_concept())
+            graph.add_concept(create_finite_field_equality_concept())
+        else:
+            raise ValueError(f"Unknown domain for initial graph: {domain}")
+
         return graph
         
     def _get_default_rules(self) -> List[ProductionRule]:

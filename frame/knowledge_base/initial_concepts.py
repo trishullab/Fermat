@@ -6,7 +6,7 @@ accessed via factory functions.
 from frame.knowledge_base.entities import (
     Concept, ExampleStructure, ExampleType, ConceptType,
     Zero, Succ, Nat, Fold, Lambda, Var, Exists, NatDomain, Equals,
-    ConceptApplication
+    ConceptApplication, FiniteField, FiniteFieldElement
 )
 from frame.tools.z3_template import Z3Template
 
@@ -359,6 +359,196 @@ def create_equality_concept():
     return eq
 
 # =============================================================================
+# Finite Field Concepts
+# =============================================================================
+
+def create_finite_field_zero_concept():
+    """Factory function to create the zero concept for finite fields."""
+    zero = Concept(
+        name="ff_zero",
+        description="The constant zero in a finite field",
+        computational_implementation=lambda: FiniteFieldElement(0),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.FINITEFIELD,),
+            input_arity=0,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda: Z3Template(
+            """
+            # TODO: Implement Z3 translation for finite field zero
+            params 0;
+            bounded params 0;
+            ReturnExpr 0;
+            ReturnPred None;
+            """,
+        )
+    )
+    zero.add_example((FiniteFieldElement(0),))
+    zero.add_nonexample((FiniteFieldElement(1),))
+    return zero
+
+def create_finite_field_one_concept():
+    """Factory function to create the one concept for finite fields."""
+    one = Concept(
+        name="ff_one",
+        description="The constant one in a finite field",
+        computational_implementation=lambda: FiniteFieldElement(1),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.FINITEFIELD,),
+            input_arity=0,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda: Z3Template(
+            """
+            # TODO: Implement Z3 translation for finite field one
+            params 0;
+            bounded params 0;
+            ReturnExpr 1;
+            ReturnPred None;
+            """,
+        )
+    )
+    one.add_example((FiniteFieldElement(1),))
+    one.add_nonexample((FiniteFieldElement(0),))
+    return one
+
+def create_finite_field_addition_concept():
+    """Factory function to create the addition concept for finite fields."""
+    add = Concept(
+        name="ff_add",
+        description="Addition of finite field elements",
+        computational_implementation=lambda a, b: a + b,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.FINITEFIELD, ExampleType.FINITEFIELD, ExampleType.FINITEFIELD),
+            input_arity=2,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda a, b: Z3Template(
+            """
+            # TODO: Implement Z3 translation for finite field addition
+            params 2;
+            bounded params 0;
+            ReturnExpr x_0 + x_1;
+            ReturnPred None;
+            """,
+            a, b
+        )
+    )
+    # Add examples (identity, commutativity, small values)
+    zero = FiniteFieldElement(0)
+    for i in range(5):
+        elem = FiniteFieldElement(i)
+        add.add_example((elem, zero, elem))
+        add.add_example((zero, elem, elem))
+    
+    a = FiniteFieldElement(5)
+    b = FiniteFieldElement(10)
+    c = FiniteFieldElement(12)
+    d = FiniteFieldElement(15)
+
+    add.add_example((a, b, a + b))
+    add.add_example((b, a, b + a)) # a+b = b+a
+    add.add_example((c, d, c + d))
+
+    # Add non-examples
+    add.add_nonexample((a, b, a + b + FiniteFieldElement(1)))
+    add.add_nonexample((c, d, c * d))
+    add.add_nonexample((FiniteFieldElement(2), FiniteFieldElement(3), FiniteFieldElement(6)))
+    return add
+
+def create_finite_field_multiplication_concept():
+    """Factory function to create the multiplication concept for finite fields."""
+    mult = Concept(
+        name="ff_multiply",
+        description="Multiplication of finite field elements",
+        computational_implementation=lambda a, b: a * b,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.FINITEFIELD, ExampleType.FINITEFIELD, ExampleType.FINITEFIELD),
+            input_arity=2,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda a, b: Z3Template(
+            """
+            # TODO: Implement Z3 translation for finite field multiplication
+            params 2;
+            bounded params 0;
+            ReturnExpr x_0 * x_1;
+            ReturnPred None;
+            """,
+            a, b
+        )
+    )
+    # Add examples (zero, identity, commutativity, small values)
+    zero = FiniteFieldElement(0)
+    one = FiniteFieldElement(1)
+    for i in range(5):
+        elem = FiniteFieldElement(i)
+        mult.add_example((elem, one, elem))
+        mult.add_example((one, elem, elem))
+        mult.add_example((elem, zero, zero))
+        mult.add_example((zero, elem, zero))
+
+    a = FiniteFieldElement(5)
+    b = FiniteFieldElement(10)
+    c = FiniteFieldElement(4)
+    d = FiniteFieldElement(7) # 4*7 = 28 mod 27 = 1
+
+    mult.add_example((a, b, a * b))
+    mult.add_example((b, a, a * b)) # a*b = b*a
+    mult.add_example((c, d, c * d))
+
+    # Add non-examples
+    mult.add_nonexample((a, b, a + b))
+    mult.add_nonexample((c, d, FiniteFieldElement(26)))
+    mult.add_nonexample((FiniteFieldElement(2), FiniteFieldElement(3), FiniteFieldElement(5)))
+    return mult
+
+def create_finite_field_equality_concept():
+    """Factory function to create the equality concept for finite fields."""
+    eq = Concept(
+        name="ff_eq",
+        description="a equals b in a finite field",
+        computational_implementation=lambda a, b: a == b,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.FINITEFIELD, ExampleType.FINITEFIELD),
+            input_arity=2,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda a, b: Z3Template(
+            """
+            # TODO: Implement Z3 translation for finite field equality
+            params 2;
+            bounded params 0;
+            ReturnExpr None;
+            ReturnPred x_0 == x_1;
+            """,
+            a, b
+        )
+    )
+    # Add examples (reflexive)
+    for i in range(5):
+        elem = FiniteFieldElement(i)
+        eq.add_example((elem, elem))
+
+    # Add non-examples
+    for i in range(1, 5):
+        eq.add_nonexample((FiniteFieldElement(i), FiniteFieldElement(i + 5)))
+        eq.add_nonexample((FiniteFieldElement(i + 5), FiniteFieldElement(i)))
+    eq.add_nonexample((FiniteFieldElement(10), FiniteFieldElement(20)))
+    return eq
+
+
+# =============================================================================
 # Instantiate concepts for easy import elsewhere (e.g., demonstrations.py)
 # =============================================================================
 zero_concept = create_zero_concept()
@@ -367,5 +557,10 @@ successor_concept = create_successor_concept()
 addition_concept = create_addition_concept()
 multiplication_concept = create_multiplication_concept()
 divides_concept = create_divides_concept()
-leq_than_concept = create_leq_than_concept() 
+leq_than_concept = create_leq_than_concept()
 equality_concept = create_equality_concept()
+ff_zero_concept = create_finite_field_zero_concept()
+ff_one_concept = create_finite_field_one_concept()
+ff_addition_concept = create_finite_field_addition_concept()
+ff_multiplication_concept = create_finite_field_multiplication_concept()
+ff_equality_concept = create_finite_field_equality_concept()

@@ -1,0 +1,14 @@
+# Initial state: Basic Finite Field Concepts
+
+_target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
+name: "finite_field_basic_initial"
+description: "Initial knowledge graph with basic finite field concepts"
+
+# Import settings
+import_from: "frame.knowledge_base.initial_concepts"
+concepts:
+  - "create_finite_field_zero_concept"
+  - "create_finite_field_one_concept"
+  - "create_finite_field_addition_concept"
+  - "create_finite_field_multiplication_concept"
+  - "create_finite_field_equality_concept" 
