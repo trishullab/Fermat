@@ -22,7 +22,7 @@ echo "  Abstraction: ENABLED"
 # Only enabling abstraction explicitly.
 nohup python -m frame.funsearch.main \
   --config-name funsearch-low-budget \
-  abstraction.enabled=true
+  abstraction.enabled=false
 
 echo "FunSearch experiment with abstraction completed!"
 # Output directory location depends on Hydra configuration (e.g., ./outputs/YYYY-MM-DD/HH-MM-SS)

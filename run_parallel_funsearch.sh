@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Configuration
-NUM_PARALLEL_RUNS=32  # N: Number of parallel FunSearch instances per iteration
+NUM_PARALLEL_RUNS=16  # N: Number of parallel FunSearch instances per iteration
 FUNSEARCH_SCRIPT="scripts/run_funsearch_smaller_budget.sh" # Relative path from project root
 NUM_ITERATIONS=1     # M: Number of times to run the block of N parallel instances
 
