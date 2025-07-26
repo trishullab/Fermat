@@ -48,7 +48,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 import typing
 from frame.utils.logging import logger
 from frame.tools.z3_template import Z3Template
-
+import galois
 
 # Default timeout for example verification (in seconds)
 # This can be overridden by the configuration
@@ -530,6 +530,34 @@ class Nat(Expression):
 
     def evaluate(self) -> int:
         return self.value
+
+
+class FiniteFieldOfOrder27(Expression):
+    """
+    Finite field of order 27. 
+    The elements are: 
+
+   [            0,             1,             2,             α,
+            α + 1,         α + 2,            2α,        2α + 1,
+           2α + 2,           α^2,       α^2 + 1,       α^2 + 2,
+          α^2 + α,   α^2 + α + 1,   α^2 + α + 2,      α^2 + 2α,
+     α^2 + 2α + 1,  α^2 + 2α + 2,          2α^2,      2α^2 + 1,
+         2α^2 + 2,      2α^2 + α,  2α^2 + α + 1,  2α^2 + α + 2,
+        2α^2 + 2α, 2α^2 + 2α + 1, 2α^2 + 2α + 2]
+    """
+    def __init__(self):
+        self.field = galois.GF(27)
+        self.field.repr("poly")
+
+
+class ElementOfFiniteFieldOfOrder27(Expression):
+    """
+    Represents a finite field element.
+    """
+    def __init__(self, value: int, field: FiniteFieldOfOrder27):
+        assert 0 <= value < 27, f"Value {value} must be between 0 and 26"
+        self.value = field.field(value)
+        self.field = field
 
 
 class NatDomain(Expression):

@@ -31,7 +31,9 @@ dependencies = [
     "sphinx-rtd-theme (<2.0.0)",
     "rich (>=13.7.0,<14.0.0)",
     "parglare (>=0.16.1)",
-    "pebble"
+    "pebble",
+    "pyfinite (>=1.9.1,<2.0.0)",
+    "galois (>=0.4.6,<0.5.0)"
 ]
 
 
