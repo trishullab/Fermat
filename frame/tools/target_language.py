@@ -69,7 +69,7 @@ class SMTLibTargetLanguage(TargetLanguage):
             "<": "<", 
             ">=": ">=",
             "<=": "<=",
-            "!=": "!="
+            "!=": "distinct"
         }
         if op not in logical_op_map:
             raise ValueError(f"Unknown logical operator: {op}")
@@ -177,7 +177,7 @@ class ZnTargetLanguage(TargetLanguage):
             "<": "<", 
             ">=": ">=",
             "<=": "<=",
-            "!=": "!="
+            "!=": "distinct"
         }
         if op not in logical_op_map:
             raise ValueError(f"Unknown logical operator: {op}")
@@ -226,16 +226,30 @@ class ZnTargetLanguage(TargetLanguage):
         bound_vars_str = " ".join([f"({var} Int)" for var in bound_vars])
         
         # Add constraints for variables in range [0, n-1]
-        constraints = [f"(and (<= 0 {var}) (< {var} {self.n}))" for var in bound_vars]
+        # Create individual constraints but don't wrap in (and ...) yet
+        constraints = []
+        for var in bound_vars:
+            constraints.append(f"(<= 0 {var})")
+            constraints.append(f"(< {var} {self.n})")
         
+        # Combine constraint with body based on quantifier
         if quantifier == "forall":
-            if constraints:
-                all_constraints = " ".join(constraints)
-                body = f"(=> (and {all_constraints}) {body})"
+            # For forall: (=> (and constraints...) body)
+            if len(constraints) == 1:
+                constraint_expr = constraints[0]
+            else:
+                constraint_expr = f"(and {' '.join(constraints)})"
+            body = f"(=> {constraint_expr} {body})"
         elif quantifier == "exists":
-            if constraints:
-                all_constraints = " ".join(constraints)
-                body = f"(and (and {all_constraints}) {body})"
+            # For exists: (and constraints... body)
+            if len(constraints) == 0:
+                # No constraints, just body
+                pass
+            elif len(constraints) == 1:
+                body = f"(and {constraints[0]} {body})"
+            else:
+                all_parts = constraints + [body]
+                body = f"(and {' '.join(all_parts)})"
         
         return f"({quantifier} ({bound_vars_str}) {body})"
     
