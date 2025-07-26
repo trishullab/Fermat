@@ -6,5 +6,6 @@ Conjecture Production Rules
    :caption: Conjecture Production Rules:
 
    conjectures/equivalence
+   conjectures/exclusivity
    conjectures/implication
    conjectures/nonexistence
