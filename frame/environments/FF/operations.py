@@ -75,4 +75,30 @@ FF_CONSTANTS: Dict[str, GroundTruthEntity] = {
             ReturnPred None;
         """)
     ),
+    "ff_three": GroundTruthEntity(
+        canonical_name="ff_three",
+        entity_type=EntityType.CONCEPT,
+        description="The three element in the finite field",
+        computational_implementation=lambda: FiniteFieldElement(3),
+        z3_translation=lambda: Z3Template(f"""
+            # TODO: Implement Z3 translation for finite field three
+            params 0;
+            bounded params 0;
+            ReturnExpr 3;
+            ReturnPred None;
+        """)
+    ),
+    "ff_nine": GroundTruthEntity(
+        canonical_name="ff_nine",
+        entity_type=EntityType.CONCEPT,
+        description="The nine element in the finite field",
+        computational_implementation=lambda: FiniteFieldElement(9),
+        z3_translation=lambda: Z3Template(f"""
+            # TODO: Implement Z3 translation for finite field nine
+            params 0;
+            bounded params 0;
+            ReturnExpr 9;
+            ReturnPred None;
+        """)
+    ),
 } 

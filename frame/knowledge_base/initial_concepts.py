@@ -370,7 +370,7 @@ def create_finite_field_zero_concept():
         computational_implementation=lambda: FiniteFieldElement(0),
         example_structure=ExampleStructure(
             concept_type=ConceptType.CONSTANT,
-            component_types=(ExampleType.FINITEFIELD,),
+            component_types=(ExampleType.FINITEFIELD_ELEMENT,),
             input_arity=0,
         ),
         can_add_examples=True,
@@ -397,7 +397,7 @@ def create_finite_field_one_concept():
         computational_implementation=lambda: FiniteFieldElement(1),
         example_structure=ExampleStructure(
             concept_type=ConceptType.CONSTANT,
-            component_types=(ExampleType.FINITEFIELD,),
+            component_types=(ExampleType.FINITEFIELD_ELEMENT,),
             input_arity=0,
         ),
         can_add_examples=True,
@@ -416,6 +416,63 @@ def create_finite_field_one_concept():
     one.add_nonexample((FiniteFieldElement(0),))
     return one
 
+def create_finite_field_three_concept():
+    """Factory function to create the three concept for finite fields (a generator)."""
+    three = Concept(
+        name="ff_three",
+        description="The constant three in a finite field (a generator)",
+        computational_implementation=lambda: FiniteFieldElement(3),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT,),
+            input_arity=0,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda: Z3Template(
+            """
+            # TODO: Implement Z3 translation for finite field three
+            params 0;
+            bounded params 0;
+            ReturnExpr 3;
+            ReturnPred None;
+            """,
+        )
+    )
+    three.add_example((FiniteFieldElement(3),))
+    three.add_nonexample((FiniteFieldElement(0),))
+    three.add_nonexample((FiniteFieldElement(1),))
+    return three
+
+def create_finite_field_nine_concept():
+    """Factory function to create the nine concept for finite fields (a generator)."""
+    nine = Concept(
+        name="ff_nine",
+        description="The constant nine in a finite field (a generator)",
+        computational_implementation=lambda: FiniteFieldElement(9),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT,),
+            input_arity=0,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda: Z3Template(
+            """
+            # TODO: Implement Z3 translation for finite field nine
+            params 0;
+            bounded params 0;
+            ReturnExpr 9;
+            ReturnPred None;
+            """,
+        )
+    )
+    nine.add_example((FiniteFieldElement(9),))
+    nine.add_nonexample((FiniteFieldElement(0),))
+    nine.add_nonexample((FiniteFieldElement(1),))
+    nine.add_nonexample((FiniteFieldElement(3),))
+    return nine
+
 def create_finite_field_addition_concept():
     """Factory function to create the addition concept for finite fields."""
     add = Concept(
@@ -424,7 +481,7 @@ def create_finite_field_addition_concept():
         computational_implementation=lambda a, b: a + b,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.FINITEFIELD, ExampleType.FINITEFIELD, ExampleType.FINITEFIELD),
+            component_types=(ExampleType.FINITEFIELD_ELEMENT, ExampleType.FINITEFIELD_ELEMENT, ExampleType.FINITEFIELD_ELEMENT),
             input_arity=2,
         ),
         can_add_examples=True,
@@ -470,7 +527,7 @@ def create_finite_field_multiplication_concept():
         computational_implementation=lambda a, b: a * b,
         example_structure=ExampleStructure(
             concept_type=ConceptType.FUNCTION,
-            component_types=(ExampleType.FINITEFIELD, ExampleType.FINITEFIELD, ExampleType.FINITEFIELD),
+            component_types=(ExampleType.FINITEFIELD_ELEMENT, ExampleType.FINITEFIELD_ELEMENT, ExampleType.FINITEFIELD_ELEMENT),
             input_arity=2,
         ),
         can_add_examples=True,
@@ -519,7 +576,7 @@ def create_finite_field_equality_concept():
         computational_implementation=lambda a, b: a == b,
         example_structure=ExampleStructure(
             concept_type=ConceptType.PREDICATE,
-            component_types=(ExampleType.FINITEFIELD, ExampleType.FINITEFIELD),
+            component_types=(ExampleType.FINITEFIELD_ELEMENT, ExampleType.FINITEFIELD_ELEMENT),
             input_arity=2,
         ),
         can_add_examples=True,
@@ -561,6 +618,8 @@ leq_than_concept = create_leq_than_concept()
 equality_concept = create_equality_concept()
 ff_zero_concept = create_finite_field_zero_concept()
 ff_one_concept = create_finite_field_one_concept()
+ff_three_concept = create_finite_field_three_concept()
+ff_nine_concept = create_finite_field_nine_concept()
 ff_addition_concept = create_finite_field_addition_concept()
 ff_multiplication_concept = create_finite_field_multiplication_concept()
 ff_equality_concept = create_finite_field_equality_concept()

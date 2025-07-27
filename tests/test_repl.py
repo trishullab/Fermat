@@ -45,8 +45,8 @@ class TestREPLCommands(unittest.TestCase):
             ExclusivityRule(),
         ]
         
-        # Initialize REPL with rules
-        self.repl = MathREPLCore(production_rules=self.rules)
+        # Initialize REPL with rules for the Number Theory domain
+        self.repl = MathREPLCore(production_rules=self.rules, domain="nt")
         
         # Register math commands
         from frame.repl.commands.basic import RenameCommand

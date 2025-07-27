@@ -11,6 +11,11 @@ from frame.knowledge_base.entities import (
 )
 import logging
 from frame.tools.z3_template import Z3Template, _format_args
+import itertools
+import random
+
+MAX_SEARCH_LIMIT = 100
+MAX_VALUE_PER_VAR = 5
 
 class ImplicationRule(ProductionRule):
     """
@@ -220,12 +225,41 @@ class ImplicationRule(ProductionRule):
         expr = impl_expr
         for i in reversed(range(arity)):
             expr = Forall(f"x{i}", NatDomain(), expr)
+
+        component_types = concept1.get_component_types()
+        is_finite_field = any(typ == ExampleType.FINITEFIELD_ELEMENT for typ in component_types)
+
+        computational_impl = None
+        if is_finite_field:
+            def impl():
+                from frame.knowledge_base.entities import DEFAULT_FINITE_FIELD, FiniteFieldElement
+                field_elements = list(DEFAULT_FINITE_FIELD.field.elements)
+                iterables: List[List[Any]] = []
+                for c_type in component_types:
+                    if c_type == ExampleType.FINITEFIELD_ELEMENT:
+                        iterables.append([FiniteFieldElement(int(e)) for e in field_elements])
+                    else:
+                        iterables.append(list(range(MAX_VALUE_PER_VAR + 1)))
+                search_space = itertools.product(*iterables)
+
+                for values in search_space:
+                    try:
+                        p_result = concept1.compute(*values)
+                        if p_result:
+                            q_result = concept2.compute(*values)
+                            if not q_result:
+                                return False
+                    except Exception:
+                        continue
+                return True
+            computational_impl = impl
         
         # Create the conjecture with the same example structure as the input concepts
         conjecture = Conjecture(
             name=f"implies_({concept1.name}_{concept2.name})",
             description=f"Conjecture that {concept1.name} implies {concept2.name}",
             example_structure=concept1.examples.example_structure,
+            computational_implementation=computational_impl,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
             z3_translation=(lambda *args: self._z3_translate_implication(concept1, concept2, *args))

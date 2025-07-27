@@ -3,6 +3,9 @@ This module implements the Equivalence production rule for generating conjecture
 """
 
 from typing import List, Optional, Set, Tuple, Any, Dict, Type
+import itertools
+import random
+
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression, Var, ConceptApplication, Forall, NatDomain,
@@ -12,6 +15,9 @@ from frame.knowledge_base.entities import (
 from frame.tools.z3_template import Z3Template, _format_args
 from frame.knowledge_base.demonstrations import addition, is_even, divides, multiplication
 from frame.knowledge_base.entities import Succ, Zero
+
+MAX_SEARCH_LIMIT = 100
+MAX_VALUE_PER_VAR = 5
 
 class EquivalenceRule(ProductionRule):
     """
@@ -269,11 +275,39 @@ class EquivalenceRule(ProductionRule):
         for i in reversed(range(arity)):
             expr = Forall(f"x{i}", NatDomain(), expr)
         
+        component_types = concept1.get_component_types()
+        is_finite_field = any(typ == ExampleType.FINITEFIELD_ELEMENT for typ in component_types)
+
+        computational_impl = None
+        if is_finite_field:
+            def impl():
+                from frame.knowledge_base.entities import DEFAULT_FINITE_FIELD, FiniteFieldElement
+                field_elements = list(DEFAULT_FINITE_FIELD.field.elements)
+                iterables: List[List[Any]] = []
+                for c_type in component_types[:arity]:
+                    if c_type == ExampleType.FINITEFIELD_ELEMENT:
+                        iterables.append([FiniteFieldElement(int(e)) for e in field_elements])
+                    else:
+                        iterables.append(list(range(MAX_VALUE_PER_VAR + 1)))
+                search_space = itertools.product(*iterables)
+
+                for values in search_space:
+                    try:
+                        res1 = concept1.compute(*values)
+                        res2 = concept2.compute(*values)
+                        if res1 != res2:
+                            return False
+                    except Exception:
+                        continue
+                return True
+            computational_impl = impl
+
         # Create the conjecture with the same example structure as the input concepts
         conjecture = Conjecture(
             name=f"equiv_({concept1.name}_{concept2.name})",
             description=f"Conjecture that {concept1.name} and {concept2.name} are equivalent",
             example_structure=concept1.examples.example_structure,
+            computational_implementation=computational_impl,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
             z3_translation=(lambda *args: self._z3_translate_equivalence(concept1, concept2, *args))

@@ -1009,6 +1009,9 @@ class ForallRule(ProductionRule):
 
         ordered_quantified_ids = sorted(list(quantified_var_ids))
         num_quantified = len(ordered_quantified_ids)
+        quantified_types = [var_info[var_id]['type'] for var_id in ordered_quantified_ids]
+        is_finite_field = any(typ == ExampleType.FINITEFIELD_ELEMENT for typ in quantified_types)
+
         primary_arity = primary.get_input_arity()
         secondary_arity = secondary.get_input_arity()
         
@@ -1020,22 +1023,37 @@ class ForallRule(ProductionRule):
             # Map parameter values to their logical var_ids
             parameter_value_map = {var_id: param_values[i] for i, var_id in enumerate(parameter_var_ids)}
 
+            # Determine search space for quantified variables
+            if is_finite_field:
+                from frame.knowledge_base.entities import DEFAULT_FINITE_FIELD, FiniteFieldElement
+                field_elements = list(DEFAULT_FINITE_FIELD.field.elements)
+
+                iterables = []
+                for q_type in quantified_types:
+                    if q_type == ExampleType.FINITEFIELD_ELEMENT:
+                        iterables.append([FiniteFieldElement(int(e)) for e in field_elements])
+                    else:  # Assuming numeric
+                        iterables.append(range(MAX_VALUE_PER_VAR + 1))
+                search_space = itertools.product(*iterables)
+            else:
+                # Use random sampling for numeric types
+                search_space = (
+                    tuple(random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_quantified))
+                    for _ in range(MAX_SEARCH_LIMIT)
+                )
+
+
             start_time = time.time() # Start timer for the search loop
-            for i in range(MAX_SEARCH_LIMIT):
+            for quantified_sample_values_list in search_space:
                 # Check for internal timeout
                 if time.time() - start_time > self.internal_search_timeout:
                     logger.warning(f"ForallRule computational_impl (two predicate) internal search timed out after {self.internal_search_timeout}s for {primary.name}=>{secondary.name}")
                     break # Exit search loop, returning True (no counterexample found in time)
 
                 # Sample values for quantified variables
-                quantified_sample_values = {}
-                try:
-                    quantified_sample_values_list = [random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_quantified)]
-                    quantified_sample_values = {ordered_quantified_ids[j]: val for j, val in enumerate(quantified_sample_values_list)}
-                    # print(f"DEBUG: Sample {i}: Quantified values = {quantified_sample_values}")
-                except TypeError:
-                     print(f"Warning: Cannot perform random sampling...")
-                     return True
+                quantified_sample_values = {ordered_quantified_ids[j]: val for j, val in enumerate(quantified_sample_values_list)}
+                # print(f"DEBUG: Sample {i}: Quantified values = {quantified_sample_values}")
+
                 primary_args = [None] * primary_arity
                 secondary_args = [None] * secondary_arity
 
@@ -1307,6 +1325,9 @@ class ForallRule(ProductionRule):
     ) -> callable:
         """Build computational implementation for the single-predicate concept."""
         num_vars = len(indices)
+        component_types = concept.get_component_types()
+        quantified_types = [component_types[i] for i in indices]
+        is_finite_field = any(typ == ExampleType.FINITEFIELD_ELEMENT for typ in quantified_types)
 
         def impl(*args):
             # Prepare arguments for compute call, with placeholders for quantified vars
@@ -1316,22 +1337,28 @@ class ForallRule(ProductionRule):
             for i, kept_idx in enumerate(kept_indices):
                 full_args[kept_idx] = args[i]
 
-            # Use random sampling directly
-            # ASSUMPTION: Quantified variables are numeric/sampleable in this range.
-            for _ in range(MAX_SEARCH_LIMIT):
-                try:
-                    # Generate a random combination of values for quantified variables
-                    values = tuple(
-                        random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars)
-                    )
-                    # Assign values to quantified variables
-                    for idx_pos, idx in enumerate(indices):
-                        full_args[idx] = values[idx_pos]
-                except TypeError:
-                    # Cannot sample non-numeric types this way
-                    # TODO: Implement proper sampling based on domain type
-                    print(f"Warning: Cannot perform random sampling for non-numeric quantified variables in {concept.name}. Returning True (optimistic).")
-                    return True # Cannot falsify, return True
+            if is_finite_field:
+                from frame.knowledge_base.entities import DEFAULT_FINITE_FIELD, FiniteFieldElement
+                field_elements = list(DEFAULT_FINITE_FIELD.field.elements)
+
+                iterables = []
+                for q_type in quantified_types:
+                    if q_type == ExampleType.FINITEFIELD_ELEMENT:
+                        iterables.append([FiniteFieldElement(int(e)) for e in field_elements])
+                    else:  # Assuming numeric
+                        iterables.append(range(MAX_VALUE_PER_VAR + 1))
+                search_space = itertools.product(*iterables)
+            else:
+                # Use random sampling for numeric types
+                search_space = (
+                    tuple(random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars))
+                    for _ in range(MAX_SEARCH_LIMIT)
+                )
+
+            for values in search_space:
+                # Assign values to quantified variables
+                for idx_pos, idx in enumerate(indices):
+                    full_args[idx] = values[idx_pos]
 
                 # Check if this combination satisfies the predicate
                 try:
