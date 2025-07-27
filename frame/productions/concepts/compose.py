@@ -40,6 +40,8 @@ from frame.knowledge_base.entities import (
     Concept,
     ExampleStructure,
     ConceptType,
+    ExampleType,
+    FiniteFieldElement,
 )
 
 from frame.tools.z3_template import Z3Template, _format_args
@@ -1110,16 +1112,32 @@ class ComposeRule(ProductionRule):
                         new_concept.add_example(new_example)
 
                         # modify the output values to have at least one difference
-                        new_concept_output_arity = len(new_concept.examples.example_structure.component_types) - new_concept.get_input_arity()
+                        new_concept_input_arity = new_concept.get_input_arity()
+                        new_concept_output_arity = len(new_concept.examples.example_structure.component_types) - new_concept_input_arity
+                        
+                        if new_concept_output_arity == 0:
+                            continue
+
                         # pick a random output index
-                        output_index = random.randint(0, new_concept_output_arity - 1)
-                        # modify the value at the output index
-                        modified_output_value = new_example[output_index]
-                        modified_output_value = random.randint(0, 10)
-                        new_nonexample = new_example[:output_index] + (modified_output_value,) + new_example[output_index + 1:]
-                        if modified_output_value != new_example[output_index]:
+                        output_index_in_outputs = random.randint(0, new_concept_output_arity - 1)
+                        actual_output_index = new_concept_input_arity + output_index_in_outputs
+                        
+                        original_output_value = new_example[actual_output_index]
+                        
+                        output_type = new_concept.examples.example_structure.component_types[actual_output_index]
+                        
+                        modified_output_value = None
+                        if output_type == ExampleType.NUMERIC:
+                            modified_output_value = random.randint(0, 10)
+                        elif output_type == ExampleType.FINITEFIELD_ELEMENT:
+                            if isinstance(original_output_value, FiniteFieldElement):
+                                rand_val = random.randint(0, original_output_value.field.order - 1)
+                                modified_output_value = FiniteFieldElement(rand_val, original_output_value.field)
+
+                        if modified_output_value is not None and modified_output_value != original_output_value:
+                            new_nonexample = new_example[:actual_output_index] + (modified_output_value,) + new_example[actual_output_index + 1:]
                             new_concept.add_nonexample(new_nonexample)
-                    except ValueError:
+                    except (ValueError, TypeError, IndexError):
                         continue
 
     def _transform_predicate_examples(
@@ -1227,64 +1245,56 @@ class ComposeRule(ProductionRule):
         output_to_input_map: Dict[int, int],
     ):
         """Transform examples based on function-to-predicate composition mapping."""
-        # Get arities
+        func_examples = func.examples.get_examples()
+        pred_examples = pred.examples.get_examples()
+        pred_nonexamples = pred.examples.get_nonexamples()
+
         func_in_arity = func.get_input_arity()
+        pred_in_arity = pred.get_input_arity()
 
-        # For each input value, compute the function result and check if it satisfies the predicate
-        # We'll use a simple approach: test a range of values and add them as examples/nonexamples
-        test_values = list(range(10))  # Test values 0-9
+        # Helper to process a func_example against a list of pred_examples (or non_examples)
+        def process_matches(func_ex, pred_ex_list, is_positive_case):
+            if not isinstance(func_ex.value, tuple) or len(func_ex.value) < func_in_arity:
+                return
 
-        for val in test_values:
-            try:
-                # Compute function result
-                func_result = func.compute(val)
+            func_inputs = func_ex.value[:func_in_arity]
+            func_outputs = func_ex.value[func_in_arity:]
 
-                # Check if function result satisfies predicate
-                pred_result = pred.compute(func_result)
-
-                # Add as example or nonexample
-                if pred_result:
-                    new_concept.add_example((val,))
-                else:
-                    new_concept.add_nonexample((val,))
-            except (ValueError, TypeError):
-                continue
-
-        # If we still don't have examples, try to derive them from existing examples
-        if not new_concept.examples.get_examples():
-            # Get examples from function
-            func_examples = func.examples.get_examples()
-
-            for func_ex in func_examples:
-                if not isinstance(func_ex.value, tuple):
+            for pred_ex in pred_ex_list:
+                if not isinstance(pred_ex.value, tuple) or len(pred_ex.value) < pred_in_arity:
                     continue
 
-                # Get function input and output
-                if len(func_ex.value) < func_in_arity + 1:
-                    continue
+                pred_inputs = pred_ex.value[:pred_in_arity]
+                
+                # Check if func_outputs can satisfy the mapped inputs of pred
+                match = True
+                for out_idx, in_idx in output_to_input_map.items():
+                    if out_idx >= len(func_outputs) or func_outputs[out_idx] != pred_inputs[in_idx]:
+                        match = False
+                        break
+                
+                if match:
+                    # Collect parameter values (unmapped pred inputs)
+                    param_values = []
+                    for i in range(pred_in_arity):
+                        if i not in output_to_input_map.values():
+                            param_values.append(pred_inputs[i])
+                    
+                    # New example is (func_inputs, param_values)
+                    new_example_inputs = func_inputs + tuple(param_values)
 
-                func_input = func_ex.value[:func_in_arity]
-                func_output = func_ex.value[func_in_arity:]
+                    try:
+                        if is_positive_case:
+                            new_concept.add_example(new_example_inputs)
+                        else:
+                            new_concept.add_nonexample(new_example_inputs)
+                    except (ValueError, TypeError, IndexError):
+                        continue # Ignore if example is invalid for some reason
 
-                # Check if output satisfies predicate
-                try:
-                    # For simplicity, we'll just check the first output mapped to the predicate
-                    out_idx = list(output_to_input_map.keys())[0]
-                    in_idx = output_to_input_map[out_idx]
+        # Process func examples against pred examples (to find positive examples)
+        for func_ex in func_examples:
+            process_matches(func_ex, pred_examples, is_positive_case=True)
 
-                    # Get the output value that maps to the predicate input
-                    if out_idx >= len(func_output):
-                        continue
-
-                    output_val = func_output[out_idx]
-
-                    # Check if this value satisfies the predicate
-                    pred_result = pred.compute(output_val)
-
-                    # Add as example or nonexample
-                    if pred_result:
-                        new_concept.add_example(func_input)
-                    else:
-                        new_concept.add_nonexample(func_input)
-                except (ValueError, TypeError, IndexError):
-                    continue
+        # Process func examples against pred non-examples (to find negative examples)
+        for func_ex in func_examples:
+            process_matches(func_ex, pred_nonexamples, is_positive_case=False)

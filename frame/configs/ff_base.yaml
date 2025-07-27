@@ -1,0 +1,52 @@
+# Base configuration for succ_zero experiments
+# Other experiment configs can inherit from this
+
+defaults:
+  - theory_building/production_rules: default  # Use all available rules
+  - theory_building/interestingness: default  # Use default interestingness measures
+  - theory_building/initial_state: finite_field_basic # Default initial state
+  # Note(George; 4/25): This is the initial state that will be used, can be subbed out for: succ_zero, succ_zero_eq and arithmetic_basic
+  - interestingness: default  # Use default HR interestingness functions
+  - _self_
+
+# Experiment settings
+experiment:
+  name: "ff_experiment"
+  description: "Discover mathematical concepts starting from just finite field basic concepts"
+  num_episodes: 1
+  seed: 0
+  max_steps: 1000  # Default max steps
+  episode_timeout_seconds: 120 # Timeout for the main process waiting for a worker episode result
+  num_workers: 64 # Number of parallel worker processes
+
+# Timeout settings
+timeouts:
+  rule_application: 0.6  # Rule application timeout in seconds (previously hardcoded as RULE_APPLICATION_TIMEOUT)
+  example_verification: 0.01  # Example verification timeout in seconds (previously hardcoded as EXAMPLE_VERIFICATION_TIMEOUT)
+  z3_prover: 2.0 # Timeout for Z3 proof attempts within an environment step
+  z3_example_search: 0.5 # Timeout for Z3-based example/non-example search (in seconds)
+
+# Z3 Usage Control
+z3_usage:
+  use_z3_prover: false # Attempt to prove/disprove conjectures using Z3
+  use_z3_example_search: false # Use Z3 to find examples/non-examples for new concepts
+
+# Logging configuration
+logging:
+  level: INFO
+  checkpoint_frequency: 50
+
+# Output settings
+output:
+  print_concepts: True  # Print all discovered concepts at the end
+  print_graph: True     # Print the final knowledge graph
+  save_visualizations: True  # Save visualizations of the knowledge graph
+  visualization_step_threshold: 300  # Only generate visualizations if episode steps are below this threshold
+
+hydra:
+  run:
+    dir: ${oc.env:HYDRA_RUN_DIR}
+  sweep:
+    dir: multirun/${experiment.name}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  job:
+    chdir: True 

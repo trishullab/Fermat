@@ -22,7 +22,7 @@ import os
 
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType, ConstructionStep
 from frame.productions.base import ProductionRule
-from frame.knowledge_base.entities import Entity, Concept, Conjecture, Theorem, ConceptType, Nat
+from frame.knowledge_base.entities import Entity, Concept, Conjecture, Theorem, ConceptType, Nat, ExampleType
 from frame.provers.proof import Proof, Z3Proof
 from frame.tools.cache import EpisodicCache, ProofStatus
 from frame.environments.ground_truth_entities import (
@@ -387,6 +387,39 @@ class MathEnv(gym.Env):
                                 z3_proved = True # Use existing flag to trigger node modification logic below
                             skip_z3 = True # Set flag to skip the Z3 block
                     # --- End Cache Check --- 
+
+                    # Computational verification for Finite Fields
+                    if isinstance(new_entity, Conjecture) and not skip_z3:
+                        component_types = new_entity.example_structure.component_types
+                        if any(t == ExampleType.FINITEFIELD_ELEMENT for t in component_types):
+                            logger.info(f"Conjecture {new_entity.name} is over a finite field. Using computational verification instead of Z3.")
+                            try:
+                                if new_entity.compute():
+                                    logger.info(f"Conjecture {new_entity.name} computationally verified. Promoting to Theorem.")
+                                    proof = Proof(
+                                        conjecture=new_entity.name,
+                                        timestamp=datetime.now(),
+                                        proof_object="Computationally verified over finite field."
+                                    )
+                                    theorem = Theorem(
+                                        name=new_entity.name,
+                                        description=new_entity.description,
+                                        proof=proof,
+                                        example_structure=new_entity.examples.example_structure,
+                                        lean4_translation=new_entity._lean4,
+                                        prolog_translation=new_entity._prolog,
+                                        z3_translation=new_entity._z3,
+                                        computational_implementation=new_entity._compute,
+                                        can_add_examples=new_entity.can_add_examples,
+                                        can_add_nonexamples=new_entity.can_add_nonexamples,
+                                    )
+                                    entity_to_add_or_check = theorem
+                                else:
+                                    logger.info(f"Conjecture {new_entity.name} computationally falsified.")
+                                
+                                skip_z3 = True
+                            except Exception as e:
+                                logger.error(f"Computational verification for {new_entity.name} failed: {e}")
 
                     # --- Z3 Prover Call --- 
                     if not is_simulation and isinstance(new_entity, Conjecture) and new_entity.has_z3_translation() and not skip_z3:

@@ -68,7 +68,7 @@ def _validate_mapping(
     Validate that a mapping for forall rule is valid.
 
     Args:
-        output_to_input_map: Maps output indices of inner_concept to input indices of outer_concept
+        indices_to_map: Maps input indices of primary_concept to input indices of secondary_concept
         primary_concept: The first concept in the forall rule
         secondary_concept: The second concept in the forall rule
 
@@ -104,10 +104,15 @@ def _validate_mapping(
             print("❌ Failed: Invalid variable map indices")
         return False
 
-    # Check type compatibility for mapped outputs to inputs
-    # TODO(George; 4/29): Fix when we add more types.
+    # Check type compatibility for mapped inputs
     primary_types = primary_concept.get_component_types()
     secondary_types = secondary_concept.get_component_types()
+
+    for p_idx, s_idx in indices_to_map.items():
+        if primary_types[p_idx] != secondary_types[s_idx]:
+            if verbose:
+                print(f"❌ Failed: Type mismatch for shared variable: P[{p_idx}] ({primary_types[p_idx]}) != Q[{s_idx}] ({secondary_types[s_idx]})")
+            return False
 
     return True
 
@@ -289,6 +294,8 @@ class ForallRule(ProductionRule):
         # This is the original logic moved to a helper function
         primary_arity = primary.get_input_arity()
         secondary_arity = secondary.get_input_arity()
+        primary_types = primary.get_component_types()
+        secondary_types = secondary.get_component_types()
         valid_parameterizations = []
         valid_mappings = []
 
@@ -298,11 +305,12 @@ class ForallRule(ProductionRule):
              results = generate_mappings(var1_idx + 1, current_map.copy(), used_vars2.copy())
              for var2_idx in range(secondary_arity):
                  if var2_idx not in used_vars2:
-                     new_map = current_map.copy()
-                     new_map[var1_idx] = var2_idx
-                     new_used = used_vars2.copy()
-                     new_used.add(var2_idx)
-                     results.extend(generate_mappings(var1_idx + 1, new_map, new_used))
+                    if primary_types[var1_idx] == secondary_types[var2_idx]:
+                        new_map = current_map.copy()
+                        new_map[var1_idx] = var2_idx
+                        new_used = used_vars2.copy()
+                        new_used.add(var2_idx)
+                        results.extend(generate_mappings(var1_idx + 1, new_map, new_used))
              return results
 
         all_mappings = generate_mappings(0, {}, set())
