@@ -1119,3 +1119,38 @@ def is_inverse():
         ),
     )
     return concept
+
+@pytest.fixture
+def square_plus_one_equals_zero_in_finite_field_of_order_27():
+    """Create a concept that tests if the square of an element plus one equals zero in the finite field of order 27."""
+    concept = Concept(
+        name="square_plus_one_equals_zero_in_finite_field_of_order_27",
+        description="Tests if the square of an element plus one equals zero in the finite field of order 27",
+        computational_implementation=lambda a: a * a + FiniteFieldElement(1) == FiniteFieldElement(0),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT,),
+            input_arity=1,
+        ),
+    )
+    return concept
+
+@pytest.fixture
+def commutes_finite_field():
+    """Create a concept that tests if two elements commute under group operation."""
+
+    concept = Concept(
+        name="commutes_finite_field",
+        description="Tests if two elements commute under group operation in the finite field of order 27",
+        computational_implementation=lambda a, b: a * b == b * a,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(
+                ExampleType.FINITEFIELD_ELEMENT,
+                ExampleType.FINITEFIELD_ELEMENT,
+            ),
+            input_arity=2,
+        ),
+    )
+
+    return concept
