@@ -1,7 +1,7 @@
 import pytest
 
 from frame.productions.concepts.constant import ConstantRule
-from frame.knowledge_base.entities import (Example, ExampleStructure, ExampleType, Concept, ConceptType)
+from frame.knowledge_base.entities import (Example, ExampleStructure, ExampleType, Concept, ConceptType, FiniteFieldElement)
 
 # ==============================
 # Fixtures
@@ -95,6 +95,14 @@ class TestConstantRuleApplication:
         ), """0 should be in examples for square_const concept"""
         assert len(square_const.examples.get_examples()) == 1, """Constant should have exactly one example"""
 
+    def test_create_from_finite_field_element_example(self, constant_rule, square_in_finite_field_of_order_27):
+        """Test creating constant from finite field element example"""
+        # Get example and verify its value
+        square_example = sorted(list(square_in_finite_field_of_order_27.examples.get_examples()))[-1]
+        square_constant = constant_rule.apply(square_in_finite_field_of_order_27, example=square_example)
+        assert square_constant.compute()  == square_example.value[1]
+
+        # Create constant
 # ==============================
 # Error Case Tests
 # ==============================

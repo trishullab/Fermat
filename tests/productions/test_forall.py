@@ -1,5 +1,5 @@
 import pytest
-from frame.knowledge_base.entities import ConceptType, Nat
+from frame.knowledge_base.entities import ConceptType, Nat, FiniteFieldElement, DEFAULT_FINITE_FIELD
 from frame.productions.concepts.forall import ForallRule, NUM_PARAMETERIZATIONS
 
 # ==============================
@@ -172,6 +172,21 @@ class TestSinglePredicateForall:
         assert is_abelian.name == "forall_(commutes_indices_to_quantify_[1, 2])"
         assert is_abelian.examples.example_structure.input_arity == 1
 
+    def test_finite_field_property_quantification(self, forall_rule, commutes_finite_field):
+        """Test quantifying over finite field elements to check for commutativity."""
+        is_abelian = forall_rule.apply(
+            commutes_finite_field, indices_to_quantify=[0,]
+        )
+
+        assert is_abelian.compute(FiniteFieldElement(1))
+        assert is_abelian.compute(FiniteFieldElement(2))
+        assert is_abelian.compute(FiniteFieldElement(3))
+        assert is_abelian.compute(FiniteFieldElement(4))
+        assert is_abelian.compute(FiniteFieldElement(5))
+        assert is_abelian.compute(FiniteFieldElement(6))
+        assert is_abelian.compute(FiniteFieldElement(7))
+        assert is_abelian.compute(FiniteFieldElement(8))
+
     def test_invalid_indices(self, forall_rule, is_proper_divisor):
         """Test that can_apply rejects invalid indices."""
         # Try to quantify over non-existent index
@@ -212,6 +227,18 @@ class TestTwoPredicatesForall:
         assert not all_divisors_odd.compute(6)  # has proper divisor 2, which is not odd
         assert not all_divisors_odd.compute(8)  # has proper divisor 2 which is not odd
         assert not all_divisors_odd.compute(10)  # has proper divisor 2 which is not odd
+
+
+    def test_finite_field_property_quantification(self, forall_rule, square_plus_one_equals_zero_in_finite_field_of_order_27, is_inverse):
+        """create a function f(a) = forall b so that ab = 1 => b^2 + 1 = 0"""
+        f = forall_rule.apply(
+            is_inverse, square_plus_one_equals_zero_in_finite_field_of_order_27, indices_to_map={1: 0}, indices_to_quantify=[0]
+        )
+
+        assert not f.compute(FiniteFieldElement(1))
+        assert not f.compute(FiniteFieldElement(2))
+        assert f.compute(FiniteFieldElement(0)) # holds vacuously
+
 
     def test_even_divisors_implication(self, forall_rule, is_proper_divisor, is_even):
         """Test forall with implication: if d is a proper divisor of n, then d is even."""

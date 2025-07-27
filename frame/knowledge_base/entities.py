@@ -532,9 +532,9 @@ class Nat(Expression):
         return self.value
 
 
-class FiniteFieldOfOrder27(Expression):
+class FiniteField(Expression):
     """
-    Finite field of order 27. 
+    By default, finite field of order 27. 
     The elements are: 
 
    [            0,             1,             2,             α,
@@ -545,19 +545,79 @@ class FiniteFieldOfOrder27(Expression):
          2α^2 + 2,      2α^2 + α,  2α^2 + α + 1,  2α^2 + α + 2,
         2α^2 + 2α, 2α^2 + 2α + 1, 2α^2 + 2α + 2]
     """
-    def __init__(self):
-        self.field = galois.GF(27)
-        self.field.repr("poly")
+    def __init__(self, order=27):
+        self.order = order
+        self.field = galois.GF(order)
+        # self.field.repr("poly")
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, FiniteField):
+            return NotImplemented
+        return self.order == other.order
+
+    def __hash__(self) -> int:
+        return hash(self.order)
+
+    def to_lean4(self) -> str:
+        """Return a Lean 4 representation of the finite field type."""
+        # This is a placeholder; a proper representation might involve a specific library.
+        return f"FiniteField {self.order}"
+
+    def to_prolog(self) -> str:
+        """Return a Prolog representation of the finite field type."""
+        return f"finite_field_{self.order}"
+
+    def to_z3(self) -> str:
+        """Return a Z3 representation of the finite field type."""
+        # This would typically be a custom sort in Z3.
+        return f"FiniteField{self.order}"
 
 
-class ElementOfFiniteFieldOfOrder27(Expression):
+DEFAULT_FINITE_FIELD = FiniteField(27)
+
+
+class FiniteFieldElement(Expression):
     """
     Represents a finite field element.
     """
-    def __init__(self, value: int, field: FiniteFieldOfOrder27):
-        assert 0 <= value < 27, f"Value {value} must be between 0 and 26"
+    def __init__(self, value: int, field: FiniteField = DEFAULT_FINITE_FIELD):
+        # assert 0 <= value < field.order, f"Value {value} must be between 0 and {field.order - 1}"
         self.value = field.field(value)
         self.field = field
+
+    def __add__(self, other: "FiniteFieldElement") -> "FiniteFieldElement":
+        if not isinstance(other, FiniteFieldElement) or self.field != other.field:
+            raise TypeError("Addition is only supported between elements of the same finite field.")
+        result_val = self.value + other.value
+        return FiniteFieldElement(int(result_val), self.field)
+
+    def __mul__(self, other: "FiniteFieldElement") -> "FiniteFieldElement":
+        if not isinstance(other, FiniteFieldElement) or self.field != other.field:
+            raise TypeError("Multiplication is only supported between elements of the same finite field.")
+        result_val = self.value * other.value
+        return FiniteFieldElement(int(result_val), self.field)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, FiniteFieldElement):
+            return NotImplemented
+        return self.field == other.field and self.value == other.value
+
+    def __hash__(self) -> int:
+        return hash((int(self.value), self.field))
+
+    def to_lean4(self) -> str:
+        return str(self.value)
+
+    def to_prolog(self) -> str:
+        return str(self.value)
+
+    # TODO(tsoukalas): See what this should actually be in SMT-LIB
+    def to_z3(self) -> str:
+        return str(self.value)
+
+    def evaluate(self) -> int:
+        return self.value
+
 
 
 class NatDomain(Expression):
@@ -715,6 +775,9 @@ class Equals(Expression):
         try:
             # Handle Nat equality
             if isinstance(self.left, Nat) and isinstance(self.right, Nat):
+                return self.left.evaluate() == self.right.evaluate()
+
+            if isinstance(self.left, FiniteFieldElement) and isinstance(self.right, FiniteFieldElement):
                 return self.left.evaluate() == self.right.evaluate()
 
             # Handle explicit Set equality
@@ -1200,6 +1263,8 @@ class ExampleType(Enum):
     FUNCTION = "function"
     GROUPELEMENT = "group_element"
     CONSTANT = "constant"
+    FINITEFIELD = "finite_field"
+    FINITEFIELD_ELEMENT = "finite_field_element"
     ANY = "ANY"
 
     @staticmethod
@@ -1287,6 +1352,10 @@ class ExampleStructure:
             return isinstance(value, tuple) and len(value) == 1
         elif example_type == ExampleType.GROUPELEMENT:
             return True
+        elif example_type == ExampleType.FINITEFIELD:
+            return isinstance(value, FiniteField)
+        elif example_type == ExampleType.FINITEFIELD_ELEMENT:
+            return isinstance(value, FiniteFieldElement)
         return False
 
     def __str__(self) -> str:
@@ -1357,6 +1426,8 @@ class Example:
             return len(value)
         elif example_type == ExampleType.GROUP:
             return len(value.carrier)
+        elif example_type == ExampleType.FINITEFIELD:
+            return int(value.value)
         return float("inf")  # Functions don't have a well-defined size
 
     def __eq__(self, other: "Example") -> bool:

@@ -22,6 +22,8 @@ from frame.knowledge_base.entities import (
     ExampleStructure,
     ConceptType,
     Equals,
+    DEFAULT_FINITE_FIELD,
+    FiniteFieldElement,
 )
 from frame.knowledge_base.demonstrations import (
     divides,
@@ -31,11 +33,11 @@ from frame.knowledge_base.demonstrations import (
 )
 from frame.tools.z3_template import Z3Template, _format_args
 
-# Maximum limit for searching witnesses in existential quantification
+# Configuration for searching witnesses in existential quantification
 # TODO(George; 3/25): Extract this to a configuration file or make it configurable per rule
 MAX_SEARCH_LIMIT = 40 # Maximum number of combinations to try
-MAX_VALUE_PER_VAR = 10   # Maximum value for each variable
-DEFAULT_INTERNAL_EXISTS_SEARCH_TIMEOUT = 0.1 # Default timeout for the internal search loop in seconds
+MAX_VALUE_PER_VAR = DEFAULT_FINITE_FIELD.field.order   # Maximum value for each variable
+DEFAULT_INTERNAL_EXISTS_SEARCH_TIMEOUT = 0.5 # Default timeout for the internal search loop in seconds
 
 logger = logging.getLogger(__name__)
 
@@ -458,9 +460,9 @@ class ExistsRule(ProductionRule):
         """
         Build computational implementation for the new concept.
         
-        This implementation tries MAX_SEARCH_LIMIT randomly chosen
-        combinations of variable values, where each variable ranges from 0 to 
-        MAX_VALUE_PER_VAR (inclusive). It also respects an internal timeout.
+        This implementation tries all possible combinations of variable values:
+        - For numeric types: integers from 0 to MAX_VALUE_PER_VAR
+        - For finite field elements: all elements in the field
         
         Args:
             concept: The input concept
@@ -474,6 +476,7 @@ class ExistsRule(ProductionRule):
         
         if is_function:
             num_inputs = concept.examples.example_structure.input_arity
+            component_types = concept.examples.example_structure.component_types
             output_arity = len(concept.examples.example_structure.component_types) - num_inputs
             exists_arity = num_inputs + output_arity - num_vars
             
@@ -494,20 +497,35 @@ class ExistsRule(ProductionRule):
                         full_args[i] = regular_inputs[arg_idx]
                         arg_idx += 1
                 
-                # Use random sampling directly
+                # Generate all possible value combinations for quantified variables
+                value_ranges = []
+                for idx in indices_to_quantify:
+                    if component_types[idx] == ExampleType.NUMERIC:
+                        # For numeric types, use integers from 0 to MAX_VALUE_PER_VAR
+                        value_ranges.append(range(MAX_VALUE_PER_VAR + 1))
+                    elif component_types[idx] == ExampleType.FINITEFIELD_ELEMENT:
+                        # For finite field elements, use all elements in the field
+                        value_ranges.append(DEFAULT_FINITE_FIELD.field.elements)
+                    else:
+                        # For other types, use a default range (fallback)
+                        value_ranges.append(range(MAX_VALUE_PER_VAR + 1))
+                
+                # Iterate through all possible combinations
                 start_time = time.time() # For internal timeout
-                for i in range(MAX_SEARCH_LIMIT):
+                for values in itertools.product(*value_ranges):
                     # Check for internal timeout
                     if time.time() - start_time > self.internal_search_timeout:
                         logger.warning(f"ExistsRule computational_impl (function) internal search timed out after {self.internal_search_timeout}s for {concept.name}")
                         break # Exit search loop
-
-                    # Generate a random combination of values for quantified variables
-                    values = tuple(random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars))
                     
                     # Assign values to quantified variables
                     for idx_pos, idx in enumerate(indices_to_quantify):
-                        full_args[idx] = values[idx_pos]
+                        if component_types[idx] == ExampleType.NUMERIC:
+                            full_args[idx] = values[idx_pos]
+                        elif component_types[idx] == ExampleType.FINITEFIELD_ELEMENT:
+                            full_args[idx] = FiniteFieldElement(int(values[idx_pos]))
+                        else:
+                            full_args[idx] = values[idx_pos]
                     
                     # Check if this combination satisfies the target outputs
                     try:
@@ -531,6 +549,8 @@ class ExistsRule(ProductionRule):
             return impl
         else:
             # For predicates
+            component_types = concept.examples.example_structure.component_types
+            
             def impl(*args):
                 # Prepare arguments for compute call, with placeholders for quantified vars
                 full_args = [None] * concept.examples.example_structure.input_arity
@@ -540,23 +560,39 @@ class ExistsRule(ProductionRule):
                         full_args[i] = args[arg_idx]
                         arg_idx += 1
                 
-                # Use random sampling directly
+                # Generate all possible value combinations for quantified variables
+                value_ranges = []
+                for idx in indices_to_quantify:
+                    if component_types[idx] == ExampleType.NUMERIC:
+                        # For numeric types, use integers from 0 to MAX_VALUE_PER_VAR
+                        value_ranges.append(range(MAX_VALUE_PER_VAR + 1))
+                    elif component_types[idx] == ExampleType.FINITEFIELD_ELEMENT:
+                        # For finite field elements, use all elements in the field
+                        value_ranges.append(DEFAULT_FINITE_FIELD.field.elements)
+                    else:
+                        # For other types, use a default range (fallback)
+                        value_ranges.append(range(MAX_VALUE_PER_VAR + 1))
+                
+                # Iterate through all possible combinations
                 start_time = time.time() # For internal timeout
-                for i in range(MAX_SEARCH_LIMIT):
+                for values in itertools.product(*value_ranges):
                     # Check for internal timeout
                     if time.time() - start_time > self.internal_search_timeout:
                         logger.warning(f"ExistsRule computational_impl (predicate) internal search timed out after {self.internal_search_timeout}s for {concept.name}")
                         break # Exit search loop
-                        
-                    # Generate a random combination of values for quantified variables
-                    values = tuple(random.randint(0, MAX_VALUE_PER_VAR) for _ in range(num_vars))
                     
                     # Assign values to quantified variables
                     for idx_pos, idx in enumerate(indices_to_quantify):
-                        full_args[idx] = values[idx_pos]
+                        if component_types[idx] == ExampleType.NUMERIC:
+                            full_args[idx] = values[idx_pos]
+                        elif component_types[idx] == ExampleType.FINITEFIELD_ELEMENT:
+                            full_args[idx] = FiniteFieldElement(int(values[idx_pos]))
+                        else:
+                            full_args[idx] = values[idx_pos]
                     
                     # Check if this combination satisfies the predicate
                     try:
+                        print(full_args[0])
                         if concept.compute(*full_args):
                             return True
                     except Exception:

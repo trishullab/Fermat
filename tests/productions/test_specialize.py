@@ -16,6 +16,7 @@ from frame.knowledge_base.entities import (
     And,
     Zero,
     Succ,
+    DEFAULT_FINITE_FIELD,
 )
 
 from frame.productions.concepts.specialize import SpecializeRule
@@ -218,6 +219,14 @@ class TestInputSpecialization:
                 ex.value == expected for ex in examples
             ), f"Should have example {expected}"
 
+    def test_specialize_finite_field_element_input(self, 
+    specialize_rule, example_primitive_element, has_order):
+        """Test specializing a finite field element input."""
+        specialized_concept = specialize_rule.apply(
+            has_order, example_primitive_element, index_to_specialize=0
+        )
+
+        assert specialized_concept.compute(26), "Primitive element should have order 26"
 
 # ==============================
 # Output Specialization Tests
@@ -666,3 +675,4 @@ class TestSpecializeRuleZ3:
         program = multiply_eq_two.to_z3(Nat(1), Nat(2))
         result = program.run()
         assert result.proved, "1 * 2 should be 2"
+

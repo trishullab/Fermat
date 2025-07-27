@@ -110,6 +110,10 @@ class TestNegateRulePredicate:
                 n
             ), "Double negation should return to original concept"
 
+    def test_negate_finite_field_element(self, negate_rule, has_order, example_primitive_element):
+        """Test negating a finite field element."""
+        not_has_order = negate_rule.apply(has_order)
+        assert not not_has_order.compute(example_primitive_element.compute(), 26), "Primitive element should have order 26"
 
 # ==============================
 # Error Case Tests
