@@ -8,6 +8,9 @@ For example:
 """
 
 from typing import List, Optional, Set, Tuple, Any, Dict, Type
+import itertools
+import random
+
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression, Var, ConceptApplication, Forall, NatDomain,
@@ -18,6 +21,9 @@ from frame.knowledge_base.demonstrations import (
     is_perfect, is_odd, is_prime, multiplication, addition
 )
 from frame.tools.z3_template import Z3Template, _format_args
+
+MAX_SEARCH_LIMIT = 100
+MAX_VALUE_PER_VAR = 5
 
 class NonexistenceRule(ProductionRule):
     """
@@ -264,11 +270,50 @@ class NonexistenceRule(ProductionRule):
         for i in reversed(range(arity)):
             expr = Forall(f"x{i}", NatDomain(), expr)
         
+        component_types = concept.get_component_types()
+        is_finite_field = any(typ == ExampleType.FINITEFIELD_ELEMENT for typ in component_types)
+
+        computational_impl = None
+        if is_finite_field:
+            def impl():
+                from frame.knowledge_base.entities import DEFAULT_FINITE_FIELD, FiniteFieldElement
+                field_elements = list(DEFAULT_FINITE_FIELD.field.elements)
+                iterables: List[List[Any]] = []
+                for c_type in component_types[:arity]:
+                    if c_type == ExampleType.FINITEFIELD_ELEMENT:
+                        iterables.append([FiniteFieldElement(int(e)) for e in field_elements])
+                    else:
+                        iterables.append(list(range(MAX_VALUE_PER_VAR + 1)))
+                search_space = itertools.product(*iterables)
+
+                for values in search_space:
+                    try:
+                        if concept.examples.example_structure.concept_type == ConceptType.PREDICATE:
+                            if concept.compute(*values):
+                                return False
+                        else:
+                            # Handle comparison for FiniteFieldElement
+                            computed_value = concept.compute(*values)
+                            is_equal = False
+                            if isinstance(computed_value, FiniteFieldElement):
+                                if computed_value.value == target_value.value:
+                                    is_equal = True
+                            elif computed_value == target_value:
+                                is_equal = True
+                            
+                            if is_equal:
+                                return False
+                    except Exception:
+                        continue
+                return True
+            computational_impl = impl
+
         # Create the conjecture with the same example structure as the input concept
         conjecture = Conjecture(
             name=f"no_({concept.name}{name_suffix})",
             description=f"Conjecture that no inputs to {concept.name} equal {target_concept.name if target_concept else ''}",
             example_structure=concept.examples.example_structure,
+            computational_implementation=computational_impl,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,
             z3_translation=

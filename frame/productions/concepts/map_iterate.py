@@ -20,6 +20,7 @@ from frame.knowledge_base.entities import (
     ExampleType,
     ExampleStructure,
     ConceptType,
+    FiniteFieldElement,
 )
 from collections import defaultdict
 
@@ -183,11 +184,18 @@ class MapIterateRule(ProductionRule):
                 print("❌ Failed: Function must be unary or binary")
             return False
 
-        # Check that all types are numeric
+        # Check that component types are consistent and supported
         component_types = base_concept.get_component_types()
-        if not all(t == ExampleType.NUMERIC for t in component_types):
+        domain_type = component_types[0]
+
+        if domain_type not in [ExampleType.NUMERIC, ExampleType.FINITEFIELD_ELEMENT]:
             if verbose:
-                print("❌ Failed: Function must map numeric domain to numeric domain")
+                print(f"❌ Failed: Base concept domain type must be Numeric or FiniteFieldElement, but got {domain_type}")
+            return False
+
+        if not all(t == domain_type for t in component_types):
+            if verbose:
+                print("❌ Failed: Function must map a domain to itself (all component types must match)")
             return False
 
         # Check that output arity is 1
@@ -277,6 +285,7 @@ class MapIterateRule(ProductionRule):
 
         base_concept = inputs[0]
         is_binary = base_concept.get_input_arity() == 2
+        domain_type = base_concept.get_component_types()[0]
 
         # Determine verification capabilities
         can_add_examples, can_add_nonexamples = (
@@ -313,9 +322,9 @@ class MapIterateRule(ProductionRule):
             example_structure=ExampleStructure(
                 concept_type=ConceptType.FUNCTION,
                 component_types=(
+                    domain_type,
                     ExampleType.NUMERIC,
-                    ExampleType.NUMERIC,
-                    ExampleType.NUMERIC,
+                    domain_type,
                 ),
                 input_arity=2,  # Takes two inputs: value and iteration count
             ),
@@ -524,10 +533,15 @@ class MapIterateRule(ProductionRule):
     # --- Helper Methods for _transform_examples ---
     def _add_example_and_non(self, concept: Entity, a_val: Any, n_val: int, actual_result: Any):
         """Helper to add an example and its corresponding non-example."""
+        from frame.knowledge_base.entities import FiniteFieldElement
         example_tuple = (a_val, n_val, actual_result)
         # TODO(optim): Skip adding examples/non-examples with large values (>50) as a temporary optimization.
-        if any(isinstance(x, (int, float)) and x > 50 for x in example_tuple):
-            return
+        for x in example_tuple:
+            val_to_check = x
+            if isinstance(x, FiniteFieldElement):
+                val_to_check = int(x.value)
+            if isinstance(val_to_check, (int, float)) and val_to_check > 50:
+                return
             
         try:
             concept.add_example(example_tuple)
@@ -538,21 +552,27 @@ class MapIterateRule(ProductionRule):
              
     def _try_add_non_example(self, concept: Entity, a_val: Any, n_val: int, actual_result: Any):
         """Helper to attempt adding a perturbed non-example."""
+        from frame.knowledge_base.entities import FiniteFieldElement
         try:
-            diff_result = random.randint(0, 10) # Generate random int
-            # Ensure type matches actual_result if possible before comparing
-            if type(diff_result) != type(actual_result):
-                try:
-                    diff_result = type(actual_result)(diff_result) # Attempt type conversion
-                except (ValueError, TypeError):
-                    logger.debug(f"Cannot convert random value {diff_result} to type {type(actual_result)} for non-example.")
-                    return # Cannot compare if types mismatch and conversion fails
-                    
+            if isinstance(actual_result, int):
+                diff_result = random.randint(0, 10)
+            elif isinstance(actual_result, FiniteFieldElement):
+                rand_val = random.randint(0, actual_result.field.order - 1)
+                diff_result = FiniteFieldElement(rand_val, actual_result.field)
+            else:
+                return # Cannot generate non-example for this type
+
             if diff_result != actual_result: # Ensure it's actually different
                 non_example = (a_val, n_val, diff_result)
-                # TODO(optim): Skip adding non-examples with large values (>50) as a temporary optimization.
-                if any(isinstance(x, (int, float)) and x > 50 for x in non_example):
-                    return
+                
+                # Check for large values to optimize
+                for x in non_example:
+                    val_to_check = x
+                    if isinstance(x, FiniteFieldElement):
+                        val_to_check = int(x.value)
+                    if isinstance(val_to_check, (int, float)) and val_to_check > 50:
+                        return
+                
                 concept.add_nonexample(non_example)
                 
         except Exception as non_ex_add_err:

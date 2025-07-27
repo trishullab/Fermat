@@ -9,6 +9,9 @@ when n = 1 or n = 2)
 """
 
 from typing import List, Optional, Set, Tuple, Any, Dict, Type
+import itertools
+import random
+
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression, Var, ConceptApplication, Forall, NatDomain,
@@ -19,6 +22,9 @@ from frame.knowledge_base.entities import (
 from frame.knowledge_base.demonstrations import (
     is_prime, is_even
 )
+
+MAX_SEARCH_LIMIT = 100
+MAX_VALUE_PER_VAR = 5
 
 class ExclusivityRule(ProductionRule):
     """
@@ -187,10 +193,19 @@ class ExclusivityRule(ProductionRule):
 
         # Convert Python set of tuples to Expression Set
         # First create the domain for tuples of the right arity
-        tuple_domain = TupleDomain([NatDomain() for _ in range(arity)])
+        component_types = concept.get_component_types()
 
+        def _wrap_value(val, val_type):
+            if val_type == ExampleType.NUMERIC:
+                return Nat(val)
+            if val_type == ExampleType.FINITEFIELD_ELEMENT:
+                return val # FiniteFieldElement is already an expression
+            return val
+
+        tuple_domain = TupleDomain([NatDomain() for _ in range(arity)])
+        
         # Convert each tuple in valid_set to a tuple of Nat expressions
-        valid_tuples = [TupleExpr([Nat(x) for x in t]) for t in valid_set]
+        valid_tuples = [TupleExpr([_wrap_value(x, component_types[i]) for i, x in enumerate(t)]) for t in valid_set]
         valid_set_expr = SetExpr(tuple_domain, elements=valid_tuples)
         
         # Build the exclusivity expression
@@ -228,11 +243,57 @@ class ExclusivityRule(ProductionRule):
         for i in reversed(range(arity)):
             expr = Forall(f"x{i}", NatDomain(), expr)
         
+        component_types = concept.get_component_types()
+        is_finite_field = any(typ == ExampleType.FINITEFIELD_ELEMENT for typ in component_types)
+
+        computational_impl = None
+        if is_finite_field:
+            def impl():
+                from frame.knowledge_base.entities import DEFAULT_FINITE_FIELD, FiniteFieldElement
+                field_elements = list(DEFAULT_FINITE_FIELD.field.elements)
+                iterables: List[List[Any]] = []
+                for c_type in component_types[:arity]:
+                    if c_type == ExampleType.FINITEFIELD_ELEMENT:
+                        iterables.append([FiniteFieldElement(int(e)) for e in field_elements])
+                    else:
+                        iterables.append(list(range(MAX_VALUE_PER_VAR + 1)))
+                search_space = itertools.product(*iterables)
+                
+                # Create a comparable list of the valid_set
+                comparable_valid_list = [tuple(e.value for e in t) for t in valid_set]
+
+                for values in search_space:
+                    try:
+                        comparable_values = tuple(v.value for v in values)
+                        in_set = comparable_values in comparable_valid_list
+                        print(f"comparable_values: {comparable_values}")
+                        print(f"comparable_valid_list: {comparable_valid_list}")
+                        print(f"in_set: {in_set}")
+                        if concept.examples.example_structure.concept_type == ConceptType.PREDICATE:
+                            p_result = concept.compute(*values)
+                            if p_result != in_set:
+                                print(f"❌ Failed: {concept.name} is not satisfied on {values[0].value} but should be")
+                                print(f"p_result: {p_result}")
+                                print(f"in_set: {in_set}")
+                                return False
+                        else:
+                            f_result = concept.compute(*values) == target_value
+                            if f_result != in_set:
+                                print(f"❌ Failed: {concept.name} is not satisfied on {values[0].value} but should be")
+                                print(f"f_result: {f_result}")
+                                print(f"in_set: {in_set}")
+                                return False
+                    except Exception:
+                        continue
+                return True
+            computational_impl = impl
+
         # Create the conjecture with the same example structure as the input concept
         conjecture = Conjecture(
             name=f"excl_({concept.name}{name_suffix}_{valid_set})",
             description=f"Conjecture that '{concept.name}' is satisfied exactly on the set {valid_set}",
             example_structure=concept.examples.example_structure,
+            computational_implementation=computational_impl,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples
         )
