@@ -597,6 +597,12 @@ class FiniteFieldElement(Expression):
         result_val = self.value * other.value
         return FiniteFieldElement(int(result_val), self.field)
 
+    def __str__(self) -> str:
+        return f"GF({self.field.order})({self.value})"
+
+    def __repr__(self) -> str:
+        return self.__str__()
+
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, FiniteFieldElement):
             return NotImplemented
