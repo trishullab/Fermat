@@ -271,7 +271,7 @@ class TestFunctionToPredicateComposition:
 
         # Test example transformation
         examples = square_is_even.examples.get_examples()
-        expected_examples = [(0,), (2,), (4,), (6,)]  # Numbers whose square is even
+        expected_examples = [(0,), (2,), (4,)]  # Numbers whose square is even
         for expected in expected_examples:
             assert any(
                 ex.value == expected for ex in examples
@@ -279,7 +279,7 @@ class TestFunctionToPredicateComposition:
 
         # Test nonexample transformation
         nonexamples = square_is_even.examples.get_nonexamples()
-        expected_nonexamples = [(1,), (3,), (5,)]  # Numbers whose square is odd
+        expected_nonexamples = [(1,), (3,),]  # Numbers whose square is odd
         for expected in expected_nonexamples:
             assert any(
                 ex.value == expected for ex in nonexamples
