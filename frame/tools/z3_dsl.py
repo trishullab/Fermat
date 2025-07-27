@@ -4,8 +4,11 @@ import os
 from parglare.parser import LRStackNode
 from frame.tools.grammar import Grammar
 from frame.tools.z3_runtime import Z3DslRuntime
+from frame.tools.target_language import TargetLanguage, SMTLibTargetLanguage, ZnTargetLanguage
 from collections import namedtuple
 from abc import ABC, abstractmethod
+
+
 
 Z3DslRunResult = namedtuple(
     "Z3DslRunResult",
@@ -60,6 +63,12 @@ class Z3ComposableDslParseNode(ABC):
     @property
     def parent_program(self) -> typing.Optional['Z3Program']:
         return self._parent_executable
+
+    @property
+    def target_language(self) -> TargetLanguage:
+        if self._parent_executable is not None:
+            return self._parent_executable.target_language
+        return SMTLibTargetLanguage()
 
     @property
     def params(self) -> int:
@@ -520,14 +529,12 @@ class ArithExprOp(BinOp):
         # assert isinstance(nodes[2], ArithExpr), "Compiler Bug: Invalid arith expr op"
         assert isinstance(nodes[1], str), "Compiler Bug: Invalid arith expr op"
         ops_available = ["+", "-", "*", "/", "%", "^"]
-        assert nodes[1] in ops_available, f"Compiler Bug: Invalid arith operator {nodes[1].value}"
+        assert nodes[1] in ops_available, f"Compiler Bug: Invalid arith operator {nodes[1]}"
         arith_expr_op = ArithExprOp(nodes[1])
         arith_expr_op._program_code = context.input_str[context.start_position:context.end_position]
-        if nodes[1] == "/":
-            nodes[1] = "div"
-        elif nodes[1] == "%":
-            nodes[1] = "mod"
-        nodes[1] = LeafNode(nodes[1], True)
+        # Store original operator, translation will happen in return_expr()
+        original_op = nodes[1]
+        nodes[1] = LeafNode(original_op, True)
         arith_expr_op.add_child(nodes[1])
         arith_expr_op.add_child(nodes[0])
         arith_expr_op.add_child(nodes[2])
@@ -537,6 +544,20 @@ class ArithExprOp(BinOp):
         super().__init__(op)
         assert op in ["+", "-", "*", "/", "%", "^"], f"Compiler Bug: Invalid arith operator {op}"
         self.op = op
+
+    def return_expr(self):
+        assert len(self._children) == 3, "Compiler Bug: Invalid arith expr op"
+        assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid arith expr op"
+        assert isinstance(self._children[1], Z3ComposableDslParseNode), "Compiler Bug: Invalid arith expr op"
+        assert isinstance(self._children[2], Z3ComposableDslParseNode), "Compiler Bug: Invalid arith expr op"
+        original_op = self._children[0].value
+        translated_op = self.target_language.translate_arith_op(original_op)
+        left_expr = self._children[1].return_expr()
+        right_expr = self._children[2].return_expr()
+        return self.target_language.format_function_call(translated_op, [left_expr, right_expr])
+    
+    def return_pred(self):
+        return self.return_expr()
 
 class ArithExprCompund(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'ArithExprCompund':
@@ -591,13 +612,13 @@ class LogicalExprOp(BinOp):
         # assert isinstance(nodes[0], LogicalExpr), "Compiler Bug: Invalid logical expr op"
         # assert isinstance(nodes[2], LogicalExpr), "Compiler Bug: Invalid logical expr op"
         assert isinstance(nodes[1], str), "Compiler Bug: Invalid logical expr op"
-        ops_available = ["==", ">", "<", ">=", "<=", "==", "!="]
-        assert nodes[1] in ops_available, f"Compiler Bug: Invalid logical operator {nodes[1].value}"
+        ops_available = ["==", ">", "<", ">=", "<=", "!="]
+        assert nodes[1] in ops_available, f"Compiler Bug: Invalid logical operator {nodes[1]}"
         logical_expr_op = LogicalExprOp(nodes[1])
         logical_expr_op._program_code = context.input_str[context.start_position:context.end_position]
-        if nodes[1] == "==":
-            nodes[1] = "="
-        nodes[1] = LeafNode(nodes[1], True)
+        # Store original operator, translation will happen in return_pred()
+        original_op = nodes[1]
+        nodes[1] = LeafNode(original_op, True)
         logical_expr_op.add_child(nodes[1])
         logical_expr_op.add_child(nodes[0])
         logical_expr_op.add_child(nodes[2])
@@ -605,8 +626,19 @@ class LogicalExprOp(BinOp):
 
     def __init__(self, op: str):
         super().__init__(op)
-        assert op in ["==", ">", "<", ">=", "<=", "==", "!="], f"Compiler Bug: Invalid logical operator {op}"
+        assert op in ["==", ">", "<", ">=", "<=", "!="], f"Compiler Bug: Invalid logical operator {op}"
         self.op = op
+
+    def return_pred(self):
+        assert len(self._children) == 3, "Compiler Bug: Invalid logical expr op"
+        assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid logical expr op"
+        assert isinstance(self._children[1], Z3ComposableDslParseNode), "Compiler Bug: Invalid logical expr op"
+        assert isinstance(self._children[2], Z3ComposableDslParseNode), "Compiler Bug: Invalid logical expr op"
+        original_op = self._children[0].value
+        translated_op = self.target_language.translate_logical_op(original_op)
+        left_expr = self._children[1].return_pred()
+        right_expr = self._children[2].return_pred()
+        return self.target_language.format_function_call(translated_op, [left_expr, right_expr])
 
 class LogicalExprQuantifier(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'LogicalExprQuantifier':
@@ -629,13 +661,10 @@ class LogicalExprQuantifier(Z3ComposableDslParseNode):
         assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid logical expr quantifier"
         assert isinstance(self._children[1], BoundedVarSeq), "Compiler Bug: Invalid logical expr quantifier"
         assert isinstance(self._children[2], Z3ComposableDslParseNode), "Compiler Bug: Invalid logical expr quantifier"
-        quantifier = self._children[0].return_pred()
-        if quantifier == "ForAll":
-            quantifier = "forall"
-        elif quantifier == "Exists":
-            quantifier = "exists"
-        else:
-            raise Exception(f"Compiler Bug: Invalid logical expr quantifier {quantifier}")
+        
+        original_quantifier = self._children[0].return_pred()
+        translated_quantifier = self.target_language.translate_quantifier(original_quantifier)
+        
         bounded_vars = []
         bounded_var_seq = self._children[1]
         assert isinstance(bounded_var_seq, BoundedVarSeq), "Compiler Bug: Invalid logical expr quantifier"
@@ -645,20 +674,12 @@ class LogicalExprQuantifier(Z3ComposableDslParseNode):
             assert isinstance(child.value, str), "Compiler Bug: Invalid logical expr quantifier"
             assert child.value.startswith("b") and child.value[2:].isdigit(), "Compiler Bug: Invalid logical expr quantifier"
             bounded_vars.append(child.value)
+        
         parent_program = self.parent_program
         assert isinstance(parent_program, Z3Program), f"Compiler Bug: Parent program should be a Z3Program at {self._program_code}"
-        # assert len(bounded_vars) == parent_program.bounded_params.params, f"User Error: The number of bounded variables {len(bounded_vars)} does not match the specified number of bounded parameters {parent_program.bounded_params.params} at {self._program_code}"
-        bound_vars = " ".join([f"({var} Int)" for var in bounded_vars])
+        
         logical_expr = self._children[2].return_pred()
-        if quantifier == "forall":
-            all_vars_gtr_than_zero = ' '.join([f'(<= 0 {var})' for var in bounded_vars])
-            logical_expr = f"(=> {all_vars_gtr_than_zero} {logical_expr})"
-        elif quantifier == "exists":
-            all_vars_gtr_than_zero = ' '.join([f'(<= 0 {var})' for var in bounded_vars])
-            logical_expr = f"(and {all_vars_gtr_than_zero} {logical_expr})"
-        else:
-            raise Exception(f"Compiler Bug: Invalid logical expr quantifier {quantifier}")
-        return f"({quantifier} ({bound_vars}) {logical_expr})"
+        return self.target_language.format_quantified_expression(translated_quantifier, bounded_vars, logical_expr)
 
 class LogicalExprBoolean(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'LogicalExprBoolean':
@@ -682,22 +703,14 @@ class LogicalExprBoolean(Z3ComposableDslParseNode):
         assert len(self._children) >= 3, "Compiler Bug: Invalid logical expr boolean"
         assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid logical expr boolean"
         assert all(isinstance(child, LogicalExpr) for child in self._children[1:]), "Compiler Bug: Invalid logical expr boolean"
-        op_type = self._children[0].return_pred()
-        if op_type == "And":
-            op_type = "and"
-        elif op_type == "Or":
-            op_type = "or"
-        elif op_type == "Implies":
-            op_type = "=>"
-        else:
-            raise Exception(f"Compiler Bug: Invalid logical expr boolean {op_type}")
+        original_op = self._children[0].return_pred()
+        translated_op = self.target_language.translate_boolean_op(original_op)
         logical_exprs = []
         for child in self._children[1:]:
             assert isinstance(child, LogicalExpr), "Compiler Bug: Invalid logical expr boolean"
             logical_expr = child.return_pred()
             logical_exprs.append(logical_expr)
-        logical_exprs_str = " ".join(logical_exprs)
-        return f"({op_type} {logical_exprs_str})"
+        return self.target_language.format_function_call(translated_op, logical_exprs)
 
 class LogicalExprNot(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'LogicalExprNot':
@@ -716,13 +729,10 @@ class LogicalExprNot(Z3ComposableDslParseNode):
         assert len(self._children) == 2, "Compiler Bug: Invalid logical expr not"
         assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid logical expr not"
         assert isinstance(self._children[1], LogicalExpr), "Compiler Bug: Invalid logical expr not"
-        op_type = self._children[0].return_pred()
-        if op_type == "Not":
-            op_type = "not"
-        else:
-            raise Exception(f"Compiler Bug: Invalid logical expr not {op_type}")
+        original_op = self._children[0].return_pred()
+        translated_op = self.target_language.translate_boolean_op(original_op)
         logical_expr = self._children[1].return_pred()
-        return f"({op_type} {logical_expr})"
+        return self.target_language.format_function_call(translated_op, [logical_expr])
 
 class LogicalExprIsMember(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'LogicalExprIsMember':
@@ -765,12 +775,8 @@ class LogicalExprTrueFalse(Z3ComposableDslParseNode):
         assert len(self._children) == 1, "Compiler Bug: Invalid logical expr true false"
         assert isinstance(self._children[0], LeafNode), "Compiler Bug: Invalid logical expr true false"
         assert self._children[0].value in ["True", "False"], "Compiler Bug: Invalid logical expr true false"
-        if self._children[0].value == "True":
-            return "true"
-        elif self._children[0].value == "False":
-            return "false"
-        else:
-            raise Exception(f"Compiler Bug: Invalid logical expr true false {self._children[0].value}") 
+        original_literal = self._children[0].value
+        return self.target_language.translate_boolean_literal(original_literal) 
 
 class LogicalExprPred(Z3ComposableDslParseNode):
     def parse(context: LRStackNode, nodes) -> 'LogicalExprPred':
@@ -1001,11 +1007,16 @@ class Z3Program(Z3ComposableDslParseNode):
         program.add_child(pred_expr)
         return program
     
-    def __init__(self):
+    def __init__(self, target_language: typing.Optional[TargetLanguage] = None):
         super().__init__()
         self._name = None
         self.symbol_table : typing.Dict[str, 'Z3Program'] = {}
         self._populated = False
+        self._target_language = target_language or SMTLibTargetLanguage()
+
+    @property
+    def target_language(self) -> TargetLanguage:
+        return self._target_language
     
     @property
     def name(self):
@@ -1260,7 +1271,11 @@ class Z3Program(Z3ComposableDslParseNode):
             pred_expr_str = f"(define-fun return_pred () Bool {self.pred_expr.return_pred()})\n"
         else:
             pred_expr_str = ""
+        # Get preamble from target language
+        preamble = self.target_language.get_preamble()
+        
         smt_program_lines = [
+            preamble,
             fun_decls_str,
             pred_decls_str,
             expr_str,
@@ -1292,11 +1307,11 @@ class Z3Program(Z3ComposableDslParseNode):
         return self.unbounded_params.params
 
     @staticmethod
-    def from_code(code: str) -> 'Z3Program':
+    def from_code(code: str, target_language: typing.Optional[TargetLanguage] = None) -> 'Z3Program':
         """
         Parse the code and return the Z3Program.
         """
-        parser = Z3ComposableDsl()
+        parser = Z3ComposableDsl(target_language)
         result = parser.parse(code)
         assert isinstance(result, Z3Program), "Compiler Bug: Result should be a Z3Program"
         return result
@@ -1357,7 +1372,8 @@ class Z3ComposableDsl(Grammar):
         ","
     ]            
 
-    def __init__(self):
+    def __init__(self, target_language: typing.Optional[TargetLanguage] = None):
+        self._target_language = target_language or SMTLibTargetLanguage()
         with open(Z3ComposableDsl.grammar_path, "r") as f:
             grammar = f.read()
         super(Z3ComposableDsl, self).__init__(
@@ -1406,6 +1422,8 @@ class Z3ComposableDsl(Grammar):
         actions = self.get_action()
         parser = self._get_parser(actions)
         result = parser.parse(code)
+        if isinstance(result, Z3Program):
+            result._target_language = self._target_language
         return result
 
     def run(self, code: str) -> Z3DslRunResult:
