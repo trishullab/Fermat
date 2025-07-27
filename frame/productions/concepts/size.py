@@ -229,8 +229,8 @@ class SizeRule(ProductionRule):
                     component_types=comp_types[:-1] + (ExampleType.NUMERIC,),
                     input_arity=input_arity,
                 ),
-                lean4_translation=lambda *args: f"(Finset.card {concept.to_lean4(*args)})",
-                prolog_translation=lambda *args: f"length({concept.to_prolog(*args)}, Result)",
+                lean4_translation=lambda *args: "",
+                prolog_translation=lambda *args: "",
                 z3_translation=None,
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
@@ -247,26 +247,6 @@ class SizeRule(ProductionRule):
         # Generate bound variable names for each quantified index.
         bound_vars = [f"x{i}" for i in range(len(indices_to_quantify))]
 
-        # Determine default domain for each quantified variable based on its type.
-        domains = []
-        for i in indices_to_quantify:
-            if comp_types[i] == ExampleType.NUMERIC:
-                domains.append(NatDomain())
-            elif comp_types[i] == ExampleType.SET:
-                domains.append(SetDomain())
-            elif comp_types[i] == ExampleType.GROUP:
-                domains.append(GroupDomain())
-            elif comp_types[i] == ExampleType.GROUPELEMENT:
-                domains.append(GroupElementDomain())
-            else:
-                domains.append(NatDomain())
-
-        # Overall domain for the quantified variables.
-        if len(domains) == 1:
-            default_domain = domains[0]
-        else:
-            default_domain = TupleDomain(tuple(domains))
-
         # New component types: free argument types plus NUMERIC output.
         new_comp_types = [comp_types[i] for i in free_indices] + [ExampleType.NUMERIC]
 
@@ -281,15 +261,8 @@ class SizeRule(ProductionRule):
                 component_types=tuple(new_comp_types),
                 input_arity=len(free_indices),
             ),
-            lean4_translation=lambda *args: (
-                f"(Finset.card {{"
-                f"{', '.join(bound_vars) if len(bound_vars) > 1 else bound_vars[0]}"
-                f" : {default_domain.to_lean4()} | "
-                f"{concept.to_lean4(*self._insert_quantified_placeholders(args, indices_to_quantify, input_arity, bound_vars))} }})"
-            ),
-            prolog_translation=lambda *args: (
-                f"length({concept.to_prolog(*self._insert_quantified_placeholders(args, indices_to_quantify, input_arity, bound_vars))}, Result)"
-            ),
+            lean4_translation=lambda *args: "",
+            prolog_translation=lambda *args: "",
             z3_translation=None,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,

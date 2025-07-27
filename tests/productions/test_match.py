@@ -8,6 +8,7 @@ from frame.knowledge_base.entities import (
     ExampleStructure,
     ConceptType,
     Nat,
+    FiniteFieldElement,
 )
 from frame.knowledge_base.demonstrations import multiplication, addition, SetCardinality
 from frame.tools.z3_template import Z3Template
@@ -102,6 +103,11 @@ class TestBinaryMatching:
         examples = [ex.value for ex in square.examples.get_examples()]
         assert (3, 9) in examples  # From (3, 3, 9)
         assert (4, 16) in examples  # From (4, 4, 16)
+
+    def test_multiply_in_finite_field_of_order_27_matching(self, match_rule, multiply_in_finite_field_of_order_27):
+        """Test matching both arguments in multiplication (creating square)."""
+        square = match_rule.apply(multiply_in_finite_field_of_order_27, indices_to_match=[0, 1])
+        assert square.compute(FiniteFieldElement(2)) == (FiniteFieldElement(2) * FiniteFieldElement(2))
 
     def test_addition_matching(self, match_rule, add_two_numbers):
         """Test matching both arguments in addition (creating double)."""

@@ -5,6 +5,7 @@ from frame.knowledge_base.entities import (
     ExampleType,
     ExampleStructure,
     Nat,
+    FiniteFieldElement,
 )
 
 from frame.productions.concepts.compose import ComposeRule
@@ -169,6 +170,22 @@ class TestFunctionComposition:
             assert any(
                 ex.value == expected for ex in examples
             ), f"Should have example {expected}"
+
+    def test_finite_field_composition(
+        self, 
+        compose_rule, 
+        multiply_ff_10_in_finite_field_of_order_27, 
+        multiply_ff_19_in_finite_field_of_order_27, 
+        multiply_ff_22_in_finite_field_of_order_27):
+        """Test composing multiplication in the finite field of order 27."""
+        # Map output of first multiplication to first input of second multiplication
+        multiply_ff_22 = compose_rule.apply(
+            multiply_ff_10_in_finite_field_of_order_27, multiply_ff_19_in_finite_field_of_order_27, output_to_input_map={0: 0}
+        )
+        assert multiply_ff_22.compute(FiniteFieldElement(10)) == multiply_ff_22_in_finite_field_of_order_27.compute(FiniteFieldElement(10))
+        assert multiply_ff_22.compute(FiniteFieldElement(6)) == multiply_ff_22_in_finite_field_of_order_27.compute(FiniteFieldElement(6))
+
+
 
 
 # ==============================

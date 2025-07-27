@@ -3,6 +3,7 @@ import pytest
 from frame.productions.concepts.exists import ExistsRule
 from frame.tools.z3_template import Z3Template
 from frame.knowledge_base.entities import Nat
+from frame.knowledge_base.entities import FiniteFieldElement, DEFAULT_FINITE_FIELD
 
 # ==============================
 # Fixtures
@@ -149,6 +150,14 @@ class TestPredicateQuantification:
             3, 3
         ), "∃b. 3 + b + 3 = 3 * b * 3 (false for all integers b)"
 
+    def test_quantify_over_finite_field_element_predicate(self, exists_rule, is_inverse):
+        """Test quantifying over the first argument of a binary predicate."""
+        # Create has_inverse(a) = ∃b. is_inverse(a, b)
+        has_inverse = exists_rule.apply(is_inverse, indices_to_quantify=[0])
+        assert has_inverse.compute(FiniteFieldElement(10))
+        assert not has_inverse.compute(FiniteFieldElement(0))
+
+
 
 # ==============================
 # Function Quantification Tests
@@ -182,6 +191,14 @@ class TestFunctionQuantification:
         assert not is_square.compute(3), "3 is not a perfect square"
         assert not is_square.compute(5), "5 is not a perfect square"
         assert not is_square.compute(10), "10 is not a perfect square"
+
+
+    def test_quantify_over_finite_field_element_function(self, exists_rule, square_in_finite_field_of_order_27):
+        """Test quantifying over the argument of a unary function to create a predicate."""
+        # Create is_square(n) = ∃x. square(x) = n
+        is_square = exists_rule.apply(square_in_finite_field_of_order_27, indices_to_quantify=[0])
+        assert is_square.compute(FiniteFieldElement(10) * FiniteFieldElement(10))
+        assert not is_square.compute(FiniteFieldElement(2))
 
     def test_quantify_over_binary_function_first_arg(self, exists_rule, multiply):
         """Test quantifying over the first argument of a binary function."""

@@ -22,6 +22,8 @@ from frame.knowledge_base.entities import (
     Var,
     GroupElement,
     Not,
+    DEFAULT_FINITE_FIELD,
+    FiniteFieldElement,
 )
 from frame.knowledge_base.demonstrations import (
     multiplication,
@@ -967,4 +969,153 @@ def commutes():
         (s3, GroupElement(perm12), GroupElement(perm23))
     )  # These don't commute
 
+    return concept
+
+
+@pytest.fixture
+def finite_field_of_order_27():
+    """Create a concept for the finite field of order 27."""
+    concept = Concept(
+        name="finite_field_of_order_27",
+        description="The finite field of order 27",
+        computational_implementation=lambda: DEFAULT_FINITE_FIELD,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.FINITEFIELD,),
+            input_arity=0,
+        ),
+    )
+    return concept
+
+
+@pytest.fixture
+def multiply_in_finite_field_of_order_27():
+    """Create a concept that multiplies two elements in the finite field of order 27."""
+    concept = Concept(
+        name="multiply_in_finite_field_of_order_27",
+        description="Multiplies two elements in the finite field of order 27",
+        computational_implementation=lambda a, b: a * b,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT, 
+                             ExampleType.FINITEFIELD_ELEMENT, 
+                             ExampleType.FINITEFIELD_ELEMENT),
+            input_arity=2,
+        ),  
+    )
+    return concept
+
+
+@pytest.fixture
+def square_in_finite_field_of_order_27():
+    """Create a concept that multiplies two elements in the finite field of order 27."""
+    concept = Concept(
+        name="square_in_finite_field_of_order_27",
+        description="Squares an element in the finite field of order 27",
+        computational_implementation=lambda a: a * a,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT,  
+                             ExampleType.FINITEFIELD_ELEMENT),
+            input_arity=1,
+        ),  
+    )
+
+    for i in DEFAULT_FINITE_FIELD.field.elements:
+        concept.add_example((FiniteFieldElement(i), FiniteFieldElement(i) * FiniteFieldElement(i)))
+
+    return concept
+
+
+
+@pytest.fixture
+def has_order():
+    """Create a concept that tests if an element has order 27."""
+    concept = Concept(
+        name="has_order_27",
+        description="Tests if an element has order 27",
+        computational_implementation=lambda a, d: DEFAULT_FINITE_FIELD.field.multiplicative_order(a.value) == d,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT, ExampleType.NUMERIC),
+            input_arity=2,
+        ),
+    )
+    return concept
+
+@pytest.fixture
+def example_primitive_element():
+    """Create a concept for a primitive element of the finite field of order 27."""
+    concept = Concept(
+        name="example_primitive_element",
+        description="A primitive element of the finite field of order 27",
+        computational_implementation=lambda: FiniteFieldElement(DEFAULT_FINITE_FIELD.field.primitive_element),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT,),
+            input_arity=0,
+        ),
+    )
+    return concept
+
+
+@pytest.fixture
+def multiply_ff_10_in_finite_field_of_order_27():
+    """Create a concept that multiplies an element by DEFAULT_FINITE_FIELD(10) in the finite field of order 27."""
+    concept = Concept(
+        name="multiply_ff_10_in_finite_field_of_order_27",
+        description="Multiplies an element by DEFAULT_FINITE_FIELD(10) in the finite field of order 27",
+        computational_implementation=lambda a: a * FiniteFieldElement(DEFAULT_FINITE_FIELD.field(10)),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT, ExampleType.FINITEFIELD_ELEMENT),
+            input_arity=1,
+        ),
+    )
+    return concept
+
+@pytest.fixture
+def multiply_ff_19_in_finite_field_of_order_27():
+    """Create a concept that multiplies an element by DEFAULT_FINITE_FIELD(19) in the finite field of order 27."""
+    concept = Concept(
+        name="multiply_ff_19_in_finite_field_of_order_27",
+        description="Multiplies an element by DEFAULT_FINITE_FIELD(19) in the finite field of order 27",
+        computational_implementation=lambda a: a * FiniteFieldElement(DEFAULT_FINITE_FIELD.field(19)),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT, ExampleType.FINITEFIELD_ELEMENT),
+            input_arity=1,
+        )
+    ) 
+    return concept
+
+@pytest.fixture
+def multiply_ff_22_in_finite_field_of_order_27():
+    """Create a concept that multiplies an element by DEFAULT_FINITE_FIELD(22) in the finite field of order 27.
+       This is because Field(10) * Field(19) = Field(22) in the finite field of order 27."""
+    concept = Concept(
+        name="multiply_ff_22_in_finite_field_of_order_27",
+        description="Multiplies an element by DEFAULT_FINITE_FIELD(22) in the finite field of order 27",
+        computational_implementation=lambda a: a * FiniteFieldElement(DEFAULT_FINITE_FIELD.field(22)),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT, ExampleType.FINITEFIELD_ELEMENT),
+            input_arity=1,
+        )
+    ) 
+    return concept
+
+@pytest.fixture
+def is_inverse():
+    """Create a concept that tests if an element is the inverse of another element in the finite field of order 27."""
+    concept = Concept(
+        name="is_inverse",
+        description="Tests if an element is the inverse of another element in the finite field of order 27",
+        computational_implementation=lambda a, b: a * b == FiniteFieldElement(1),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.PREDICATE,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT, ExampleType.FINITEFIELD_ELEMENT),
+            input_arity=2,
+        ),
+    )
     return concept

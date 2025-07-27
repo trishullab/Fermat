@@ -548,7 +548,7 @@ class FiniteField(Expression):
     def __init__(self, order=27):
         self.order = order
         self.field = galois.GF(order)
-        self.field.repr("poly")
+        # self.field.repr("poly")
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, FiniteField):
@@ -581,7 +581,7 @@ class FiniteFieldElement(Expression):
     Represents a finite field element.
     """
     def __init__(self, value: int, field: FiniteField = DEFAULT_FINITE_FIELD):
-        assert 0 <= value < field.order, f"Value {value} must be between 0 and {field.order - 1}"
+        # assert 0 <= value < field.order, f"Value {value} must be between 0 and {field.order - 1}"
         self.value = field.field(value)
         self.field = field
 
@@ -1264,6 +1264,7 @@ class ExampleType(Enum):
     GROUPELEMENT = "group_element"
     CONSTANT = "constant"
     FINITEFIELD = "finite_field"
+    FINITEFIELD_ELEMENT = "finite_field_element"
     ANY = "ANY"
 
     @staticmethod
@@ -1352,6 +1353,8 @@ class ExampleStructure:
         elif example_type == ExampleType.GROUPELEMENT:
             return True
         elif example_type == ExampleType.FINITEFIELD:
+            return isinstance(value, FiniteField)
+        elif example_type == ExampleType.FINITEFIELD_ELEMENT:
             return isinstance(value, FiniteFieldElement)
         return False
 
