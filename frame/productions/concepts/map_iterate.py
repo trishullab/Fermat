@@ -227,6 +227,22 @@ class MapIterateRule(ProductionRule):
                     )
                 return False
 
+            # Now, check that accumulator type matches domain type
+            acc_component_types = acc_concept.get_component_types()
+            if len(acc_component_types) != 1:
+                if verbose:
+                    print(f"❌ Failed: Accumulator constant has {len(acc_component_types)} component types, expected 1.")
+                return False
+            
+            acc_type = acc_component_types[0]
+            if acc_type != domain_type:
+                if verbose:
+                    print(f"❌ Failed: Accumulator type '{acc_type.value}' does not match function domain type '{domain_type.value}'")
+                return False
+            
+            if verbose:
+                print(f"✓ Accumulator type '{acc_type.value}' matches function domain type '{domain_type.value}'")
+
         if verbose:
             print(
                 f"✓ Valid {'binary' if input_arity == 2 else 'unary'} function domain -> domain with output arity 1"

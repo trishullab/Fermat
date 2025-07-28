@@ -16,3 +16,9 @@ concepts:
   - "create_finite_field_equality_concept" 
   - "create_finite_field_additive_inverse_concept"
   - "create_finite_field_multiplicative_inverse_concept"
+  - "create_zero_concept"
+  - "create_equality_concept"
+  - "create_addition_concept"
+  - "create_multiplication_concept"
+  - "create_divides_concept"
+# TODO add 1 - 27

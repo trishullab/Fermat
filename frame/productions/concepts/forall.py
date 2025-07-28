@@ -632,13 +632,19 @@ class ForallRule(ProductionRule):
                 expr = Forall(f"x{i}", NatDomain(), expr)
                 # expr = Forall(f"x{i}", domains, expr)
         
+            quantified_types = concept.get_component_types()
             new_conjecture = Conjecture(
                 name=f"forall_({concept.name}_indices_to_quantify_{indices_to_quantify})",
                 description=f"Universal quantification conjecture over {concept.name}",
+                computational_implementation=self._build_computational_impl(
+                    concept,
+                    indices=indices_to_quantify,
+                    kept_indices=[],
+                ),
                 example_structure=ExampleStructure(
                     concept_type=ConceptType.PREDICATE,
-                    component_types=(),
-                    input_arity=0
+                    component_types=quantified_types,
+                    input_arity=len(quantified_types)
                 ),
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,
@@ -833,13 +839,15 @@ class ForallRule(ProductionRule):
         description = f"Universal quantification over {primary.name} implying {secondary.name}"
 
         if is_conjecture:
+            quantified_types = tuple(var_info[var_id]["type"] for var_id in distinct_logical_vars_ordered_ids)
             new_entity = Conjecture(
                 name=name,
                 description=description,
+                computational_implementation=computational_impl_lambda,
                 example_structure=ExampleStructure(
                     concept_type=ConceptType.PREDICATE,
-                    component_types=(),
-                    input_arity=0
+                    component_types=quantified_types,
+                    input_arity=len(quantified_types)
                 ),
                 can_add_examples=can_add_examples,
                 can_add_nonexamples=can_add_nonexamples,

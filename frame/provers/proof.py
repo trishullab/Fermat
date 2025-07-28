@@ -1,10 +1,10 @@
 """
-This module defines the proof-related classes used across different provers.
+This module defines the abstract base class for proofs and concrete implementations
+for different proof systems.
 """
-
-from dataclasses import dataclass
 from typing import Optional, Any, Union, Literal
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 
 @dataclass
 class Proof(ABC):
@@ -16,6 +16,15 @@ class Proof(ABC):
     def verify(self) -> bool:
         """Verify that this proof is still valid."""
         pass
+
+@dataclass
+class ComputationalProof(Proof):
+    """Represents a proof obtained by direct computation."""
+    proof_object: str
+    
+    def verify(self) -> bool:
+        """Computational proofs are considered valid by construction."""
+        return True
 
 @dataclass
 class LeanProof(Proof):

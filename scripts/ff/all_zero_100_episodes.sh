@@ -14,7 +14,7 @@ nohup python -m frame.theory_builder \
   experiment.episode_timeout_seconds=120 \
   experiment.num_workers=64 \
   z3_usage.use_z3_prover=true \
-  z3_usage.use_z3_example_search=true \
+  z3_usage.use_z3_example_search=false \
   ++policy.params.interestingness_function_path="frame/interestingness/learning/baselines/all_zero.py"
 
 
