@@ -30,11 +30,13 @@ initial_state:
   concepts:
     - "create_finite_field_zero_concept"
     - "create_finite_field_one_concept"
-    - "create_finite_field_three_concept"
-    - "create_finite_field_nine_concept"
+    - "create_finite_field_alpha_concept"
+    - "create_finite_field_alpha_squared_concept"
     - "create_finite_field_addition_concept"
     - "create_finite_field_multiplication_concept"
-    - "create_finite_field_equality_concept" 
+    - "create_finite_field_equality_concept"
+    - "create_finite_field_additive_inverse_concept"
+    - "create_finite_field_multiplicative_inverse_concept"
 
 # Experiment settings override
 experiment:

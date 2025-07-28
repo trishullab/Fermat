@@ -597,6 +597,25 @@ class FiniteFieldElement(Expression):
         result_val = self.value * other.value
         return FiniteFieldElement(int(result_val), self.field)
 
+    def __truediv__(self, other: "FiniteFieldElement") -> "FiniteFieldElement":
+        if not isinstance(other, FiniteFieldElement) or self.field != other.field:
+            raise TypeError("Division is only supported between elements of the same finite field.")
+        result_val = self.value / other.value
+        return FiniteFieldElement(int(result_val), self.field)
+    
+    def __neg__(self) -> "FiniteFieldElement":
+        return FiniteFieldElement(int(-self.value), self.field)
+    
+    def __sub__(self, other: "FiniteFieldElement") -> "FiniteFieldElement":
+        if not isinstance(other, FiniteFieldElement) or self.field != other.field:
+            raise TypeError("Subtraction is only supported between elements of the same finite field.")
+        result_val = self.value - other.value
+        return FiniteFieldElement(int(result_val), self.field)
+
+    def __pow__(self, other: int) -> "FiniteFieldElement":
+        result_val = self.value ** other
+        return FiniteFieldElement(int(result_val), self.field)
+
     def __str__(self) -> str:
         return f"GF({self.field.order})({self.value})"
 

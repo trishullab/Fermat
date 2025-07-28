@@ -413,7 +413,154 @@ NT_NUMBERS: Dict[str, GroundTruthEntity] = {
         description="The natural number 6",
         computational_implementation=lambda: 6,
         discovered_names={"specialized_(successor_at_0_to_five)"}
-    ), 
+    ),
+    "seven": GroundTruthEntity(
+        canonical_name="seven",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 7",
+        computational_implementation=lambda: 7,
+        discovered_names={"specialized_(successor_at_0_to_six)"}
+    ),
+    "eight": GroundTruthEntity(
+        canonical_name="eight",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 8",
+        computational_implementation=lambda: 8,
+        discovered_names={"specialized_(successor_at_0_to_seven)"}
+    ),
+    "nine": GroundTruthEntity(
+        canonical_name="nine",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 9",
+        computational_implementation=lambda: 9,
+        discovered_names={"specialized_(successor_at_0_to_eight)"}
+    ),
+    "ten": GroundTruthEntity(
+        canonical_name="ten",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 10",
+        computational_implementation=lambda: 10,
+        discovered_names={"specialized_(successor_at_0_to_nine)"}
+    ),
+    "eleven": GroundTruthEntity(
+        canonical_name="eleven",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 11",
+        computational_implementation=lambda: 11,
+        discovered_names={"specialized_(successor_at_0_to_ten)"}
+    ),
+    "twelve": GroundTruthEntity(
+        canonical_name="twelve",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 12",
+        computational_implementation=lambda: 12,
+        discovered_names={"specialized_(successor_at_0_to_eleven)"}
+    ),
+    "thirteen": GroundTruthEntity(
+        canonical_name="thirteen",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 13",
+        computational_implementation=lambda: 13,
+        discovered_names={"specialized_(successor_at_0_to_twelve)"}
+    ),
+    "fourteen": GroundTruthEntity(
+        canonical_name="fourteen",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 14",
+        computational_implementation=lambda: 14,
+        discovered_names={"specialized_(successor_at_0_to_thirteen)"}
+    ),
+    "fifteen": GroundTruthEntity(
+        canonical_name="fifteen",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 15",
+        computational_implementation=lambda: 15,
+        discovered_names={"specialized_(successor_at_0_to_fourteen)"}
+    ),
+    "sixteen": GroundTruthEntity(
+        canonical_name="sixteen",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 16",
+        computational_implementation=lambda: 16,
+        discovered_names={"specialized_(successor_at_0_to_fifteen)"}
+    ),
+    "seventeen": GroundTruthEntity(
+        canonical_name="seventeen",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 17",
+        computational_implementation=lambda: 17,
+        discovered_names={"specialized_(successor_at_0_to_sixteen)"}
+    ),
+    "eighteen": GroundTruthEntity(
+        canonical_name="eighteen",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 18",
+        computational_implementation=lambda: 18,
+        discovered_names={"specialized_(successor_at_0_to_seventeen)"}
+    ),
+    "nineteen": GroundTruthEntity(
+        canonical_name="nineteen",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 19",
+        computational_implementation=lambda: 19,
+        discovered_names={"specialized_(successor_at_0_to_eighteen)"}
+    ),
+    "twenty": GroundTruthEntity(
+        canonical_name="twenty",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 20",
+        computational_implementation=lambda: 20,
+        discovered_names={"specialized_(successor_at_0_to_nineteen)"}
+    ),
+    "twenty_one": GroundTruthEntity(
+        canonical_name="twenty_one",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 21",
+        computational_implementation=lambda: 21,
+        discovered_names={"specialized_(successor_at_0_to_twenty)"}
+    ),
+    "twenty_two": GroundTruthEntity(
+        canonical_name="twenty_two",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 22",
+        computational_implementation=lambda: 22,
+        discovered_names={"specialized_(successor_at_0_to_twenty_one)"}
+    ),
+    "twenty_three": GroundTruthEntity(
+        canonical_name="twenty_three",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 23",
+        computational_implementation=lambda: 23,
+        discovered_names={"specialized_(successor_at_0_to_twenty_two)"}
+    ),
+    "twenty_four": GroundTruthEntity(
+        canonical_name="twenty_four",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 24",
+        computational_implementation=lambda: 24,
+        discovered_names={"specialized_(successor_at_0_to_twenty_three)"}
+    ),
+    "twenty_five": GroundTruthEntity(
+        canonical_name="twenty_five",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 25",
+        computational_implementation=lambda: 25,
+        discovered_names={"specialized_(successor_at_0_to_twenty_four)"}
+    ),
+    "twenty_six": GroundTruthEntity(
+        canonical_name="twenty_six",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 26",
+        computational_implementation=lambda: 26,
+        discovered_names={"specialized_(successor_at_0_to_twenty_five)"}
+    ),
+    "twenty_seven": GroundTruthEntity(
+        canonical_name="twenty_seven",
+        entity_type=EntityType.CONCEPT,
+        description="The natural number 27",
+        computational_implementation=lambda: 27,
+        discovered_names={"specialized_(successor_at_0_to_twenty_six)"}
+    ),
     "gt_five": GroundTruthEntity(
         canonical_name="gt_five",
         entity_type=EntityType.CONCEPT,

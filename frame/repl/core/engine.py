@@ -145,21 +145,31 @@ class MathREPLCore(EventEmitter):
             graph.add_concept(create_equality_concept())
         elif domain == "ff":
             from frame.knowledge_base.initial_concepts import (
+                create_successor_concept, 
+                zero_concept, 
+                create_equality_concept,
                 create_finite_field_zero_concept,
                 create_finite_field_one_concept,
-                create_finite_field_three_concept,
-                create_finite_field_nine_concept,
+                create_finite_field_alpha_concept,
+                create_finite_field_alpha_squared_concept,
                 create_finite_field_addition_concept,
                 create_finite_field_multiplication_concept,
+                create_finite_field_additive_inverse_concept,
+                create_finite_field_multiplicative_inverse_concept,
                 create_finite_field_equality_concept,
             )
             graph.add_concept(create_finite_field_zero_concept())
             graph.add_concept(create_finite_field_one_concept())
-            graph.add_concept(create_finite_field_three_concept())
-            graph.add_concept(create_finite_field_nine_concept())
+            graph.add_concept(create_finite_field_alpha_concept())
+            graph.add_concept(create_finite_field_alpha_squared_concept())
             graph.add_concept(create_finite_field_addition_concept())
             graph.add_concept(create_finite_field_multiplication_concept())
+            graph.add_concept(create_finite_field_additive_inverse_concept())
+            graph.add_concept(create_finite_field_multiplicative_inverse_concept())
             graph.add_concept(create_finite_field_equality_concept())
+            graph.add_concept(zero_concept)
+            graph.add_concept(create_successor_concept())
+            graph.add_concept(create_equality_concept())
         else:
             raise ValueError(f"Unknown domain for initial graph: {domain}")
 

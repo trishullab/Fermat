@@ -1,0 +1,50 @@
+apply iter successor
+apply iter add zero
+apply match add indices_to_match=[0,1]
+apply match multiply indices_to_match=[0,1]
+apply specialize successor zero index_to_specialize=0
+apply specialize successor one index_to_specialize=0
+apply specialize successor two index_to_specialize=0
+apply specialize successor three index_to_specialize=0
+apply specialize successor four index_to_specialize=0
+apply specialize successor five index_to_specialize=0
+apply specialize successor six index_to_specialize=0
+apply specialize successor seven index_to_specialize=0
+apply specialize successor eight index_to_specialize=0
+apply specialize successor nine index_to_specialize=0
+apply specialize successor ten index_to_specialize=0
+apply specialize successor eleven index_to_specialize=0
+apply specialize successor twelve index_to_specialize=0
+apply specialize successor thirteen index_to_specialize=0
+apply specialize successor fourteen index_to_specialize=0
+apply specialize successor fifteen index_to_specialize=0
+apply specialize successor sixteen index_to_specialize=0
+apply specialize successor seventeen index_to_specialize=0
+apply specialize successor eighteen index_to_specialize=0
+apply specialize successor nineteen index_to_specialize=0
+apply specialize successor twenty index_to_specialize=0
+apply specialize successor twenty_one index_to_specialize=0
+apply specialize successor twenty_two index_to_specialize=0
+apply specialize successor twenty_three index_to_specialize=0
+apply specialize successor twenty_four index_to_specialize=0
+apply specialize successor twenty_five index_to_specialize=0
+apply specialize successor twenty_six index_to_specialize=0
+apply iter multiply one
+
+
+apply specialize ff_add ff_zero index_to_specialize=0
+apply specialize ff_add ff_one index_to_specialize=0
+apply specialize ff_add ff_alpha index_to_specialize=0
+apply specialize ff_add ff_alpha_squared index_to_specialize=0
+apply iter ff_multiply ff_one
+apply compose ff_additive_inverse ff_add output_to_input_map={0:1}
+apply compose ff_multiplicative_inverse ff_multiply output_to_input_map={0:1}
+apply specialize ff_power two index_to_specialize=1
+apply specialize ff_power three index_to_specialize=1
+apply specialize ff_power twenty_seven index_to_specialize=1
+apply exists ff_square indices_to_quantify=[0]
+apply exists ff_frobenius_map indices_to_quantify=[0]
+
+
+
+
