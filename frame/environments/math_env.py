@@ -23,7 +23,7 @@ import os
 from frame.knowledge_base.knowledge_graph import KnowledgeGraph, NodeType, ConstructionStep
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import Entity, Concept, Conjecture, Theorem, ConceptType, Nat, ExampleType
-from frame.provers.proof import Proof, Z3Proof
+from frame.provers.proof import Proof, Z3Proof, ComputationalProof
 from frame.tools.cache import EpisodicCache, ProofStatus
 from frame.environments.ground_truth_entities import (
     get_ground_truth_entity,
@@ -187,7 +187,8 @@ class MathEnv(gym.Env):
         z3_prover_timeout: float = DEFAULT_Z3_PROVER_TIMEOUT,
         z3_example_search_timeout: float = 0.5, # Default timeout for Z3 example search
         use_z3_prover: bool = True, # Flag to enable/disable Z3 prover for conjectures
-        use_z3_example_search: bool = True # Flag to enable/disable Z3 example search
+        use_z3_example_search: bool = True, # Flag to enable/disable Z3 example search
+        restrict_to_finite_field_actions: bool = True
     ):
         super().__init__()
         
@@ -205,6 +206,7 @@ class MathEnv(gym.Env):
         self.z3_example_search_timeout = z3_example_search_timeout # Store Z3 example search timeout
         self.use_z3_prover = use_z3_prover # Store Z3 prover usage flag
         self.use_z3_example_search = use_z3_example_search # Store Z3 example search usage flag
+        self.restrict_to_finite_field_actions = restrict_to_finite_field_actions
         
         # Log the configured timeout
         logger.info(f"Rule application timeout set to {self.rule_application_timeout} seconds")
@@ -390,13 +392,13 @@ class MathEnv(gym.Env):
 
                     # Computational verification for Finite Fields
                     if isinstance(new_entity, Conjecture) and not skip_z3:
-                        component_types = new_entity.example_structure.component_types
+                        component_types = new_entity.examples.example_structure.component_types
                         if any(t == ExampleType.FINITEFIELD_ELEMENT for t in component_types):
                             logger.info(f"Conjecture {new_entity.name} is over a finite field. Using computational verification instead of Z3.")
                             try:
                                 if new_entity.compute():
                                     logger.info(f"Conjecture {new_entity.name} computationally verified. Promoting to Theorem.")
-                                    proof = Proof(
+                                    proof = ComputationalProof(
                                         conjecture=new_entity.name,
                                         timestamp=datetime.now(),
                                         proof_object="Computationally verified over finite field."
@@ -420,6 +422,7 @@ class MathEnv(gym.Env):
                                 skip_z3 = True
                             except Exception as e:
                                 logger.error(f"Computational verification for {new_entity.name} failed: {e}")
+                                skip_z3 = True
 
                     # --- Z3 Prover Call --- 
                     if not is_simulation and isinstance(new_entity, Conjecture) and new_entity.has_z3_translation() and not skip_z3:
@@ -775,6 +778,31 @@ class MathEnv(gym.Env):
                 return True
         return False
 
+    def _is_restricted_action(self, action: ValidAction) -> bool:
+        """
+        Check if an action should be restricted because it does not involve finite fields.
+        An action is restricted if none of its input entities have FINITEFIELD_ELEMENT
+        as a component type in their example structure. This is only active when
+        `restrict_to_finite_field_actions` is True.
+
+        Args:
+            action: The ValidAction to check.
+
+        Returns:
+            bool: True if the action should be restricted (filtered out), False otherwise.
+        """
+        if not self.restrict_to_finite_field_actions:
+            return False
+
+        for node_id in action.input_nodes:
+            entity, _, _ = self.graph.get_node(node_id)
+            if hasattr(entity, 'examples') and hasattr(entity.examples, 'example_structure'):
+                if ExampleType.FINITEFIELD_ELEMENT in entity.examples.example_structure.component_types:
+                    return False  # Found a finite field element, so don't restrict.
+        
+        # No finite field element found in any input, so restrict.
+        return True
+
     def _compute_valid_actions(self, concepts: Optional[List[str]] = None, conjectures: Optional[List[str]] = None) -> List[ValidAction]:
         """
         Compute all valid actions for current state.
@@ -819,6 +847,13 @@ class MathEnv(gym.Env):
             action for action in valid_actions 
             if not self._is_forbidden_pattern(self.rules[action.rule_idx], action.input_nodes)
         ]
+        
+        # Conditionally filter actions that don't involve finite fields
+        if self.restrict_to_finite_field_actions:
+            valid_actions = [
+                action for action in valid_actions
+                if not self._is_restricted_action(action)
+            ]
         
         return valid_actions
     
@@ -994,6 +1029,13 @@ class MathEnv(gym.Env):
             action for action in self.valid_actions 
             if not self._is_forbidden_pattern(self.rules[action.rule_idx], action.input_nodes)
         ]
+        
+        # Conditionally filter actions that don't involve finite fields
+        if self.restrict_to_finite_field_actions:
+            self.valid_actions = [
+                action for action in self.valid_actions
+                if not self._is_restricted_action(action)
+            ]
     
     def _check_rule_with_new_entity(self, rule_idx, rule, input_types, new_entity_id, all_concepts, all_conjectures):
         """
@@ -1358,6 +1400,13 @@ class MathEnv(gym.Env):
             # Get the ground truth entity and update the entity's implementation
             ground_truth = get_ground_truth_entity(entity.name)
             if ground_truth:
+                # If restricting to finite fields, don't reward purely numeric ground truth
+                if self.restrict_to_finite_field_actions and hasattr(entity, 'examples'):
+                    component_types = entity.examples.example_structure.component_types
+                    if all(t == ExampleType.NUMERIC for t in component_types):
+                        logger.info(f"Ground truth entity '{ground_truth.canonical_name}' is purely numeric, skipping override.")
+                        return None
+                
                 canonical_name = ground_truth.canonical_name
                 
                 # Check if this canonical name already exists in the graph
