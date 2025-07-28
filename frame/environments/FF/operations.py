@@ -1,6 +1,6 @@
 from typing import Dict
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
-from frame.knowledge_base.entities import FiniteFieldElement
+from frame.knowledge_base.entities import FiniteFieldElement, DEFAULT_FINITE_FIELD
 from frame.tools.z3_template import Z3Template
 
 FF_FUNCTIONS: Dict[str, GroundTruthEntity] = {
@@ -9,26 +9,28 @@ FF_FUNCTIONS: Dict[str, GroundTruthEntity] = {
         entity_type=EntityType.CONCEPT,
         description="Addition of finite field elements",
         computational_implementation=lambda a, b: a + b,
-        z3_translation=lambda a, b: Z3Template(f"""
-            # TODO: Implement Z3 translation for finite field addition
-            params 2;
-            bounded params 0;
-            ReturnExpr x_0 + x_1;
-            ReturnPred None;
-        """, a, b)
+        z3_translation=lambda a, b: Z3Template(f"", a, b)
     ),
     "ff_multiply": GroundTruthEntity(
         canonical_name="ff_multiply",
         entity_type=EntityType.CONCEPT,
         description="Multiplication of finite field elements",
         computational_implementation=lambda a, b: a * b,
-        z3_translation=lambda a, b: Z3Template(f"""
-            # TODO: Implement Z3 translation for finite field multiplication
-            params 2;
-            bounded params 0;
-            ReturnExpr x_0 * x_1;
-            ReturnPred None;
-        """, a, b)
+        z3_translation=lambda a, b: Z3Template(f"", a, b)
+    ),
+    "ff_additive_inverse": GroundTruthEntity(
+        canonical_name="ff_additive_inverse",
+        entity_type=EntityType.CONCEPT,
+        description="Additive inverse of a finite field element",
+        computational_implementation=lambda a: -a,
+        z3_translation=lambda a: Z3Template(f"", a)
+    ),
+    "ff_multiplicative_inverse": GroundTruthEntity(
+        canonical_name="ff_multiplicative_inverse",
+        entity_type=EntityType.CONCEPT,
+        description="Multiplicative inverse of a finite field element",
+        computational_implementation=lambda a: FiniteFieldElement(DEFAULT_FINITE_FIELD.field(1)) / a,
+        z3_translation=lambda a: Z3Template(f"", a)
     ),
 }
 
@@ -38,13 +40,7 @@ FF_PREDICATES: Dict[str, GroundTruthEntity] = {
         entity_type=EntityType.CONCEPT,
         description="Equality of finite field elements",
         computational_implementation=lambda a, b: a == b,
-        z3_translation=lambda a, b: Z3Template(f"""
-            # TODO: Implement Z3 translation for finite field equality
-            params 2;
-            bounded params 0;
-            ReturnExpr None;
-            ReturnPred x_0 == x_1;
-        """, a, b)
+        z3_translation=lambda a, b: Z3Template(f"", a, b)
     ),
 }
 
@@ -53,52 +49,28 @@ FF_CONSTANTS: Dict[str, GroundTruthEntity] = {
         canonical_name="ff_zero",
         entity_type=EntityType.CONCEPT,
         description="The zero element in the finite field",
-        computational_implementation=lambda: FiniteFieldElement(0),
-        z3_translation=lambda: Z3Template(f"""
-            # TODO: Implement Z3 translation for finite field zero
-            params 0;
-            bounded params 0;
-            ReturnExpr 0;
-            ReturnPred None;
-        """)
+        computational_implementation=lambda: FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)),
+        z3_translation=lambda: Z3Template(f"")
     ),
     "ff_one": GroundTruthEntity(
         canonical_name="ff_one",
         entity_type=EntityType.CONCEPT,
         description="The one element in the finite field",
-        computational_implementation=lambda: FiniteFieldElement(1),
-        z3_translation=lambda: Z3Template(f"""
-            # TODO: Implement Z3 translation for finite field one
-            params 0;
-            bounded params 0;
-            ReturnExpr 1;
-            ReturnPred None;
-        """)
+        computational_implementation=lambda: FiniteFieldElement(DEFAULT_FINITE_FIELD.field(1)),
+        z3_translation=lambda: Z3Template(f"")
     ),
-    "ff_three": GroundTruthEntity(
-        canonical_name="ff_three",
+    "ff_alpha": GroundTruthEntity(
+        canonical_name="ff_alpha",
         entity_type=EntityType.CONCEPT,
-        description="The three element in the finite field",
-        computational_implementation=lambda: FiniteFieldElement(3),
-        z3_translation=lambda: Z3Template(f"""
-            # TODO: Implement Z3 translation for finite field three
-            params 0;
-            bounded params 0;
-            ReturnExpr 3;
-            ReturnPred None;
-        """)
+        description="The alpha element in the finite field",
+        computational_implementation=lambda: FiniteFieldElement(DEFAULT_FINITE_FIELD.field(3)),
+        z3_translation=lambda: Z3Template(f"")
     ),
-    "ff_nine": GroundTruthEntity(
-        canonical_name="ff_nine",
+    "ff_alpha_squared": GroundTruthEntity(
+        canonical_name="ff_alpha_squared",
         entity_type=EntityType.CONCEPT,
-        description="The nine element in the finite field",
-        computational_implementation=lambda: FiniteFieldElement(9),
-        z3_translation=lambda: Z3Template(f"""
-            # TODO: Implement Z3 translation for finite field nine
-            params 0;
-            bounded params 0;
-            ReturnExpr 9;
-            ReturnPred None;
-        """)
+        description="The alpha squared element in the finite field",
+        computational_implementation=lambda: FiniteFieldElement(DEFAULT_FINITE_FIELD.field(9)),
+        z3_translation=lambda: Z3Template(f"")
     ),
 } 

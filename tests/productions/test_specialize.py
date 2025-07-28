@@ -17,6 +17,7 @@ from frame.knowledge_base.entities import (
     Zero,
     Succ,
     DEFAULT_FINITE_FIELD,
+    FiniteFieldElement,
 )
 
 from frame.productions.concepts.specialize import SpecializeRule
@@ -227,6 +228,15 @@ class TestInputSpecialization:
         )
 
         assert specialized_concept.compute(26), "Primitive element should have order 26"
+    
+    def test_specialize_finite_field_add_zero(self, 
+    specialize_rule, add_in_finite_field_of_order_27, zero_in_finite_field_of_order_27):
+        """Test specializing a finite field element input."""
+        specialized_concept = specialize_rule.apply(
+            add_in_finite_field_of_order_27, zero_in_finite_field_of_order_27, index_to_specialize=0
+        )
+        
+        assert specialized_concept.compute(FiniteFieldElement(DEFAULT_FINITE_FIELD.field(1))) == FiniteFieldElement(DEFAULT_FINITE_FIELD.field(1))
 
 # ==============================
 # Output Specialization Tests

@@ -989,6 +989,24 @@ def finite_field_of_order_27():
 
 
 @pytest.fixture
+def add_in_finite_field_of_order_27():
+    """Create a concept that adds two elements in the finite field of order 27."""
+    concept = Concept(
+        name="add_in_finite_field_of_order_27",
+        description="Adds two elements in the finite field of order 27",
+        computational_implementation=lambda a, b: a + b,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.FUNCTION,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT, 
+                             ExampleType.FINITEFIELD_ELEMENT, 
+                             ExampleType.FINITEFIELD_ELEMENT),
+            input_arity=2,
+        ),  
+    )
+    return concept
+
+
+@pytest.fixture
 def multiply_in_finite_field_of_order_27():
     """Create a concept that multiplies two elements in the finite field of order 27."""
     concept = Concept(
@@ -1058,6 +1076,36 @@ def example_primitive_element():
     )
     return concept
 
+
+@pytest.fixture
+def zero_in_finite_field_of_order_27():
+    """Create a concept that tests if an element is zero in the finite field of order 27."""
+    concept = Concept(
+        name="zero_in_finite_field_of_order_27",
+        description="Tests if an element is zero in the finite field of order 27",
+        computational_implementation=lambda: FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT,),
+            input_arity=0,
+        ),
+    )
+    return concept
+
+@pytest.fixture
+def one_in_finite_field_of_order_27():
+    """Create a concept that tests if an element is one in the finite field of order 27."""
+    concept = Concept(
+        name="one_in_finite_field_of_order_27",
+        description="Tests if an element is one in the finite field of order 27",
+        computational_implementation=lambda: FiniteFieldElement(DEFAULT_FINITE_FIELD.field(1)),
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.FINITEFIELD_ELEMENT,),
+            input_arity=0,
+        ),
+    )
+    return concept
 
 @pytest.fixture
 def multiply_ff_10_in_finite_field_of_order_27():
