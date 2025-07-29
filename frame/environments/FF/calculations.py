@@ -112,7 +112,7 @@ FF_PREDICATE_CALCULATIONS: Dict[str, GroundTruthEntity] = {
         entity_type=EntityType.CONCEPT,
         description="Sum a finite field element three times is equal to zero",
         computational_implementation=lambda a, b: a + a + a == b,
-        discovered_names={"compose_(ff_sum_three_times_with_ff_eq_output_to_input_map={0: 0})"}
+        discovered_names={"compose_(ff_sum_of_three_elements_with_ff_eq_output_to_input_map={0: 0})"}
     ),
     "ff_sum_three_times_eq_zero": GroundTruthEntity(
         canonical_name="ff_sum_three_times_eq_zero",

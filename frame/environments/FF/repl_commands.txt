@@ -55,6 +55,6 @@ apply compose ff_twenty_seven_power ff_eq output_to_input_map={0:0}
 apply match ff_eq_power_of_twenty_seven indices_to_match=[0,1]
 apply forall ff_frobenius_identity_predicate indices_to_quantify=[0]
 apply compose ff_add ff_add output_to_input_map={0:0}
-apply compose ff_sum_three_times ff_eq output_to_input_map={0:0}
+apply compose ff_sum_of_three_elements ff_eq output_to_input_map={0:0}
 apply specialize ff_sum_three_times_eq ff_zero index_to_specialize=1
 apply forall ff_sum_three_times_eq_zero indices_to_quantify=[0]
