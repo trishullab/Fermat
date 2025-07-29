@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 # Run the experiment with the standard policy config
 nohup python -m frame.theory_builder \
   --config-name ff_standard_experiment \
-  experiment.num_episodes=1 \
+  experiment.num_episodes=16 \
   experiment.max_steps=1000 \
   experiment.episode_timeout_seconds=120 \
   experiment.num_workers=64 \
