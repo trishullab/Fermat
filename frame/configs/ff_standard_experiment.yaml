@@ -1,5 +1,5 @@
 # Experiment config for running with all-zero interestingness function
-# Inherits from the base succ_zero configuration
+# Inherits from the base ff configuration
 
 defaults:
   - ff_base  # Inherit from base
@@ -11,7 +11,7 @@ defaults:
 # Experiment settings override
 experiment:
   name: "ff_standard_experiment"
-  description: "Discover mathematical concepts starting from just finite field basic concepts using standard policy"
+  description: "Discover mathematical concepts starting from finite field basic concepts using standard policy"
   max_steps: 1000
 
 # Policy configuration override

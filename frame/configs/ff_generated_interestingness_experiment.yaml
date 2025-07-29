@@ -1,5 +1,5 @@
 # Experiment config for evaluating multiple generated interestingness functions
-# Inherits from the base succ_zero configuration
+# Inherits from the base ff configuration
 
 defaults:
   - ff_base  # Inherit from base
