@@ -34,9 +34,21 @@ initial_state:
     - "create_finite_field_alpha_squared_concept"
     - "create_finite_field_addition_concept"
     - "create_finite_field_multiplication_concept"
-    - "create_finite_field_equality_concept"
+    - "create_finite_field_equality_concept" 
     - "create_finite_field_additive_inverse_concept"
     - "create_finite_field_multiplicative_inverse_concept"
+    - "create_zero_concept"
+    - "create_one_concept"
+    - "create_two_concept"
+    - "create_three_concept"
+    - "create_nine_concept"
+    - "create_thirteen_concept"
+    - "create_twenty_six_concept"
+    - "create_twenty_seven_concept"
+    - "create_equality_concept"
+    - "create_addition_concept"
+    - "create_multiplication_concept"
+    - "create_divides_concept"
 
 # Experiment settings override
 experiment:

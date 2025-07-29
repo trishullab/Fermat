@@ -137,7 +137,150 @@ def create_two_concept():
     two.add_nonexample((4,))
     return two
 
+def create_three_concept():
+    """Factory function to create the three concept."""
+    three = Concept(
+        name="three",
+        description="The constant three",
+        computational_implementation=lambda: 3,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=0,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda: Z3Template(
+            """
+            params 0;
+            bounded params 0;
+            ReturnExpr 3;
+            ReturnPred None;
+            """,
+        )
+    )
+    three.add_example((3,))
+    three.add_nonexample((0,))    
+    three.add_nonexample((1,))
+    three.add_nonexample((2,))
+    three.add_nonexample((4,))
+    return three
 
+def create_nine_concept():
+    """Factory function to create the nine concept."""
+    nine = Concept(
+        name="nine",
+        description="The constant nine",
+        computational_implementation=lambda: 9,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=0,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda: Z3Template(
+            """
+            params 0;
+            bounded params 0;
+            ReturnExpr 9;
+            ReturnPred None;
+            """,
+        )
+    )
+    nine.add_example((9,))
+    nine.add_nonexample((0,))    
+    nine.add_nonexample((1,))
+    nine.add_nonexample((2,))
+    nine.add_nonexample((4,))
+    return nine
+
+def create_thirteen_concept():
+    """Factory function to create the thirteen concept."""
+    thirteen = Concept(
+        name="thirteen",
+        description="The constant thirteen",
+        computational_implementation=lambda: 13,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=0,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda: Z3Template(
+            """
+            params 0;
+            bounded params 0;
+            ReturnExpr 13;
+            ReturnPred None;
+            """,
+        )
+    )
+    thirteen.add_example((13,))
+    thirteen.add_nonexample((0,))    
+    thirteen.add_nonexample((1,))
+    thirteen.add_nonexample((2,))
+    thirteen.add_nonexample((4,))
+    return thirteen
+
+def create_twenty_six_concept():
+    """Factory function to create the twenty-six concept."""
+    twenty_six = Concept(
+        name="twenty_six",
+        description="The constant twenty-six",
+        computational_implementation=lambda: 26,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=0,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda: Z3Template(
+            """
+            params 0;
+            bounded params 0;
+            ReturnExpr 26;
+            ReturnPred None;
+            """,
+        )
+    ) 
+    twenty_six.add_example((26,))
+    twenty_six.add_nonexample((0,))    
+    twenty_six.add_nonexample((1,))
+    twenty_six.add_nonexample((2,))
+    twenty_six.add_nonexample((4,))
+    return twenty_six
+
+def create_twenty_seven_concept():
+    """Factory function to create the twenty-seven concept."""
+    twenty_seven = Concept(
+        name="twenty_seven",
+        description="The constant twenty-seven",
+        computational_implementation=lambda: 27,
+        example_structure=ExampleStructure(
+            concept_type=ConceptType.CONSTANT,
+            component_types=(ExampleType.NUMERIC,),
+            input_arity=0,
+        ),
+        can_add_examples=True,
+        can_add_nonexamples=True,
+        z3_translation=lambda: Z3Template(
+            """
+            params 0;
+            bounded params 0;
+            ReturnExpr 27;
+            ReturnPred None;
+            """,
+        )
+    )
+    twenty_seven.add_example((27,))
+    twenty_seven.add_nonexample((0,))    
+    twenty_seven.add_nonexample((1,))
+    twenty_seven.add_nonexample((2,))
+    twenty_seven.add_nonexample((4,))
+    return twenty_seven
 
 def create_addition_concept():
     """Factory function to create the addition concept."""
@@ -616,6 +759,12 @@ def create_finite_field_equality_concept():
 # =============================================================================
 zero_concept = create_zero_concept()
 one_concept = create_one_concept()
+two_concept = create_two_concept()
+three_concept = create_three_concept()
+nine_concept = create_nine_concept()
+thirteen_concept = create_thirteen_concept()
+twenty_six_concept = create_twenty_six_concept()
+twenty_seven_concept = create_twenty_seven_concept()
 successor_concept = create_successor_concept()
 addition_concept = create_addition_concept()
 multiplication_concept = create_multiplication_concept()
