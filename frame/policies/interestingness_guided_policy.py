@@ -458,7 +458,44 @@ class InterestingnessGuidedPolicy(Policy):
 
         # Sample concepts using the selected strategy from the pre_filtered_concepts
         try:
-            sampled_concepts_ids, sampled_concepts_scores = self._sample_concepts(graph, pre_filtered_concepts)
+            if env.restrict_to_finite_field_actions:
+                # Partition concepts into numeric and finite field
+                from frame.knowledge_base.entities import ExampleType
+                numeric_concepts = []
+                ff_concepts = []
+                for concept_id in pre_filtered_concepts:
+                    try:
+                        entity, _, _ = graph.get_node(concept_id)
+                        if hasattr(entity, 'examples') and hasattr(entity.examples, 'example_structure'):
+                            component_types = entity.examples.example_structure.component_types
+                            if ExampleType.FINITEFIELD_ELEMENT in component_types:
+                                ff_concepts.append(concept_id)
+                            elif all(t == ExampleType.NUMERIC for t in component_types):
+                                numeric_concepts.append(concept_id)
+                    except KeyError:
+                        continue
+                
+                logger.info(f"Partitioned concepts: {len(numeric_concepts)} numeric, {len(ff_concepts)} finite field.")
+                
+                sampled_concepts_map = {}
+
+                if numeric_concepts:
+                    num_to_sample = min(3, len(numeric_concepts))
+                    numeric_ids, numeric_scores = self._sample_concepts(graph, numeric_concepts, k=num_to_sample)
+                    for i, cid in enumerate(numeric_ids):
+                        sampled_concepts_map[cid] = numeric_scores[i]
+
+                if ff_concepts:
+                    num_to_sample = min(3, len(ff_concepts))
+                    ff_ids, ff_scores = self._sample_concepts(graph, ff_concepts, k=num_to_sample)
+                    for i, cid in enumerate(ff_ids):
+                        sampled_concepts_map[cid] = ff_scores[i]
+
+                sampled_concepts_ids = list(sampled_concepts_map.keys())
+                sampled_concepts_scores = list(sampled_concepts_map.values())
+            else:
+                sampled_concepts_ids, sampled_concepts_scores = self._sample_concepts(graph, pre_filtered_concepts)
+
             if not sampled_concepts_ids:
                 logger.info("Could not sample any interesting concepts from the pre-filtered list.")
                 return None
@@ -538,17 +575,21 @@ class InterestingnessGuidedPolicy(Policy):
             logger.error(f"Type error in interestingness function during action selection: {te}")
             raise
     
-    def _sample_concepts(self, graph: KnowledgeGraph, concepts: List[str]) -> Tuple[List[str], List[float]]:
+    def _sample_concepts(self, graph: KnowledgeGraph, concepts: List[str], k: Optional[int] = None) -> Tuple[List[str], List[float]]:
         """
         Sample concepts based on the selected strategy.
         
         Args:
             graph: The knowledge graph.
             concepts: List of concept IDs to sample from.
+            k: The number of concepts to sample. If None, defaults to self.top_k_concepts.
             
         Returns:
             A tuple containing the sampled concept IDs and their scores.
         """
+        if k is None:
+            k = self.top_k_concepts
+
         if not concepts:
             raise ValueError("No concepts to sample from.")
             
@@ -557,9 +598,9 @@ class InterestingnessGuidedPolicy(Policy):
         
         # Use sampling strategy based on configuration
         if self.concept_selection == ConceptSelectionStrategy.INTERESTINGNESS:
-            return self._sample_concepts_interesting(graph, concepts, self.top_k_concepts)
+            return self._sample_concepts_interesting(graph, concepts, k)
         else:  # ConceptSelectionStrategy.RANDOM
-            return self._sample_concepts_random(concepts, self.top_k_concepts)
+            return self._sample_concepts_random(concepts, k)
     
     def _sample_concepts_random(self, concepts: List[str], k: int) -> Tuple[List[str], List[float]]:
         """
