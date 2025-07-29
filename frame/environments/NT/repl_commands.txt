@@ -143,3 +143,4 @@ apply compose is_pythagorean_triple_z gt_zero shared_vars={2:0}
 apply compose is_pythagorean_triple gt shared_vars={2:0}
 apply exists is_pythagorean_triple_gt indices_to_quantify=[0,1,2]
 apply forall exists_pythagorean_triple_gt indices_to_quantify=[0]
+apply specialize ff_sum_three_times_eq ff_zero index_to_specialize=1

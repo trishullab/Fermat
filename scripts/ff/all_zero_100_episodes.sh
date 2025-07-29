@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 nohup python -m frame.theory_builder \
   --config-name ff_standard_experiment \
   experiment.num_episodes=1 \
-  experiment.max_steps=100 \
+  experiment.max_steps=1000 \
   experiment.episode_timeout_seconds=120 \
   experiment.num_workers=64 \
   z3_usage.use_z3_prover=true \

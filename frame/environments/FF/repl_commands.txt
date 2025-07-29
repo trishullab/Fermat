@@ -30,7 +30,7 @@ apply specialize successor twenty_four index_to_specialize=0
 apply specialize successor twenty_five index_to_specialize=0
 apply specialize successor twenty_six index_to_specialize=0
 apply iter multiply one
-
+apply exists multiply indices_to_quantify=[0]
 
 apply specialize ff_add ff_zero index_to_specialize=0
 apply specialize ff_add ff_one index_to_specialize=0
@@ -44,7 +44,17 @@ apply specialize ff_power three index_to_specialize=1
 apply specialize ff_power twenty_seven index_to_specialize=1
 apply exists ff_square indices_to_quantify=[0]
 apply exists ff_frobenius_map indices_to_quantify=[0]
-
-
-
-
+apply specialize ff_power ff_one index_to_specialize=2
+apply size ff_is_square indices_to_quantify=[0] 
+apply size ff_is_cube indices_to_quantify=[0] 
+apply compose ff_power ff_eq output_to_input_map={0:0}
+apply specialize ff_power_is_value ff_one index_to_specialize=2
+apply forall ff_power_is_one divides indices_to_map={1:1} indices_to_quantify=[2]
+apply specialize ff_is_order twenty_six index_to_specialize=1
+apply compose ff_twenty_seven_power ff_eq output_to_input_map={0:0}
+apply match ff_eq_power_of_twenty_seven indices_to_match=[0,1]
+apply forall ff_frobenius_identity_predicate indices_to_quantify=[0]
+apply compose ff_add ff_add output_to_input_map={0:0}
+apply compose ff_sum_three_times ff_eq output_to_input_map={0:0}
+apply specialize ff_sum_three_times_eq ff_zero index_to_specialize=1
+apply forall ff_sum_three_times_eq_zero indices_to_quantify=[0]
