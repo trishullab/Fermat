@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 # Run the experiment with the standard policy config
 poetry run python -m frame.theory_builder \
   --config-name ff_standard_experiment \
-  experiment.num_episodes=100 \
+  experiment.num_episodes=64 \
   experiment.max_steps=1000 \
   experiment.episode_timeout_seconds=120 \
   experiment.num_workers=64 \
