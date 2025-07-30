@@ -54,6 +54,20 @@ FF_CALCULATIONS: Dict[str, GroundTruthEntity] = {
         z3_translation=lambda a: Z3Template(f"", a), 
         discovered_names={"specialized_(ff_multiply_at_0_to_ff_one)", "specialized_(ff_multiply_at_1_to_ff_one)" }
     ),
+    "ff_multiply_one_eq": GroundTruthEntity(
+        canonical_name="ff_multiply_one_eq",
+        entity_type=EntityType.CONCEPT,
+        description="Multiplying a finite field element with one is equal to the element itself",
+        computational_implementation=lambda a: a * FiniteFieldElement(DEFAULT_FINITE_FIELD.field(1)) == a,
+        discovered_names={"compose_(ff_multiply_one_with_ff_eq_output_to_input_map={0: 0})"}
+    ),
+    "ff_multiply_one_eq_self": GroundTruthEntity(
+        canonical_name="ff_multiply_one_eq_self",
+        entity_type=EntityType.CONCEPT,
+        description="Multiplying a finite field element with one is equal to the element itself",
+        computational_implementation=lambda a: a * FiniteFieldElement(DEFAULT_FINITE_FIELD.field(1)) == a,
+        discovered_names={"matched_(ff_multiply_one_eq_indices_[0, 1])"}
+    ),
     "ff_multiply_alpha": GroundTruthEntity(
         canonical_name="ff_multiply_alpha",
         entity_type=EntityType.CONCEPT,
@@ -101,6 +115,30 @@ FF_CALCULATIONS: Dict[str, GroundTruthEntity] = {
                           "compose_(ff_add_with_ff_add_output_to_input_map={1: 0})", 
                           "compose_(ff_add_with_ff_add_output_to_input_map={1: 1})"}
     ),
+    "ff_multiply_of_three_elements": GroundTruthEntity(
+        canonical_name="ff_multiply_of_three_elements",
+        entity_type=EntityType.CONCEPT,
+        description="Multiply three finite field elements",
+        computational_implementation=lambda a, b, c: a * b * c,
+        discovered_names={"compose_(ff_multiply_with_ff_multiply_output_to_input_map={0: 0})", 
+                          "compose_(ff_multiply_with_ff_multiply_output_to_input_map={0: 1})", 
+                          "compose_(ff_multiply_with_ff_multiply_output_to_input_map={1: 0})", 
+                          "compose_(ff_multiply_with_ff_multiply_output_to_input_map={1: 1})"}
+    ),
+    "ff_multiply_of_three_elements_eq": GroundTruthEntity(
+        canonical_name="ff_multiply_of_three_elements_eq",
+        entity_type=EntityType.CONCEPT,
+        description="Multiply three finite field elements is equal to a",
+        computational_implementation=lambda a, b, c, d: a * b * c == d,
+        discovered_names={"compose_(ff_multiply_of_three_elements_with_ff_eq_output_to_input_map={0: 0})"}
+    ),
+    "ff_multiply_of_three_elements_eq_zero": GroundTruthEntity(
+        canonical_name="ff_multiply_of_three_elements_eq_zero",
+        entity_type=EntityType.CONCEPT,
+        description="Multiply three finite field elements is equal to zero",
+        computational_implementation=lambda a, b, c: a * b * c == FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)),
+        discovered_names={"specialized_(ff_multiply_of_three_elements_eq_at_1_to_ff_zero)"}
+    ),
     "ff_sum_three_times": GroundTruthEntity(
         canonical_name="ff_sum_three_times",
         entity_type=EntityType.CONCEPT,
@@ -120,7 +158,7 @@ FF_CALCULATIONS: Dict[str, GroundTruthEntity] = {
         entity_type=EntityType.CONCEPT,
         description="The Frobenius automorphism x -> x^3",
         computational_implementation=lambda a: a ** 3,
-        discovered_names={"specialized_(ff_power_at_1_to_three)"}
+        discovered_names={"specialized_(ff_power_at_1_to_three), matched_(ff_multiply_of_three_elements_indices_[0, 1, 2])"}
     ),
     "ff_twenty_seven_power": GroundTruthEntity(
         canonical_name="ff_twenty_seven_power",
@@ -167,6 +205,7 @@ FF_PREDICATE_CALCULATIONS: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, b: a + a + a == b,
         discovered_names={"compose_(ff_sum_three_times_with_ff_eq_output_to_input_map={0: 0})"}
     ),
+    # important for characteristic conjecture
     "ff_sum_three_times_eq_zero": GroundTruthEntity(
         canonical_name="ff_sum_three_times_eq_zero",
         entity_type=EntityType.CONCEPT,
@@ -181,6 +220,7 @@ FF_PREDICATE_CALCULATIONS: Dict[str, GroundTruthEntity] = {
         computational_implementation=lambda a, b, c: a + b + c == b,
         discovered_names={"compose_(ff_sum_of_three_elements_with_ff_eq_output_to_input_map={0: 0})"}
     ),
+    # line towards cap set statement
     "ff_sum_of_three_elements_eq_zero": GroundTruthEntity(
         canonical_name="ff_sum_of_three_elements_eq_zero",
         entity_type=EntityType.CONCEPT,

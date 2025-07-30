@@ -221,7 +221,7 @@ class InterestingnessGuidedPolicy(Policy):
         # Set simulation limit for SIMULATE_AND_SCORE strategy
         # (default used if not provided)
         action_selection_params = action_selection_params or {}
-        self.simulation_limit = action_selection_params.get('simulation_limit', 3) # TODO(Make this configurable.)
+        self.simulation_limit = action_selection_params.get('simulation_limit', 2) # TODO(Make this configurable.)
         self.action_selection_params = action_selection_params
         
         # We'll store the current graph for interestingness scoring
@@ -480,13 +480,13 @@ class InterestingnessGuidedPolicy(Policy):
                 sampled_concepts_map = {}
 
                 if numeric_concepts:
-                    num_to_sample = min(3, len(numeric_concepts))
+                    num_to_sample = min(self.top_k_concepts+1, len(numeric_concepts))
                     numeric_ids, numeric_scores = self._sample_concepts(graph, numeric_concepts, k=num_to_sample)
                     for i, cid in enumerate(numeric_ids):
                         sampled_concepts_map[cid] = numeric_scores[i]
 
                 if ff_concepts:
-                    num_to_sample = min(3, len(ff_concepts))
+                    num_to_sample = min(self.top_k_concepts+1, len(ff_concepts))
                     ff_ids, ff_scores = self._sample_concepts(graph, ff_concepts, k=num_to_sample)
                     for i, cid in enumerate(ff_ids):
                         sampled_concepts_map[cid] = ff_scores[i]

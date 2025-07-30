@@ -14,6 +14,12 @@ FF_CONJECTURES: Dict[str, GroundTruthEntity] = {
         description="Frobenius identity for F_27: x^27 = x",
         discovered_names={"forall_(ff_frobenius_identity_predicate_indices_to_quantify_[0])"}
     ),
+    "ff_multiply_one_eq_self": GroundTruthEntity(
+        canonical_name="ff_multiply_one_eq_self",
+        entity_type=EntityType.CONJECTURE,
+        description="Multiplying a finite field element with one is equal to the element itself",
+        discovered_names={"forall_(ff_multiply_one_eq_self_indices_to_quantify_[0])"}
+    ),
     # TODO: Add discovered_names for this conjecture
     "ff_multiplicative_group_cyclic": GroundTruthEntity(
         canonical_name="ff_multiplicative_group_cyclic",
