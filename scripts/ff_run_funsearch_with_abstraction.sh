@@ -20,7 +20,7 @@ echo "  Abstraction: ENABLED"
 
 # Run the FunSearch main script using Hydra overrides
 # Only enabling abstraction explicitly.
-nohup python -m frame.funsearch.main \
+nohup poetry run python -m frame.funsearch.main \
   --config-name ff_funsearch-mid \
   abstraction.enabled=true
 

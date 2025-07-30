@@ -13,7 +13,7 @@ export INTERESTINGNESS_DEBUG=1
 
 # TODO(George; 4/23): THIS IS FOR TESTING SPECIFIC PATHS!
 # Run the experiment with the existing interestingness config
-python -m frame.theory_builder \
+poetry run python -m frame.theory_builder \
   --config-name ff_existing_interestingness_experiment \
   experiment.num_episodes=1 \
   experiment.max_steps=1000 \

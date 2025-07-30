@@ -16,7 +16,7 @@ echo "Using model config directory: $MODEL_CONFIG_DIR"
 echo "Using prompt template directory: $PROMPT_TEMPLATE_DIR"
 
 # Run the experiment with the generated interestingness config
-nohup python -m frame.theory_builder \
+nohup poetry run python -m frame.theory_builder \
   --config-name ff_generated_interestingness_experiment \
   experiment.num_episodes=64 \
   experiment.max_steps=1000 \

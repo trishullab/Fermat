@@ -20,7 +20,7 @@ echo "  Budget: REDUCED"
 
 # Run the FunSearch main script using Hydra overrides
 # Using the low budget configuration.
-nohup python -m frame.funsearch.main \
+nohup poetry run python -m frame.funsearch.main \
   --config-name ff_funsearch-low-budget
 
 echo "FunSearch experiment with smaller budget completed!"

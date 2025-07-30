@@ -7,9 +7,9 @@ echo "Running finite field experiment with interestingness-guided policy with th
 cd "$(dirname "$0")/.."
 
 # Run the experiment with the standard policy config
-python -m frame.theory_builder \
+poetry run python -m frame.theory_builder \
   --config-name ff_standard_experiment \
-  experiment.num_episodes=1 \
+  experiment.num_episodes=100 \
   experiment.max_steps=100 \
   experiment.episode_timeout_seconds=120 \
   experiment.num_workers=64 \
