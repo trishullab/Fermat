@@ -38,6 +38,38 @@ FF_CALCULATIONS: Dict[str, GroundTruthEntity] = {
         z3_translation=lambda a: Z3Template(f"", a), 
         discovered_names={"specialized_(ff_add_at_0_to_ff_alpha_squared)", "specialized_(ff_add_at_1_to_ff_alpha_squared)" }
     ),
+    "ff_multiply_zero": GroundTruthEntity(
+        canonical_name="ff_multiply_zero",
+        entity_type=EntityType.CONCEPT,
+        description="Multiplication of finite field element with zero",
+        computational_implementation=lambda a: a * FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)),
+        z3_translation=lambda a: Z3Template(f"", a), 
+        discovered_names={"specialized_(ff_multiply_at_0_to_ff_zero)", "specialized_(ff_multiply_at_1_to_ff_zero)" }
+    ),
+    "ff_multiply_one": GroundTruthEntity(
+        canonical_name="ff_multiply_one",
+        entity_type=EntityType.CONCEPT,
+        description="Multiplication of finite field element with one",
+        computational_implementation=lambda a: a * FiniteFieldElement(DEFAULT_FINITE_FIELD.field(1)),
+        z3_translation=lambda a: Z3Template(f"", a), 
+        discovered_names={"specialized_(ff_multiply_at_0_to_ff_one)", "specialized_(ff_multiply_at_1_to_ff_one)" }
+    ),
+    "ff_multiply_alpha": GroundTruthEntity(
+        canonical_name="ff_multiply_alpha",
+        entity_type=EntityType.CONCEPT,
+        description="Multiplication of finite field element with alpha",
+        computational_implementation=lambda a: a * FiniteFieldElement(DEFAULT_FINITE_FIELD.field(3)),
+        z3_translation=lambda a: Z3Template(f"", a), 
+        discovered_names={"specialized_(ff_multiply_at_0_to_ff_alpha)", "specialized_(ff_multiply_at_1_to_ff_alpha)" }
+    ),
+    "ff_multiply_alpha_squared": GroundTruthEntity(
+        canonical_name="ff_multiply_alpha_squared",
+        entity_type=EntityType.CONCEPT,
+        description="Multiplication of finite field element with alpha squared",
+        computational_implementation=lambda a: a * FiniteFieldElement(DEFAULT_FINITE_FIELD.field(9)),
+        z3_translation=lambda a: Z3Template(f"", a), 
+        discovered_names={"specialized_(ff_multiply_at_0_to_ff_alpha_squared)", "specialized_(ff_multiply_at_1_to_ff_alpha_squared)" }
+    ),
     "ff_power": GroundTruthEntity(
         canonical_name="ff_power",
         entity_type=EntityType.CONCEPT,
@@ -107,12 +139,33 @@ FF_CALCULATIONS: Dict[str, GroundTruthEntity] = {
 }
 
 FF_PREDICATE_CALCULATIONS: Dict[str, GroundTruthEntity] = {
+    "ff_eq_zero": GroundTruthEntity(
+        canonical_name="ff_eq_zero",
+        entity_type=EntityType.CONCEPT,
+        description="True if the element is equal to zero",
+        computational_implementation=lambda a: a == FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)),
+        discovered_names={"specialized_(ff_eq_at_1_to_ff_zero)", "specialized_(ff_eq_at_0_to_ff_zero)"}
+    ),
+    "ff_multiply_zero_eq": GroundTruthEntity(
+        canonical_name="ff_multiply_zero_eq",
+        entity_type=EntityType.CONCEPT,
+        description="True if the element is equal to zero",
+        computational_implementation=lambda a: a * FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)) == FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)),
+        discovered_names={"compose_(ff_multiply_zero_with_ff_eq_output_to_input_map={0: 0})"}
+    ),
+    "ff_multiply_zero_eq_zero": GroundTruthEntity(
+        canonical_name="ff_multiply_zero_eq_zero",
+        entity_type=EntityType.CONCEPT,
+        description="True if the element is equal to zero",
+        computational_implementation=lambda a: a * FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)) == FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)),
+        discovered_names={"specialized_(ff_multiply_zero_eq_at_1_to_ff_zero)"}
+    ),
     "ff_sum_three_times_eq": GroundTruthEntity(
         canonical_name="ff_sum_three_times_eq_zero",
         entity_type=EntityType.CONCEPT,
         description="Sum a finite field element three times is equal to zero",
         computational_implementation=lambda a, b: a + a + a == b,
-        discovered_names={"compose_(ff_sum_of_three_elements_with_ff_eq_output_to_input_map={0: 0})"}
+        discovered_names={"compose_(ff_sum_three_times_with_ff_eq_output_to_input_map={0: 0})"}
     ),
     "ff_sum_three_times_eq_zero": GroundTruthEntity(
         canonical_name="ff_sum_three_times_eq_zero",
@@ -120,6 +173,20 @@ FF_PREDICATE_CALCULATIONS: Dict[str, GroundTruthEntity] = {
         description="Sum a finite field element three times is equal to zero",
         computational_implementation=lambda a: a + a + a == FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)),
         discovered_names={"specialized_(ff_sum_three_times_eq_at_1_to_ff_zero)"}
+    ),
+    "ff_sum_of_three_elements_eq": GroundTruthEntity(
+        canonical_name="ff_sum_of_three_elements_eq",
+        entity_type=EntityType.CONCEPT,
+        description="Sum of three finite field elements is equal to zero",
+        computational_implementation=lambda a, b, c: a + b + c == b,
+        discovered_names={"compose_(ff_sum_of_three_elements_with_ff_eq_output_to_input_map={0: 0})"}
+    ),
+    "ff_sum_of_three_elements_eq_zero": GroundTruthEntity(
+        canonical_name="ff_sum_of_three_elements_eq_zero",
+        entity_type=EntityType.CONCEPT,
+        description="Sum of three finite field elements is equal to zero",
+        computational_implementation=lambda a, b, c: a + b + c == FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)),
+        discovered_names={"specialized_(ff_sum_of_three_elements_eq_at_1_to_ff_zero)"}
     ),
     "ff_is_square": GroundTruthEntity(
         canonical_name="ff_is_square",

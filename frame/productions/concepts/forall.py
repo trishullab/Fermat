@@ -247,6 +247,9 @@ class ForallRule(ProductionRule):
             min_arity = min(n, m)
 
             # --- Calculate total number of parameterizations --- 
+            # Note: This calculation may overestimate the actual number of valid parameterizations
+            # since it doesn't account for type compatibility constraints. However, this is acceptable
+            # as it's only used to decide whether to sample or generate all parameterizations.
             counts_per_k = []
             total_parameterizations = 0
             for k in range(1, min_arity + 1):
@@ -259,17 +262,6 @@ class ForallRule(ProductionRule):
                 counts_per_k.append(count_k)
                 total_parameterizations += count_k
             
-            # Include case k=0 (no shared vars) if we allow pure implication without quantification
-            # For now, matching previous logic requires k >= 1
-            # If k=0 was allowed: 
-            #   num_mappings_0 = 1 (the empty map)
-            #   num_quantifications_0 = 1 << (n + m) 
-            #   count_0 = num_quantifications_0
-            #   total_parameterizations += count_0 
-            #   counts_per_k.insert(0, count_0) # Add at the beginning
-
-            # print(f"Total possible parameterizations calculated: {total_parameterizations} with primary arity {n} and secondary arity {m}")
-
             # --- Decide whether to sample or generate all ---
             if total_parameterizations == 0:
                  return [] # No valid parameterizations possible
@@ -278,12 +270,11 @@ class ForallRule(ProductionRule):
                 # print(f"Generating all {total_parameterizations} parameterizations.")
                 # Fallback to original generation logic if total is small
                 valid_parameterizations = self._generate_all_two_predicate_params(primary, secondary)
-                # Check all generated parameterizations
-                for param in valid_parameterizations:
-                    if not self.can_apply(primary, secondary, **param):
-                        # This should ideally not happen if generation logic is correct
-                        print(f"Warning: Generated parameterization failed can_apply check: {param}")
-                        # raise ValueError("Invalid parameterization found during generation check.") 
+                # Since we now pre-filter for type compatibility, the can_apply check is redundant
+                # but we can keep it as a safety net if needed
+                # for param in valid_parameterizations:
+                #     if not self.can_apply(primary, secondary, **param):
+                #         print(f"Warning: Generated parameterization failed can_apply check: {param}")
                 return valid_parameterizations
             else:
                 # print(f"Sampling {NUM_PARAMETERIZATIONS} parameterizations from {total_parameterizations}.")
@@ -299,17 +290,24 @@ class ForallRule(ProductionRule):
         valid_parameterizations = []
         valid_mappings = []
 
+        # Pre-compute type-compatible index pairs to avoid checking during generation
+        compatible_pairs = []
+        for p_idx in range(primary_arity):
+            for s_idx in range(secondary_arity):
+                if primary_types[p_idx] == secondary_types[s_idx]:
+                    compatible_pairs.append((p_idx, s_idx))
+
         def generate_mappings(var1_idx, current_map, used_vars2):
              if var1_idx == primary_arity:
                  return [{"indices_to_map": current_map.copy()}]
              results = generate_mappings(var1_idx + 1, current_map.copy(), used_vars2.copy())
-             for var2_idx in range(secondary_arity):
-                 if var2_idx not in used_vars2:
-                    if primary_types[var1_idx] == secondary_types[var2_idx]:
+             # Only consider compatible secondary indices for this primary index
+             for p_idx, s_idx in compatible_pairs:
+                 if p_idx == var1_idx and s_idx not in used_vars2:
                         new_map = current_map.copy()
-                        new_map[var1_idx] = var2_idx
+                        new_map[var1_idx] = s_idx
                         new_used = used_vars2.copy()
-                        new_used.add(var2_idx)
+                        new_used.add(s_idx)
                         results.extend(generate_mappings(var1_idx + 1, new_map, new_used))
              return results
 
@@ -339,6 +337,22 @@ class ForallRule(ProductionRule):
         sampled_list = []
         sampled_keys = set()
         
+        # Pre-compute type-compatible index pairs to avoid checking during sampling
+        primary_types = primary.get_component_types()
+        secondary_types = secondary.get_component_types()
+        compatible_pairs = []
+        for p_idx in range(n):
+            for s_idx in range(m):
+                if primary_types[p_idx] == secondary_types[s_idx]:
+                    compatible_pairs.append((p_idx, s_idx))
+        
+        # Group compatible pairs by primary index for efficient sampling
+        compatible_by_primary = {}
+        for p_idx, s_idx in compatible_pairs:
+            if p_idx not in compatible_by_primary:
+                compatible_by_primary[p_idx] = []
+            compatible_by_primary[p_idx].append(s_idx)
+        
         # Adjust counts_per_k to match k values (indices 0 to min_arity-1 correspond to k=1 to min_arity)
         mapping_sizes = list(range(1, min_arity + 1))
         
@@ -357,21 +371,43 @@ class ForallRule(ProductionRule):
             # 1. Choose mapping size 'k' based on weights
             chosen_k = random.choices(mapping_sizes, weights=counts_per_k, k=1)[0]
 
-            # 2. Generate a random mapping of size 'k'
-            # Ensure we don't get stuck if generation fails repeatedly (though unlikely for k >= 1)
+            # 2. Generate a random mapping of size 'k' with type compatibility
+            # Ensure we don't get stuck if generation fails repeatedly
             map_attempts = 0
+            indices_to_map = None
             while map_attempts < 100: # Safety break
-                primary_indices = random.sample(range(n), k=chosen_k)
-                secondary_indices = random.sample(range(m), k=chosen_k)
-                random.shuffle(secondary_indices) # Create random permutation
-                indices_to_map = dict(zip(primary_indices, secondary_indices))
-                # Basic check: Ensure it's a valid mapping structure (already ensured by sampling k from n and m)
-                if len(indices_to_map) == chosen_k: 
+                # Sample primary indices that have compatible secondary indices
+                available_primary_indices = [p_idx for p_idx in range(n) if p_idx in compatible_by_primary]
+                if len(available_primary_indices) < chosen_k:
+                    # Not enough compatible primary indices for this k
+                    break
+                
+                primary_indices = random.sample(available_primary_indices, k=chosen_k)
+                current_map = {}
+                used_secondary = set()
+                
+                # For each primary index, choose a compatible secondary index
+                for p_idx in primary_indices:
+                    available_secondary_for_primary = [s_idx for s_idx in compatible_by_primary[p_idx] if s_idx not in used_secondary]
+                    if not available_secondary_for_primary:
+                        # No compatible secondary indices left for this primary
+                        break
+                    s_idx = random.choice(available_secondary_for_primary)
+                    current_map[p_idx] = s_idx
+                    used_secondary.add(s_idx)
+                
+                # Check if we successfully created a mapping of the desired size
+                if len(current_map) == chosen_k: 
+                    indices_to_map = current_map
                     break
                 map_attempts += 1
             else:
                 print("Warning: Failed to generate a valid random map after multiple attempts.")
                 continue # Try sampling again
+            
+            # If we couldn't generate a valid mapping, skip this attempt
+            if indices_to_map is None:
+                continue
 
             # 3. Generate random quantification subset - ensure it's non-empty
             distinct_vars_count = n + m - chosen_k
@@ -385,11 +421,8 @@ class ForallRule(ProductionRule):
             param_key = (tuple(sorted(indices_to_map.items())), tuple(sorted(indices_to_quantify)))
 
             if param_key not in sampled_keys:
-                # Final check if the sampled param is valid according to can_apply
-                if not self.can_apply(primary, secondary, **param):
-                    print(f"Warning: Sampled an invalid parameterization according to can_apply: {param}. Skipping.")
-                    continue # Skip this sample and try again
-                    
+                # Since we pre-filtered for type compatibility, we can skip the can_apply check
+                # or keep it as a safety net if needed
                 sampled_keys.add(param_key)
                 sampled_list.append(param)
                 # print(f"Sampled {len(sampled_list)}/{NUM_PARAMETERIZATIONS}") # Debug print

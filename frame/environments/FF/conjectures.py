@@ -2,6 +2,12 @@ from typing import Dict
 from frame.environments.ground_truth_types import GroundTruthEntity, EntityType
 
 FF_CONJECTURES: Dict[str, GroundTruthEntity] = {
+    "ff_multiply_zero_eq_zero": GroundTruthEntity(
+        canonical_name="ff_multiply_zero_eq_zero",
+        entity_type=EntityType.CONJECTURE,
+        description="Multiplying a finite field element with zero is equal to zero",
+        discovered_names={"forall_(ff_multiply_zero_eq_zero_indices_to_quantify_[0])"}
+    ),
     "ff_frobenius_identity": GroundTruthEntity(
         canonical_name="ff_frobenius_identity",
         entity_type=EntityType.CONJECTURE,

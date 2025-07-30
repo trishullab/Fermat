@@ -504,7 +504,6 @@ NT_PREDICATE_CALCULATIONS = {
     ),
     # --
 
-
     # -- 2 is only even prime --
     "is_even_prime": GroundTruthEntity(
         canonical_name="is_even_prime",
