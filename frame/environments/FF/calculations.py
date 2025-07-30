@@ -199,9 +199,9 @@ FF_PREDICATE_CALCULATIONS: Dict[str, GroundTruthEntity] = {
         discovered_names={"specialized_(ff_multiply_zero_eq_at_1_to_ff_zero)"}
     ),
     "ff_sum_three_times_eq": GroundTruthEntity(
-        canonical_name="ff_sum_three_times_eq_zero",
+        canonical_name="ff_sum_three_times_eq",
         entity_type=EntityType.CONCEPT,
-        description="Sum a finite field element three times is equal to zero",
+        description="Sum a finite field element three times",
         computational_implementation=lambda a, b: a + a + a == b,
         discovered_names={"compose_(ff_sum_three_times_with_ff_eq_output_to_input_map={0: 0})"}
     ),
@@ -216,8 +216,8 @@ FF_PREDICATE_CALCULATIONS: Dict[str, GroundTruthEntity] = {
     "ff_sum_of_three_elements_eq": GroundTruthEntity(
         canonical_name="ff_sum_of_three_elements_eq",
         entity_type=EntityType.CONCEPT,
-        description="Sum of three finite field elements is equal to zero",
-        computational_implementation=lambda a, b, c: a + b + c == b,
+        description="Sum of three finite field elements",
+        computational_implementation=lambda a, b, c, d: a + b + c == d,
         discovered_names={"compose_(ff_sum_of_three_elements_with_ff_eq_output_to_input_map={0: 0})"}
     ),
     # line towards cap set statement
@@ -225,7 +225,7 @@ FF_PREDICATE_CALCULATIONS: Dict[str, GroundTruthEntity] = {
         canonical_name="ff_sum_of_three_elements_eq_zero",
         entity_type=EntityType.CONCEPT,
         description="Sum of three finite field elements is equal to zero",
-        computational_implementation=lambda a, b, c: a + b + c == FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)),
+        computational_implementation=lambda a, b, c,: a + b + c == FiniteFieldElement(DEFAULT_FINITE_FIELD.field(0)),
         discovered_names={"specialized_(ff_sum_of_three_elements_eq_at_1_to_ff_zero)"}
     ),
     "ff_is_square": GroundTruthEntity(
