@@ -21,13 +21,12 @@ Entity Framework:
 
 Each expression type supports translation to multiple target languages:
 - Lean 4 theorem prover
-- Prolog logic programming
 - Z3 SMT solver
 
 Each mathematical entity supports:
 - Symbolic definitions using the expression framework
 - Computational implementations for concrete evaluation
-- Translation to multiple target languages (Lean 4, Prolog, Z3)
+- Translation to multiple target languages (Lean 4, Z3)
 - Example management with automatic validation
 - Metadata and documentation
 
@@ -85,11 +84,6 @@ class Expression(ABC):
         pass
 
     @abstractmethod
-    def to_prolog(self) -> str:
-        """Return a Prolog representation."""
-        pass
-
-    @abstractmethod
     def to_z3(self) -> Z3Template:
         """Return a Z3 (Python API or SMT-LIB) representation."""
         pass
@@ -103,10 +97,6 @@ class Var(Expression):
 
     def to_lean4(self) -> str:
         return self.name
-
-    def to_prolog(self) -> str:
-        # In Prolog, atoms are lowercase
-        return self.name.lower()
 
     def to_z3(self) -> Z3Template:
         raise NotImplementedError("to_z3 is not yet implemented")
@@ -128,9 +118,6 @@ class ConceptApplication(Expression):
     def to_lean4(self) -> str:
         raise NotImplementedError("to_lean4 is not yet implemented")
 
-    def to_prolog(self) -> str:
-        raise NotImplementedError("to_prolog is not yet implemented")
-
     def to_z3(self) -> Z3Template:
         raise NotImplementedError("to_z3 is not yet implemented")
 
@@ -149,10 +136,6 @@ class PropVar(Var):
     def to_lean4(self) -> str:
         return self.name
 
-    def to_prolog(self) -> str:
-        # In Prolog, atoms are lowercase
-        return self.name.lower()
-
     def to_z3(self) -> Z3Template:
         return NotImplementedError("to_z3 is not yet implemented")
 
@@ -163,9 +146,6 @@ class Not(Expression):
 
     def to_lean4(self) -> str:
         return f"(¬ {self.expr.to_lean4()})"
-
-    def to_prolog(self) -> str:
-        return f"not({self.expr.to_prolog()})"
 
     def to_z3(self) -> Z3Template:
         return NotImplementedError("to_z3 is not yet implemented")
@@ -181,11 +161,6 @@ class And(Expression):
         right = self.right.to_lean4()
         return f"({left} ∧ {right})"
 
-    def to_prolog(self) -> str:
-        left = self.left.to_prolog()
-        right = self.right.to_prolog()
-        return f"({left}, {right})"
-
     def to_z3(self) -> Z3Template:
         return NotImplementedError("to_z3 is not yet implemented")
 
@@ -198,9 +173,6 @@ class Or(Expression):
     def to_lean4(self) -> str:
         return f"({self.left.to_lean4()} ∨ {self.right.to_lean4()})"
 
-    def to_prolog(self) -> str:
-        return f"({self.left.to_prolog()}; {self.right.to_prolog()})"
-
     def to_z3(self) -> Z3Template:
         return NotImplementedError("to_z3 is not yet implemented")
 
@@ -212,10 +184,6 @@ class Implies(Expression):
 
     def to_lean4(self) -> str:
         return f"({self.antecedent.to_lean4()} → {self.consequent.to_lean4()})"
-
-    def to_prolog(self) -> str:
-        # Note: Prolog does not have a direct "implies" operator.
-        return f"implies({self.antecedent.to_prolog()}, {self.consequent.to_prolog()})"
 
     def to_z3(self) -> Z3Template:
         return NotImplementedError("to_z3 is not yet implemented")
@@ -242,11 +210,6 @@ class Forall(Expression):
         body = self.body.to_lean4()
         return f"(∀ {self.var} : {iterable}, {body})"
 
-    def to_prolog(self) -> str:
-        iterable = self.iterable.to_prolog()
-        body = self.body.to_prolog()
-        return f"forall({self.var}, {iterable}, {body})"
-
     def to_z3(self) -> Z3Template:
         return NotImplementedError("to_z3 is not yet implemented")
 
@@ -261,11 +224,6 @@ class Exists(Expression):
         domain = self.domain.to_lean4()
         body = self.body.to_lean4()
         return f"(∃ {self.var} : {domain}, {body})"
-
-    def to_prolog(self) -> str:
-        domain = self.domain.to_prolog()
-        body = self.body.to_prolog()
-        return f"exists({self.var}, {domain}, {body})"
 
     def to_z3(self) -> Z3Template:
         return NotImplementedError("to_z3 is not yet implemented")
@@ -308,15 +266,6 @@ class Set(Expression):
             body = self.predicate.body.to_lean4()
             return f"{{x : {self.domain.to_lean4()} | {body}}}"
 
-    def to_prolog(self) -> str:
-        if self.elements is not None:
-            elems = ", ".join(e.to_prolog() for e in self.elements)
-            return f"[{elems}]"
-        else:
-            var = self.predicate.var_name
-            body = self.predicate.body.to_prolog()
-            return f"findall(X, ({body}), Set)"
-
     def to_z3(self) -> str:
         return NotImplementedError("to_z3 is not yet implemented")
 
@@ -348,9 +297,6 @@ class SetDomain(Expression):
     def to_lean4(self) -> str:
         return "Set"
 
-    def to_prolog(self) -> str:
-        return "set"
-
     def to_z3(self) -> str:
         return NotImplementedError("to_z3 is not yet implemented")
 
@@ -367,9 +313,6 @@ class TupleDomain(Expression):
     def to_lean4(self, ctx: Optional[Any] = None) -> str:
         return " × ".join(d.to_lean4() for d in self.domains)
 
-    def to_prolog(self, ctx: Optional[Any] = None) -> str:
-        return f"tuple_domain({', '.join(d.to_prolog() for d in self.domains)})"
-
     def to_z3(self, ctx: Optional[Any] = None) -> str:
         return NotImplementedError("to_z3 is not yet implemented")
 
@@ -383,9 +326,6 @@ class In(Expression):
 
     def to_lean4(self) -> str:
         return f"({self.element.to_lean4()} ∈ {self.set_expr.to_lean4()})"
-
-    def to_prolog(self) -> str:
-        return f"member({self.element.to_prolog()}, {self.set_expr.to_prolog()})"
 
     def to_z3(self) -> str:
         return NotImplementedError("to_z3 is not yet implemented")
@@ -404,10 +344,6 @@ class SetCardinality(Expression):
     def to_lean4(self) -> str:
         set_str = self.set.to_lean4()
         return f"(Finset.card {set_str})"
-
-    def to_prolog(self) -> str:
-        set_str = self.set.to_prolog()
-        return f"length({set_str}, Len)"
 
     def to_z3(self) -> str:
         return NotImplementedError("to_z3 is not yet implemented")
@@ -449,10 +385,6 @@ class SetSum(Expression):
         set_str = self.set_expr.to_lean4()
         return f"(Finset.sum {set_str} id)"
 
-    def to_prolog(self) -> str:
-        set_str = self.set_expr.to_prolog()
-        return f"sum_list({set_str}, Sum)"
-
     def to_z3(self) -> str:
         return NotImplementedError("to_z3 is not yet implemented")
 
@@ -490,9 +422,6 @@ class Zero(Expression):
     def to_lean4(self) -> str:
         return "0"
 
-    def to_prolog(self) -> str:
-        return "zero"
-
     def to_z3(self) -> Z3Template:
         return "0"
 
@@ -503,9 +432,6 @@ class Succ(Expression):
 
     def to_lean4(self) -> str:
         return f"(succ {self.n.to_lean4()})"
-
-    def to_prolog(self) -> str:
-        return f"succ({self.n.to_prolog()})"
 
     def to_z3(self) -> Z3Template:
         return NotImplementedError("to_z3 is not yet implemented")
@@ -521,9 +447,6 @@ class Nat(Expression):
 
     def to_lean4(self) -> str:
         return str(self.value)  # Direct number representation
-
-    def to_prolog(self) -> str:
-        return str(self.value)
 
     def to_z3(self) -> Z3Template:
         return f"{self.value}"
@@ -562,10 +485,6 @@ class FiniteField(Expression):
         """Return a Lean 4 representation of the finite field type."""
         # This is a placeholder; a proper representation might involve a specific library.
         return f"FiniteField {self.order}"
-
-    def to_prolog(self) -> str:
-        """Return a Prolog representation of the finite field type."""
-        return f"finite_field_{self.order}"
 
     def to_z3(self) -> str:
         """Return a Z3 representation of the finite field type."""
@@ -633,9 +552,6 @@ class FiniteFieldElement(Expression):
     def to_lean4(self) -> str:
         return str(self.value)
 
-    def to_prolog(self) -> str:
-        return str(self.value)
-
     # TODO(tsoukalas): See what this should actually be in SMT-LIB
     def to_z3(self) -> str:
         return str(self.value)
@@ -651,9 +567,6 @@ class NatDomain(Expression):
     def to_lean4(self) -> str:
         return "ℕ"  # Unicode for natural numbers
 
-    def to_prolog(self) -> str:
-        return "nat"
-
     def to_z3(self) -> str:
         return "NatSet"  # Z3 doesn't have built-in naturals, we use integers
 
@@ -664,9 +577,6 @@ class GroupDomain(Expression):
     def to_lean4(self) -> str:
         return "Group"
 
-    def to_prolog(self) -> str:
-        return "Unimplemented"
-
     def to_z3(self) -> str:
         return NotImplementedError("to_z3 is not yet implemented")
 
@@ -676,9 +586,6 @@ class GroupElementDomain(Expression):
 
     def to_lean4(self) -> str:
         return "G"  # In Lean, groups are typically defined over a type 'G'
-
-    def to_prolog(self) -> str:
-        return "group_element"  # A clear Prolog atom for group elements
 
     def to_z3(self) -> str:
         # In Z3, group elements can be modeled as an uninterpreted sort 'G'
@@ -698,9 +605,6 @@ class TupleDomain(SetDomain):
     def to_lean4(self) -> str:
         return " × ".join(d.to_lean4() for d in self.domains)
 
-    def to_prolog(self) -> str:
-        return f"tuple_domain({', '.join(d.to_prolog() for d in self.domains)})"
-
     def to_z3(self) -> str:
         return NotImplementedError("to_z3 is not yet implemented")
 
@@ -718,11 +622,6 @@ class TupleExpr(Expression):
     def to_lean4(self) -> str:
         # In Lean4, tuples are represented using parentheses and commas
         elements_str = ", ".join(e.to_lean4() for e in self.elements)
-        return f"({elements_str})"
-
-    def to_prolog(self) -> str:
-        # In Prolog, tuples are represented using parentheses and commas
-        elements_str = ", ".join(e.to_prolog() for e in self.elements)
         return f"({elements_str})"
 
     def to_z3(self) -> str:
@@ -745,10 +644,6 @@ class Lambda(Expression):
         body = self.body.to_lean4()
         return f"(λ {self.var_name} => {body})"
 
-    def to_prolog(self) -> str:
-        body = self.body.to_prolog()
-        return f"lambda({self.var_name}, {body})"
-
     def to_z3(self) -> str:
         return NotImplementedError("to_z3 is not yet implemented")
 
@@ -762,9 +657,6 @@ class Apply(Expression):
 
     def to_lean4(self) -> str:
         return f"({self.fn.to_lean4()} {self.arg.to_lean4()})"
-
-    def to_prolog(self) -> str:
-        return f"apply({self.fn.to_prolog()}, {self.arg.to_prolog()})"
 
     def to_z3(self) -> str:
         return NotImplementedError("to_z3 is not yet implemented")
@@ -781,11 +673,6 @@ class Equals(Expression):
         left = self.left.to_lean4()
         right = self.right.to_lean4()
         return f"({left} = {right})"
-
-    def to_prolog(self) -> str:
-        left = self.left.to_prolog()
-        right = self.right.to_prolog()
-        return f"equals({left}, {right})"
 
     def to_z3(self) -> Z3Template:
         return NotImplementedError("to_z3 is not yet implemented")
@@ -839,9 +726,6 @@ class Fold(Expression):
     def to_lean4(self) -> str:
         return f"(fold {self.count.to_lean4()} {self.base.to_lean4()} {self.step_fn.to_lean4()})"
 
-    def to_prolog(self) -> str:
-        return f"fold({self.count.to_prolog()}, {self.base.to_prolog()}, {self.step_fn.to_prolog()})"
-
     def to_z3(self) -> str:
         # Z3 doesn't have direct fold, we'd need to use recursion/quantifiers
         return NotImplementedError("to_z3 is not yet implemented")
@@ -874,12 +758,6 @@ class GroupElement(Expression):
             return self.value.to_lean4()
         return str(self.value)
 
-    def to_prolog(self) -> str:
-        """Convert the group element to Prolog syntax."""
-        if hasattr(self.value, "to_prolog"):
-            return self.value.to_prolog()
-        return str(self.value)
-
     def to_z3(self) -> str:
         """Convert the group element to Z3 syntax."""
         return NotImplementedError("to_z3 is not yet implemented")
@@ -900,9 +778,6 @@ class GroupElementDomain(Expression):
 
     def to_lean4(self) -> str:
         return "G"  # In Lean4, group elements are of type G
-
-    def to_prolog(self) -> str:
-        return "G"  # In Prolog, group elements are of type G
 
     def to_z3(self) -> str:
         return NotImplementedError("to_z3 is not yet implemented")
@@ -928,14 +803,6 @@ class SetExpr(Expression):
             return f"{{x : {self.domain.to_lean4()} | {self.predicate.to_lean4()}}}"
         else:
             return f"{{x : {self.domain.to_lean4()}}}"
-
-    def to_prolog(self) -> str:
-        if self.elements is not None:
-            return f"[{', '.join(e.to_prolog() for e in self.elements)}]"
-        elif self.predicate is not None:
-            return f"{{X : {self.domain.to_prolog()} | {self.predicate.to_prolog()}}}"
-        else:
-            return f"{{X : {self.domain.to_prolog()}}}"
 
     def to_z3(self) -> str:
         return NotImplementedError("to_z3 is not yet implemented")
@@ -1046,13 +913,7 @@ class Group(Expression):
             f"{self.inverse.to_lean4() if hasattr(self.inverse, 'to_lean4') else self.inverse})"
         )
 
-    def to_prolog(self) -> str:
-        return (
-            f"group({self.carrier.to_prolog()}, "
-            f"{self.op.to_prolog() if hasattr(self.op, 'to_prolog') else self.op}, "
-            f"{self.identity.to_prolog() if hasattr(self.identity, 'to_prolog') else self.identity}, "
-            f"{self.inverse.to_prolog() if hasattr(self.inverse, 'to_prolog') else self.inverse})"
-        )
+
 
     def to_z3(self) -> str:
         return (
@@ -1250,9 +1111,6 @@ class GroupDomain(Expression):
     def to_lean4(self) -> str:
         return "Group"
 
-    def to_prolog(self) -> str:
-        return "Unimplemented"
-
     def to_z3(self) -> str:
         return "Unimplemented"
 
@@ -1266,9 +1124,6 @@ class FunctionDomain(Expression):
 
     def to_lean4(self) -> str:
         return f"{self.domain.to_lean4()} → {self.codomain.to_lean4()}"
-
-    def to_prolog(self) -> str:
-        return f"function({self.domain.to_prolog()}, {self.codomain.to_prolog()})"
 
     def to_z3(self) -> str:
         return f"(Array {self.domain.to_z3()} {self.codomain.to_z3()})"
@@ -1804,7 +1659,6 @@ class Entity:
         computational_implementation: callable,
         example_structure: "Optional[ExampleStructure]" = None,
         lean4_translation: "Optional[callable]" = None,
-        prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
         can_add_examples: bool = True,  # NOTE: These names are provisional and may change
         can_add_nonexamples: bool = True,  # NOTE: These names are provisional and may change
@@ -1817,7 +1671,6 @@ class Entity:
             computational_implementation is not None
         )
         self._lean4 = lean4_translation
-        self._prolog = prolog_translation
         self._z3 = z3_translation
         self._has_z3_translation = z3_translation is not None # Added flag
         self.examples = ExampleCollection(example_structure)
@@ -1986,13 +1839,6 @@ class Entity:
         """Returns Lean 4 translation."""
         raise NotImplementedError("to_lean4 is not yet implemented")
 
-    def to_prolog(
-        self,
-        *args,
-    ) -> str:
-        """Returns Prolog translation."""
-        raise NotImplementedError("to_prolog is not yet implemented")
-
     def to_z3(
         self,
         *args,
@@ -2095,7 +1941,6 @@ class Concept(Entity):
         computational_implementation: callable,
         example_structure: ExampleStructure,
         lean4_translation: "Optional[callable]" = None,
-        prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
         can_add_examples: bool = True,
         can_add_nonexamples: bool = True,
@@ -2106,7 +1951,6 @@ class Concept(Entity):
             computational_implementation,
             example_structure,
             lean4_translation,
-            prolog_translation,
             z3_translation,
             can_add_examples,
             can_add_nonexamples,
@@ -2129,7 +1973,6 @@ class Conjecture(Entity):
         description: str,
         example_structure: "Optional[ExampleStructure]" = None,
         lean4_translation: "Optional[callable]" = None,
-        prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
         computational_implementation: callable = None,
         can_add_examples: bool = True,
@@ -2145,7 +1988,6 @@ class Conjecture(Entity):
             computational_implementation,
             example_structure,
             lean4_translation,
-            prolog_translation,
             z3_translation,
             can_add_examples,
             can_add_nonexamples,
@@ -2179,7 +2021,6 @@ class Theorem(Entity):
         proof: Proof,
         example_structure: "Optional[ExampleStructure]" = None,
         lean4_translation: "Optional[callable]" = None,
-        prolog_translation: "Optional[callable]" = None,
         z3_translation: "Optional[callable]" = None,
         computational_implementation: callable = None,
         can_add_examples: bool = True,
@@ -2191,7 +2032,6 @@ class Theorem(Entity):
             computational_implementation=computational_implementation,
             example_structure=example_structure,
             lean4_translation=lean4_translation,
-            prolog_translation=prolog_translation,
             z3_translation=z3_translation,
             can_add_examples=can_add_examples,
             can_add_nonexamples=can_add_nonexamples,

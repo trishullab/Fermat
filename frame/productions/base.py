@@ -6,7 +6,7 @@ Production rules are transformations that take existing mathematical entities
 - Symbolic definitions
 - Computational implementations
 - Example sets
-- Target language translations (Lean4, Prolog, Z3)
+- Target language translations (Lean4, Z3)
 """
 
 from abc import ABC, abstractmethod

@@ -233,7 +233,6 @@ def greater_than():
             input_arity=2,
         ),
         lean4_translation=lambda a, b: f"({a} > {b})",
-        prolog_translation=lambda a, b: f"({a} > {b})",
         z3_translation=lambda a, b: Z3Template(
             f"""
             params 2;
@@ -397,7 +396,6 @@ def multiply():
             input_arity=2,
         ),
         lean4_translation=lambda a, b: f"({a} * {b})",
-        prolog_translation=lambda a, b: f"times({a}, {b}, Result)",
         z3_translation=lambda a, b: Z3Template(
             f"""
             params 2;
@@ -439,7 +437,6 @@ def multiply3():
             input_arity=3,
         ),
         lean4_translation=lambda a, b, c: f"({a} * {b} * {c})",
-        prolog_translation=lambda a, b, c: f"times3({a}, {b}, {c}, Result)",
         z3_translation=lambda a, b, c: f"(* {a} (* {b} {c}))",
     )
 
