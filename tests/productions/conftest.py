@@ -233,7 +233,6 @@ def greater_than():
             input_arity=2,
         ),
         lean4_translation=lambda a, b: f"({a} > {b})",
-        prolog_translation=lambda a, b: f"({a} > {b})",
         z3_translation=lambda a, b: Z3Template(
             f"""
             params 2;

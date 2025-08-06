@@ -13,7 +13,7 @@ It contains implementations of:
 Each concept is defined with:
 - Symbolic representation using the expression framework
 - Computational implementation for concrete evaluation
-- Translation rules for different target languages (Lean 4, Prolog, Z3)
+- Translation rules for different target languages (Lean 4, Z3)
 - Example management and testing infrastructure
 
 The module also includes comprehensive tests and demonstrations that can be run directly.
