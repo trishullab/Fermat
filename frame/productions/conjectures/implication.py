@@ -5,9 +5,7 @@ This module implements the Implication production rule for generating conjecture
 from typing import List, Optional, Set, Tuple, Any, Dict, Type
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression, Var, ConceptApplication, Forall, NatDomain,
     Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
-    Equals, Implies, And, Exists, Nat, Fold, Lambda
 )
 import logging
 from frame.tools.z3_template import Z3Template, _format_args
@@ -211,20 +209,6 @@ class ImplicationRule(ProductionRule):
         
         # Determine verification capabilities
         can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
-        
-        # Create variables for quantification
-        vars = [Var(f"x{i}") for i in range(arity)]
-        
-        # Build the implication expression
-        impl_expr = Implies(
-            ConceptApplication(concept1, *vars),
-            ConceptApplication(concept2, *vars)
-        )
-        
-        # Wrap with universal quantifiers
-        expr = impl_expr
-        for i in reversed(range(arity)):
-            expr = Forall(f"x{i}", NatDomain(), expr)
 
         component_types = concept1.get_component_types()
         is_finite_field = any(typ == ExampleType.FINITEFIELD_ELEMENT for typ in component_types)

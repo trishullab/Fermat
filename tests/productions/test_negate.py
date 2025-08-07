@@ -1,7 +1,7 @@
 import pytest
 
 from frame.productions.concepts.negate import NegateRule
-from frame.knowledge_base.entities import Conjecture, ConceptType, Var, Nat
+from frame.knowledge_base.entities import Conjecture, ConceptType, Nat
 
 # ==============================
 # Fixtures

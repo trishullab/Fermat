@@ -5,30 +5,20 @@ from frame.productions.concepts.compose import ComposeRule
 from frame.productions.concepts.specialize import SpecializeRule
 from frame.productions.concepts.size import SizeRule
 from frame.knowledge_base.entities import (
-    ConceptApplication,
     Concept,
     ExampleType,
     ExampleStructure,
     ConceptType,
-    Set,
-    NatDomain,
-    Equals,
-    Exists,
-    And,
-    Lambda,
     Zero,
     Succ,
     Nat,
-    Var,
     GroupElement,
-    Not,
     DEFAULT_FINITE_FIELD,
     FiniteFieldElement,
 )
 from frame.knowledge_base.demonstrations import (
     multiplication,
     addition,
-    SetCardinality,
     proper_divisors,
     divides,
     less_than,
@@ -924,7 +914,7 @@ def divisor_mod_k_equals_r():
 @pytest.fixture
 def commutes():
     """Create a concept that tests if two elements commute under group operation."""
-    from frame.knowledge_base.entities import Equals, Apply, Z2, Z3, S3
+    from frame.knowledge_base.entities import Z2, Z3, S3
 
     concept = Concept(
         name="commutes",

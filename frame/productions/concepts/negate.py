@@ -5,8 +5,6 @@ This module implements the Negate production rule for creating logical negations
 from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Not,
-    ConceptApplication,
     Entity,
     Concept,
     ConceptType,

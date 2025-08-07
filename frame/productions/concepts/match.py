@@ -10,7 +10,6 @@ from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from itertools import combinations
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    ConceptApplication,
     Entity,
     Concept,
     ExampleStructure,

@@ -8,12 +8,6 @@ from frame.knowledge_base.entities import (
     ExampleStructure,
 )
 
-from frame.knowledge_base.entities import (
-    ConceptApplication,
-    Nat,
-    Var,
-)
-
 from frame.knowledge_base.demonstrations import (
     addition,
 )

@@ -33,17 +33,9 @@ from frame.knowledge_base.entities import (
     ExampleStructure,
     ConceptType,
     Expression,
-    Var,
-    ConceptApplication,
     Succ,
     Zero,
     Nat,
-    Exists,
-    And,
-    Not,
-    Equals,
-    Lambda,
-    Fold,
     ExampleCollection,
 )
 from frame.interestingness.learning.dsl_primitives import get_entity_step_age

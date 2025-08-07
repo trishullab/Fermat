@@ -12,24 +12,12 @@ import logging # Add logging import
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
-    Var,
-    ConceptApplication,
-    Forall,
     Entity,
     Concept,
     Conjecture,
     ExampleType,
     ExampleStructure,
     ConceptType,
-    Implies,
-)
-
-# Import default domains for each type of concept.
-from frame.knowledge_base.entities import (
-    NatDomain,
-    GroupDomain,
-    SetDomain,
-    GroupElementDomain,
 )
 
 from frame.tools.z3_template import Z3Template, _format_args
@@ -592,9 +580,6 @@ class ForallRule(ProductionRule):
             # Determine which indices to keep (not quantified)
             kept_indices = [i for i in range(concept_arity) if i not in indices_to_quantify]
 
-            # Infer domains
-            # domains = self._infer_domains(concept, indices_to_quantify)
-
             # Create a new concept with reduced arity
             concept_types = concept.get_component_types()
             new_types = tuple(concept_types[i] for i in kept_indices)
@@ -648,22 +633,11 @@ class ForallRule(ProductionRule):
             return new_concept
         
         else: # quantifying over every arg, create a conjecture
-            # Infer domains
-            # domains = self._infer_domains(concept, indices_to_quantify)
-
             # Get verification capabilities from the rule
             can_add_examples, can_add_nonexamples = (
                 self.determine_verification_capabilities(concept)
             )
 
-            # Create variables for quantification
-            vars = [Var(f"x{i}") for i in range(concept_arity)]
-            
-            # Wrap with universal quantifiers
-            expr = ConceptApplication(concept, vars)
-            for i in reversed(range(concept_arity)):
-                expr = Forall(f"x{i}", NatDomain(), expr)
-                # expr = Forall(f"x{i}", domains, expr)
         
             quantified_types = concept.get_component_types()
             new_conjecture = Conjecture(
@@ -761,7 +735,6 @@ class ForallRule(ProductionRule):
                 "origin": "primary_unique",
                 "primary_idx": i,
                 "role": None, # Determined later
-                "var_obj": Var(var_id)
             }
             distinct_logical_vars_ordered_ids.append(var_id)
             var_counter += 1
@@ -776,7 +749,6 @@ class ForallRule(ProductionRule):
                 "origin": "secondary_unique",
                 "secondary_idx": i,
                 "role": None, # Determined later
-                "var_obj": Var(var_id)
             }
             distinct_logical_vars_ordered_ids.append(var_id)
             var_counter += 1
@@ -794,7 +766,6 @@ class ForallRule(ProductionRule):
                 "primary_idx": i,
                 "secondary_idx": secondary_idx,
                 "role": None, # Determined later
-                "var_obj": Var(var_id)
             }
             distinct_logical_vars_ordered_ids.append(var_id)
             var_counter += 1
@@ -925,27 +896,6 @@ class ForallRule(ProductionRule):
             )
 
         return new_entity
-
-    def _infer_domains(self, var_types: List[ExampleType]) -> List[Entity]:
-        """Infer domains for the given variable types."""
-        # map from component type to domain
-        component_to_domain_map = {
-            ExampleType.NUMERIC: NatDomain(),
-            ExampleType.GROUPELEMENT: GroupElementDomain(),
-            ExampleType.GROUP: GroupDomain(),
-            ExampleType.SET: SetDomain(),
-            ExampleType.FUNCTION: NotImplementedError(
-                "Function domains not handled yet"
-            ),
-        }
-        domains = []
-        # Infer domains for each type
-        for var_type in var_types:
-            domain = component_to_domain_map.get(var_type)
-            if domain is None:
-                 raise NotImplementedError(f"Domain inference not implemented for type {var_type}")
-            domains.append(domain)
-        return domains
     
     def _z3_translate_forall_two_predicates(
             self,

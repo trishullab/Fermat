@@ -14,7 +14,6 @@ from frame.knowledge_base.entities import (
     ExampleType,
     ExampleStructure,
     ConceptType,
-    ConceptApplication,
 )
 from frame.tools.z3_template import Z3Template
 

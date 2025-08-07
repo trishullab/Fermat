@@ -14,10 +14,8 @@ import random
 
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression, Var, ConceptApplication, Forall, NatDomain,
-    Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
-    Equals, Implies, Not, And, Exists, Nat, Fold, Lambda,
-    In, Set as SetExpr, TupleDomain, TupleExpr,
+    Entity, Concept, Conjecture, Example, 
+    ExampleType, ExampleStructure, ConceptType, Nat, SetExpr,
 )
 from frame.knowledge_base.demonstrations import (
     is_prime, is_even
@@ -188,9 +186,6 @@ class ExclusivityRule(ProductionRule):
             *inputs, valid_set=valid_set, target_value=target_value
         )
         
-        # Create variables for quantification
-        vars = [Var(f"x{i}") for i in range(arity)]
-
         # Convert Python set of tuples to Expression Set
         # First create the domain for tuples of the right arity
         component_types = concept.get_component_types()
@@ -202,46 +197,6 @@ class ExclusivityRule(ProductionRule):
                 return val # FiniteFieldElement is already an expression
             return val
 
-        tuple_domain = TupleDomain([NatDomain() for _ in range(arity)])
-        
-        # Convert each tuple in valid_set to a tuple of Nat expressions
-        valid_tuples = [TupleExpr([_wrap_value(x, component_types[i]) for i, x in enumerate(t)]) for t in valid_set]
-        valid_set_expr = SetExpr(tuple_domain, elements=valid_tuples)
-        
-        # Build the exclusivity expression
-        if concept.examples.example_structure.concept_type == ConceptType.PREDICATE:
-            # For predicates: P(x₁,...,xₙ) ↔ (x₁,...,xₙ) ∈ S
-            exclusivity_expr = And(
-                Implies( # (P → in_set)
-                    ConceptApplication(concept, *vars), 
-                    In(TupleExpr(vars), valid_set_expr),  # Use ExprTuple
-                ),
-                Implies( # (in_set → P)
-                    In(TupleExpr(vars), valid_set_expr),  # Use ExprTuple
-                    ConceptApplication(concept, *vars),
-                ),
-            )
-            name_suffix = ""
-        else:
-            # For functions: f(x₁,...,xₙ) = v ↔ (x₁,...,xₙ) ∈ S
-            exclusivity_expr = And(
-                Implies(
-                    Equals(ConceptApplication(concept, *vars), Nat(target_value)),
-                    In(TupleExpr(vars), valid_set_expr),  # Use ExprTuple
-                ),
-                Implies(
-                    In(TupleExpr(vars), valid_set_expr),  # Use ExprTuple
-                    Equals(ConceptApplication(concept, *vars), Nat(target_value)),
-                ),
-            )
-            name_suffix = f"_equals_{target_value}"
-
-        
-        # Note(George; 2/18): If we expand quantification to support many variables without nesting, modify here.
-        # Wrap with universal quantifiers
-        expr = exclusivity_expr
-        for i in reversed(range(arity)):
-            expr = Forall(f"x{i}", NatDomain(), expr)
         
         component_types = concept.get_component_types()
         is_finite_field = any(typ == ExampleType.FINITEFIELD_ELEMENT for typ in component_types)
@@ -287,6 +242,12 @@ class ExclusivityRule(ProductionRule):
                         continue
                 return True
             computational_impl = impl
+
+        # Build the exclusivity expression
+        if concept.examples.example_structure.concept_type == ConceptType.PREDICATE:
+            name_suffix = ""
+        else:
+            name_suffix = f"_equals_{target_value}"
 
         # Create the conjecture with the same example structure as the input concept
         conjecture = Conjecture(
