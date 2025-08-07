@@ -5,20 +5,11 @@ This module implements the Size production rule for sets and predicates.
 from typing import Optional, Tuple, List, Set, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    ConceptApplication,
-    GroupDomain,
-    NatDomain,
-    SetDomain,
-    GroupElementDomain,
     Entity,
     Concept,
     ExampleType,
     ExampleStructure,
     ConceptType,
-    Set,
-    SetCardinality,
-    Lambda,
-    TupleDomain,
 )
 from itertools import combinations
 

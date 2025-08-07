@@ -2,7 +2,6 @@ import pytest
 
 from frame.productions.concepts.match import MatchRule
 from frame.knowledge_base.entities import (
-    ConceptApplication,
     Concept,
     ExampleType,
     ExampleStructure,
@@ -10,7 +9,7 @@ from frame.knowledge_base.entities import (
     Nat,
     FiniteFieldElement,
 )
-from frame.knowledge_base.demonstrations import multiplication, addition, SetCardinality
+from frame.knowledge_base.demonstrations import multiplication, addition
 from frame.tools.z3_template import Z3Template
 
 @pytest.fixture

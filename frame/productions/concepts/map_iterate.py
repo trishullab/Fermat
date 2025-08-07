@@ -10,10 +10,6 @@ from typing import List, Optional, Set, Tuple, Any, Union, Dict, Type
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
     Expression,
-    Lambda,
-    Var,
-    ConceptApplication,
-    Fold,
     Entity,
     Concept,
     Example,

@@ -5,11 +5,8 @@ It provides:
 
 Expression Framework:
 - Base Expression class and Context for variable tracking
-- Propositional logic (And, Or, Not, Implies)
-- First-order logic quantifiers (Forall, Exists)
 - Set theory operations and predicates
 - Natural number arithmetic
-- Lambda calculus and function application
 - Equality relations
 
 Entity Framework:
@@ -87,330 +84,6 @@ class Expression(ABC):
     def to_z3(self) -> Z3Template:
         """Return a Z3 (Python API or SMT-LIB) representation."""
         pass
-
-
-class Var(Expression):
-    """A variable."""
-
-    def __init__(self, name: str):
-        self.name = name
-
-    def to_lean4(self) -> str:
-        return self.name
-
-    def to_z3(self) -> Z3Template:
-        raise NotImplementedError("to_z3 is not yet implemented")
-
-
-class ConceptApplication(Expression):
-    """Represents application of a mathematical concept"""
-
-    def __init__(self, concept: "Entity", *args):
-        self.concept = concept
-        self.args = args
-
-    def _filter_example_type(self, arg: Any) -> Any:
-        """Filter out ExampleType values from arguments"""
-        if isinstance(arg, ExampleType):
-            return None  # Skip ExampleType values
-        return arg
-
-    def to_lean4(self) -> str:
-        raise NotImplementedError("to_lean4 is not yet implemented")
-
-    def to_z3(self) -> Z3Template:
-        raise NotImplementedError("to_z3 is not yet implemented")
-
-
-# =============================================================================
-# Propositional Logic Classes
-# =============================================================================
-
-
-class PropVar(Var):
-    """A propositional variable (atomic proposition)."""
-
-    def __init__(self, name: str):
-        super().__init__(name)
-
-    def to_lean4(self) -> str:
-        return self.name
-
-    def to_z3(self) -> Z3Template:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class Not(Expression):
-    def __init__(self, expr: Expression):
-        self.expr = expr
-
-    def to_lean4(self) -> str:
-        return f"(¬ {self.expr.to_lean4()})"
-
-    def to_z3(self) -> Z3Template:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class And(Expression):
-    def __init__(self, left: Expression, right: Expression):
-        self.left = left
-        self.right = right
-
-    def to_lean4(self) -> str:
-        left = self.left.to_lean4()
-        right = self.right.to_lean4()
-        return f"({left} ∧ {right})"
-
-    def to_z3(self) -> Z3Template:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class Or(Expression):
-    def __init__(self, left: Expression, right: Expression):
-        self.left = left
-        self.right = right
-
-    def to_lean4(self) -> str:
-        return f"({self.left.to_lean4()} ∨ {self.right.to_lean4()})"
-
-    def to_z3(self) -> Z3Template:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class Implies(Expression):
-    def __init__(self, antecedent: Expression, consequent: Expression):
-        self.antecedent = antecedent
-        self.consequent = consequent
-
-    def to_lean4(self) -> str:
-        return f"({self.antecedent.to_lean4()} → {self.consequent.to_lean4()})"
-
-    def to_z3(self) -> Z3Template:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-# =============================================================================
-# Quantifiers
-# =============================================================================
-
-
-class Forall(Expression):
-    def __init__(self, var: str, iterable: Expression, body: Expression):
-        """
-        var: variable name (as a string)
-        iterable: an expression denoting the iterable (domain, set, etc.) of the variable
-        body: the predicate in which var appears
-        """
-        self.var = var
-        self.iterable = iterable
-        self.body = body
-
-    def to_lean4(self) -> str:
-        iterable = self.iterable.to_lean4()
-        body = self.body.to_lean4()
-        return f"(∀ {self.var} : {iterable}, {body})"
-
-    def to_z3(self) -> Z3Template:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class Exists(Expression):
-    def __init__(self, var: str, domain: Expression, body: Expression):
-        self.var = var
-        self.domain = domain
-        self.body = body
-
-    def to_lean4(self) -> str:
-        domain = self.domain.to_lean4()
-        body = self.body.to_lean4()
-        return f"(∃ {self.var} : {domain}, {body})"
-
-    def to_z3(self) -> Z3Template:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-# =============================================================================
-# Set Theory Classes
-# =============================================================================
-
-
-class Set(Expression):
-    """
-    Represents a set with a specified element type.
-    Can be defined either by listing elements or by a predicate.
-    """
-
-    def __init__(
-        self,
-        domain: Expression,
-        elements: Optional[
-            List[Expression]
-        ] = None,  # TODO: Change to Set[Expression] but Set is defined twice (once here and once in typing)
-        predicate: Optional[Expression] = None,
-    ):
-        if elements is None and predicate is None:
-            raise ValueError("Must provide either elements or predicate")
-        if elements is not None and predicate is not None:
-            raise ValueError("Cannot provide both elements and predicate")
-        self.domain = domain
-        self.elements = elements
-        self.predicate = predicate
-
-    def to_lean4(self) -> str:
-        if self.elements is not None:
-            elems = ", ".join(e.to_lean4() for e in self.elements)
-            return f"{{" + elems + "}}"
-        else:
-            # Use Lean's set comprehension syntax
-            var = self.predicate.var_name
-            body = self.predicate.body.to_lean4()
-            return f"{{x : {self.domain.to_lean4()} | {body}}}"
-
-    def to_z3(self) -> str:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-    def evaluate(self) -> Optional[set]:
-        """
-        Attempts to evaluate the set to a concrete Python set.
-        Returns None if the set cannot be evaluated (e.g., symbolic variables).
-        """
-        if self.elements is not None:
-            try:
-                # If elements are already Python objects (like integers), return them directly
-                if all(not hasattr(e, "evaluate") for e in self.elements):
-                    return set(self.elements)
-                # Otherwise try to evaluate each element
-                return {e.evaluate() for e in self.elements}
-            except AttributeError:
-                return None
-        elif isinstance(self.domain, NatDomain):
-            # For natural numbers, we can try to evaluate up to some bound
-            raise NotImplementedError(
-                "Evaluation of predicate-defined sets requires a proper bounding strategy"
-            )
-        return None
-
-
-class SetDomain(Expression):
-    """Represents the domain/type of sets"""
-
-    def to_lean4(self) -> str:
-        return "Set"
-
-    def to_z3(self) -> str:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class TupleDomain(Expression):
-    """
-    Represents a product domain for a tuple of quantified variables.
-    For example, in Lean: D1 × D2 × ...
-    """
-
-    def __init__(self, domains: Tuple["Entity", ...]):
-        self.domains = domains
-
-    def to_lean4(self, ctx: Optional[Any] = None) -> str:
-        return " × ".join(d.to_lean4() for d in self.domains)
-
-    def to_z3(self, ctx: Optional[Any] = None) -> str:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class In(Expression):
-    """Represents set membership (x ∈ A)"""
-
-    def __init__(self, element: Expression, set_expr: Expression):
-        self.element = element
-        self.set_expr = set_expr
-
-    def to_lean4(self) -> str:
-        return f"({self.element.to_lean4()} ∈ {self.set_expr.to_lean4()})"
-
-    def to_z3(self) -> str:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class SetCardinality(Expression):
-    """Represents the cardinality of a set"""
-
-    def __init__(self, set_expr: Expression):
-        if not isinstance(set_expr, (Set, ConceptApplication)):
-            raise TypeError(
-                "SetCardinality can only be applied to set-valued expressions"
-            )
-        self.set = set_expr
-
-    def to_lean4(self) -> str:
-        set_str = self.set.to_lean4()
-        return f"(Finset.card {set_str})"
-
-    def to_z3(self) -> str:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-    def evaluate(self) -> Optional[int]:
-        """
-        Attempts to evaluate the cardinality for concrete cases.
-        Returns:
-        - The number of elements for concrete sets
-        - None if the cardinality cannot be determined (e.g., symbolic sets or concept applications)
-        """
-        if isinstance(self.set, Set) and self.set.elements is not None:
-            try:
-                return len(self.set.elements)
-            except AttributeError:
-                return None
-        elif isinstance(self.set, ConceptApplication):
-            try:
-                # Try to compute the concept and get the length of its result if possible
-                result = self.set.concept.compute(
-                    *[arg.evaluate() for arg in self.set.args]
-                )
-                if isinstance(result, set):
-                    return len(result)
-            except (AttributeError, TypeError):
-                pass
-        return None
-
-
-class SetSum(Expression):
-    """Represents the sum of elements in a set-valued expression"""
-
-    def __init__(self, set_expr: Expression):
-        if not isinstance(set_expr, (Set, ConceptApplication)):
-            raise TypeError("SetSum can only be applied to set-valued expressions")
-        self.set_expr = set_expr
-
-    def to_lean4(self) -> str:
-        set_str = self.set_expr.to_lean4()
-        return f"(Finset.sum {set_str} id)"
-
-    def to_z3(self) -> str:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-    def evaluate(self) -> Optional[int]:
-        """
-        Attempts to evaluate the sum for concrete cases.
-        Returns:
-        - The sum of elements for concrete sets
-        - None if the sum cannot be determined (e.g., symbolic sets or concept applications)
-        """
-        if isinstance(self.set_expr, Set) and self.set_expr.elements is not None:
-            try:
-                return sum(e.evaluate() for e in self.set_expr.elements)
-            except AttributeError:
-                return None
-        elif isinstance(self.set_expr, ConceptApplication):
-            try:
-                # Try to compute the concept and sum its result if possible
-                result = self.set_expr.concept.compute(
-                    *[arg.evaluate() for arg in self.set_expr.args]
-                )
-                if isinstance(result, set):
-                    return sum(result)
-            except (AttributeError, TypeError):
-                pass
-        return None
 
 
 # =============================================================================
@@ -560,180 +233,40 @@ class FiniteFieldElement(Expression):
         return self.value
 
 
-
-class NatDomain(Expression):
-    """Represents the domain/type of natural numbers"""
-
-    def to_lean4(self) -> str:
-        return "ℕ"  # Unicode for natural numbers
-
-    def to_z3(self) -> str:
-        return "NatSet"  # Z3 doesn't have built-in naturals, we use integers
-
-
-class GroupDomain(Expression):
-    """Represents the domain/type of groups"""
-
-    def to_lean4(self) -> str:
-        return "Group"
-
-    def to_z3(self) -> str:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class GroupElementDomain(Expression):
-    """Represents the domain/type of group elements"""
-
-    def to_lean4(self) -> str:
-        return "G"  # In Lean, groups are typically defined over a type 'G'
-
-    def to_z3(self) -> str:
-        # In Z3, group elements can be modeled as an uninterpreted sort 'G'
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class TupleDomain(SetDomain):
-    """
-    Represents a product domain for a tuple of quantified variables.
-    For example, in Lean: D1 × D2 × ...
-    """
-
-    def __init__(self, domains: "Union[List[Entity], Tuple[Entity, ...]]"):
-        # Convert to tuple to communicate immutability
-        self.domains = tuple(domains)
-
-    def to_lean4(self) -> str:
-        return " × ".join(d.to_lean4() for d in self.domains)
-
-    def to_z3(self) -> str:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class TupleExpr(Expression):
-    """
-    Represents a tuple of expressions.
-    For example: (x₁, x₂, ..., xₙ)
-    """
-
-    def __init__(self, elements: "Union[List[Expression], Tuple[Expression, ...]]"):
-        # Convert to tuple to communicate immutability
-        self.elements = tuple(elements)
-
-    def to_lean4(self) -> str:
-        # In Lean4, tuples are represented using parentheses and commas
-        elements_str = ", ".join(e.to_lean4() for e in self.elements)
-        return f"({elements_str})"
-
-    def to_z3(self) -> str:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-# =============================================================================
-# Function Classes
-# =============================================================================
-
-
-class Lambda(Expression):
-    """Represents a lambda/anonymous function"""
-
-    def __init__(self, var_name: str, body: Expression):
-        self.var_name = var_name
-        self.body = body
-
-    def to_lean4(self) -> str:
-        body = self.body.to_lean4()
-        return f"(λ {self.var_name} => {body})"
-
-    def to_z3(self) -> str:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class Apply(Expression):
-    """Represents function application"""
-
-    def __init__(self, fn: Expression, arg: Expression):
-        self.fn = fn
-        self.arg = arg
-
-    def to_lean4(self) -> str:
-        return f"({self.fn.to_lean4()} {self.arg.to_lean4()})"
-
-    def to_z3(self) -> str:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
-class Equals(Expression):
-    """Represents mathematical equality between two expressions"""
-
-    def __init__(self, left: Expression, right: Expression):
-        self.left = left
-        self.right = right
-
-    def to_lean4(self) -> str:
-        left = self.left.to_lean4()
-        right = self.right.to_lean4()
-        return f"({left} = {right})"
-
-    def to_z3(self) -> Z3Template:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-    def evaluate(self) -> Optional[bool]:
-        """
-        Attempts to evaluate equality for concrete cases.
-        Returns:
-        - True/False for concrete cases (Nat and explicit Sets)
-        - None if equality cannot be determined (e.g., symbolic expressions or predicate-defined sets)
-        """
-        try:
-            # Handle Nat equality
-            if isinstance(self.left, Nat) and isinstance(self.right, Nat):
-                return self.left.evaluate() == self.right.evaluate()
-
-            if isinstance(self.left, FiniteFieldElement) and isinstance(self.right, FiniteFieldElement):
-                return self.left.evaluate() == self.right.evaluate()
-
-            # Handle explicit Set equality
-            if (
-                isinstance(self.left, Set)
-                and isinstance(self.right, Set)
-                and self.left.elements is not None
-                and self.right.elements is not None
-            ):
-                left_vals = self.left.evaluate()
-                right_vals = self.right.evaluate()
-                if left_vals is not None and right_vals is not None:
-                    return left_vals == right_vals
-
-            return None  # Cannot evaluate equality
-        except AttributeError:
-            return None
-
-
-class Fold(Expression):
-    """
-    Represents folding/iteration over natural numbers.
-    fold(n, base, f) represents applying f n times starting with base.
-    For example:
-    - Addition(a,b) = fold(b, a, succ)  # Add b to a by applying succ b times
-    - Multiplication(a,b) = fold(b, 0, λx.add(a,x))  # Add a to itself b times
-    """
-
-    def __init__(self, count: Expression, base: Expression, step_fn: Expression):
-        self.count = count  # How many times to apply step_fn
-        self.base = base  # Starting value
-        self.step_fn = step_fn  # Function to apply at each step
-
-    def to_lean4(self) -> str:
-        return f"(fold {self.count.to_lean4()} {self.base.to_lean4()} {self.step_fn.to_lean4()})"
-
-    def to_z3(self) -> str:
-        # Z3 doesn't have direct fold, we'd need to use recursion/quantifiers
-        return NotImplementedError("to_z3 is not yet implemented")
-
-
 # =============================================================================
 # Group Classes
 # =============================================================================
+
+class SetExpr(Expression):
+    """A set expression that can be evaluated to a Python set."""
+
+    def __init__(
+        self,
+        domain: Expression,
+        elements: Optional[List[Expression]] = None,
+        predicate: Optional[Expression] = None,
+    ):
+        self.domain = domain
+        self.elements = elements
+        self.predicate = predicate
+
+    def to_lean4(self) -> str:
+        return NotImplementedError("to_lean4 is not yet implemented")
+
+    def to_z3(self) -> str:
+        return NotImplementedError("to_z3 is not yet implemented")
+
+    def evaluate(self) -> Optional[set]:
+        """Evaluate the set expression to a Python set."""
+        if self.elements is not None:
+            return {e.evaluate() for e in self.elements}
+        elif self.predicate is not None:
+            # For now, we can't evaluate predicate-based sets
+            return None
+        else:
+            # For now, we can't evaluate domain-based sets
+            return None
+
 
 
 class GroupElement(Expression):
@@ -772,51 +305,18 @@ class GroupElement(Expression):
         """Hash based on the underlying value."""
         return hash(self.value)
 
-
 class GroupElementDomain(Expression):
     """Represents the domain/type of group elements"""
 
     def to_lean4(self) -> str:
-        return "G"  # In Lean4, group elements are of type G
+        return "G"  # In Lean, groups are typically defined over a type 'G'
+
+    def to_prolog(self) -> str:
+        return "group_element"  # A clear Prolog atom for group elements
 
     def to_z3(self) -> str:
+        # In Z3, group elements can be modeled as an uninterpreted sort 'G'
         return NotImplementedError("to_z3 is not yet implemented")
-
-
-class SetExpr(Expression):
-    """A set expression that can be evaluated to a Python set."""
-
-    def __init__(
-        self,
-        domain: Expression,
-        elements: Optional[List[Expression]] = None,
-        predicate: Optional[Expression] = None,
-    ):
-        self.domain = domain
-        self.elements = elements
-        self.predicate = predicate
-
-    def to_lean4(self) -> str:
-        if self.elements is not None:
-            return f"{{{', '.join(e.to_lean4() for e in self.elements)}}}"
-        elif self.predicate is not None:
-            return f"{{x : {self.domain.to_lean4()} | {self.predicate.to_lean4()}}}"
-        else:
-            return f"{{x : {self.domain.to_lean4()}}}"
-
-    def to_z3(self) -> str:
-        return NotImplementedError("to_z3 is not yet implemented")
-
-    def evaluate(self) -> Optional[set]:
-        """Evaluate the set expression to a Python set."""
-        if self.elements is not None:
-            return {e.evaluate() for e in self.elements}
-        elif self.predicate is not None:
-            # For now, we can't evaluate predicate-based sets
-            return None
-        else:
-            # For now, we can't evaluate domain-based sets
-            return None
 
 
 class Group(Expression):

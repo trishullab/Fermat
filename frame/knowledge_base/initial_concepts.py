@@ -5,8 +5,7 @@ accessed via factory functions.
 
 from frame.knowledge_base.entities import (
     Concept, ExampleStructure, ExampleType, ConceptType,
-    Zero, Succ, Nat, Fold, Lambda, Var, Exists, NatDomain, Equals,
-    ConceptApplication, FiniteField, FiniteFieldElement, DEFAULT_FINITE_FIELD
+    Zero, Succ, Nat, FiniteField, FiniteFieldElement, DEFAULT_FINITE_FIELD
 )
 from frame.tools.z3_template import Z3Template
 

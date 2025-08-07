@@ -11,17 +11,11 @@ import logging
 
 from frame.knowledge_base.entities import (
     Expression,
-    Exists,
-    Var,
-    ConceptApplication,
-    NatDomain,
-    And,
     Entity,
     Concept,
     ExampleType,
     ExampleStructure,
     ConceptType,
-    Equals,
     DEFAULT_FINITE_FIELD,
     FiniteFieldElement,
 )

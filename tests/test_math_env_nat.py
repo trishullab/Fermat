@@ -22,12 +22,8 @@ from frame.knowledge_base.entities import (
     ExampleType,
     ExampleStructure,
     ConceptType,
-    Expression,
-    Var,
-    ConceptApplication,
-    Succ,
     Nat,
-    Conjecture,
+    SetExpr
 )
 from frame.knowledge_base.demonstrations import is_prime
 from frame.productions.concepts.map_iterate import MapIterateRule

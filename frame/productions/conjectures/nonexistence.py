@@ -13,9 +13,7 @@ import random
 
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression, Var, ConceptApplication, Forall, NatDomain,
     Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
-    Equals, Not, And, Exists, Nat
 )
 from frame.knowledge_base.demonstrations import (
     is_perfect, is_odd, is_prime, multiplication, addition
@@ -252,23 +250,6 @@ class NonexistenceRule(ProductionRule):
         # Determine verification capabilities
         can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
         
-        # Create variables for quantification
-        vars = [Var(f"x{i}") for i in range(arity)]
-        
-        # Build the nonexistence expression
-        if concept.examples.example_structure.concept_type == ConceptType.PREDICATE:
-            nonexist_expr = Not(ConceptApplication(concept, *vars))
-            name_suffix = ""
-        else:
-            nonexist_expr = Not(
-                Equals(ConceptApplication(concept, *vars), ConceptApplication(target_concept))
-            )
-            name_suffix = f"_equals_{target_concept.name}"
-        
-        # Wrap with universal quantifiers
-        expr = nonexist_expr
-        for i in reversed(range(arity)):
-            expr = Forall(f"x{i}", NatDomain(), expr)
         
         component_types = concept.get_component_types()
         is_finite_field = any(typ == ExampleType.FINITEFIELD_ELEMENT for typ in component_types)
@@ -307,6 +288,13 @@ class NonexistenceRule(ProductionRule):
                         continue
                 return True
             computational_impl = impl
+
+        # Build the nonexistence expression
+        if concept.examples.example_structure.concept_type == ConceptType.PREDICATE:
+            name_suffix = ""
+        else:
+            name_suffix = f"_equals_{target_concept.name}"
+
 
         # Create the conjecture with the same example structure as the input concept
         conjecture = Conjecture(

@@ -8,13 +8,10 @@ import random
 
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    Expression, Var, ConceptApplication, Forall, NatDomain,
-    Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType,
-    Equals, Implies, And, Exists, Nat, Fold, Lambda
+    Entity, Concept, Conjecture, Example, ExampleType, ExampleStructure, ConceptType, Nat
 )
 from frame.tools.z3_template import Z3Template, _format_args
 from frame.knowledge_base.demonstrations import addition, is_even, divides, multiplication
-from frame.knowledge_base.entities import Succ, Zero
 
 MAX_SEARCH_LIMIT = 100
 MAX_VALUE_PER_VAR = 5
@@ -246,34 +243,6 @@ class EquivalenceRule(ProductionRule):
         # Determine verification capabilities
         can_add_examples, can_add_nonexamples = self.determine_verification_capabilities(*inputs)
         
-        # Create variables for quantification
-        vars = [Var(f"x{i}") for i in range(arity)]
-        
-        # Build the equivalence expression
-        if is_predicate:
-            # For predicates: P ↔ Q is equivalent to (P → Q) ∧ (Q → P)
-            equiv_expr = And(
-                Implies(
-                    ConceptApplication(concept1, *vars),
-                    ConceptApplication(concept2, *vars)
-                ),
-                Implies(
-                    ConceptApplication(concept2, *vars),
-                    ConceptApplication(concept1, *vars)
-                )
-            )
-        else:
-            # For functions: direct equality
-            input_arity = concept1.examples.example_structure.input_arity
-            equiv_expr = Equals(
-                ConceptApplication(concept1, *vars[:input_arity]),  # Only use input variables
-                ConceptApplication(concept2, *vars[:input_arity])   # Only use input variables
-            )
-        
-        # Wrap with universal quantifiers
-        expr = equiv_expr
-        for i in reversed(range(arity)):
-            expr = Forall(f"x{i}", NatDomain(), expr)
         
         component_types = concept1.get_component_types()
         is_finite_field = any(typ == ExampleType.FINITEFIELD_ELEMENT for typ in component_types)

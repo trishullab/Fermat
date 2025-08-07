@@ -18,11 +18,8 @@ The module also includes comprehensive tests and demonstrations that can be run 
 """
 
 from frame.knowledge_base.entities import (
-    Var, Not, And, Or, Implies,
-    Forall, Exists, Set, SetDomain, In, Zero, Succ, Nat,
-    NatDomain, Lambda, Equals, SetCardinality, SetSum,
-    Fold, Concept, ExampleType, Conjecture, ConceptApplication,
-    ExampleStructure, ConceptType,
+    Zero, Succ, Nat, Concept, ExampleType, 
+    Conjecture, ExampleStructure, ConceptType,
 )
 
 # =============================================================================

@@ -35,7 +35,6 @@ import random
 from typing import List, Optional, Tuple, Any, Dict, Type, Union
 from frame.productions.base import ProductionRule
 from frame.knowledge_base.entities import (
-    And,
     Entity,
     Concept,
     ExampleStructure,
