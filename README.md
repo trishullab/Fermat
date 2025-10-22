@@ -1,8 +1,8 @@
-# FRAME: Framework for Reasoning and Automated Mathematical Exploration
+# Fermat: Framework for Reasoning and Automated Mathematical Exploration
 
-FRAME is a framework for automated mathematical discovery, designed to explore and discover mathematical concepts and theorems programmatically.
+Fermat is a framework for automated mathematical discovery, designed to explore and discover mathematical concepts and theorems programmatically.
 
-FRAME sports an environment for automated mathematical theory formation. The state space is captured by KnowledgeGraph, a directed graph which stores definitions, conjectures, and theorems. Construction actions in the environment are captured through our production rules in `frame/productions` which input definitions to create new definitions and conjectures. Our proving tool is currently implemented through Z3. FRAME currently supports exploration in elementary number theory.
+Fermat sports an environment for automated mathematical theory formation. The state space is captured by KnowledgeGraph, a directed graph which stores definitions, conjectures, and theorems. Construction actions in the environment are captured through our production rules in `frame/productions` which input definitions to create new definitions and conjectures. Our proving tool is currently implemented through Z3. FRAME currently supports exploration in elementary number theory.
 
 ## Installation
 
@@ -18,7 +18,7 @@ pip install -r requirements.txt
 
 ### API Keys
 
-FRAME uses OpenAI's API for generating interestingness functions. You need to set up your API keys:
+Fermat experiments use OpenAI's API for generating interestingness functions. You need to set up your API keys:
 
 1. Create a `secrets` directory in the **root** of the project (at the same level as the `frame` directory)
 2. Create a file called `openai.key` in the `secrets` directory
