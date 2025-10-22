@@ -2,7 +2,7 @@
 
 Fermat is a framework for automated mathematical discovery, designed to explore and discover mathematical concepts and theorems programmatically.
 
-Fermat sports an environment for automated mathematical theory formation. The state space is captured by KnowledgeGraph, a directed graph which stores definitions, conjectures, and theorems. Construction actions in the environment are captured through our production rules in `frame/productions` which input definitions to create new definitions and conjectures. Our proving tool is currently implemented through Z3. FRAME currently supports exploration in elementary number theory.
+Fermat sports an environment for automated mathematical theory formation. The state space is captured by KnowledgeGraph, a directed graph which stores definitions, conjectures, and theorems. Construction actions in the environment are captured through our production rules in `frame/productions` which input definitions to create new definitions and conjectures. Our proving tool is currently implemented through Z3. Fermat currently supports exploration in elementary number theory & finite fields.
 
 ## Installation
 
@@ -68,7 +68,7 @@ builder.explore()
 
 ## Mathematical Discovery REPL
 
-FRAME includes a REPL (Read-Eval-Print Loop) interface for interactive mathematical discovery. The REPL allows you to explore mathematical concepts, apply production rules, and discover new mathematical relationships.
+Fermat includes a REPL (Read-Eval-Print Loop) interface for interactive mathematical discovery. The REPL allows you to explore mathematical concepts, apply production rules, and discover new mathematical relationships.
 
 ### Starting the REPL
 
