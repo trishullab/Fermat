@@ -8,34 +8,34 @@ defaults:
   - override hydra/hydra_logging: default
 
 # # Note(George; 5/5): Due to some config loading issues, I've just pasted this directly here, change for diff FunSearch experiments.
-# initial_state:
-#   _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
-#   name: "succ_zero_eq_initial"
-#   description: "Initial knowledge graph with Zero, Successor, and Equality"
-
-#   # Import settings
-#   import_from: "frame.knowledge_base.initial_concepts"
-#   concepts:
-#     - "create_zero_concept"
-#     - "create_successor_concept"
-#     - "create_equality_concept" 
-
 initial_state:
   _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
-  name: "arithmetic_basic_initial"
-  description: "Initial knowledge graph with arithmetic basic concepts"
+  name: "succ_zero_eq_initial"
+  description: "Initial knowledge graph with Zero, Successor, and Equality"
 
   # Import settings
   import_from: "frame.knowledge_base.initial_concepts"
   concepts:
     - "create_zero_concept"
-    - "create_one_concept"
-    - "create_two_concept"
-    - "create_addition_concept"
-    - "create_multiplication_concept"
-    - "create_divides_concept"
-    - "create_leq_than_concept"
+    - "create_successor_concept"
     - "create_equality_concept" 
+
+# initial_state:
+#   _target_: frame.knowledge_base.knowledge_graph.KnowledgeGraph
+#   name: "arithmetic_basic_initial"
+#   description: "Initial knowledge graph with arithmetic basic concepts"
+
+#   # Import settings
+#   import_from: "frame.knowledge_base.initial_concepts"
+#   concepts:
+#     - "create_zero_concept"
+#     - "create_one_concept"
+#     - "create_two_concept"
+#     - "create_addition_concept"
+#     - "create_multiplication_concept"
+#     - "create_divides_concept"
+#     - "create_leq_than_concept"
+#     - "create_equality_concept" 
 
 # Experiment settings override
 experiment:
@@ -43,9 +43,9 @@ experiment:
   description: "Generate N interestingness functions and evaluate each M times, starting from successor and zero."
   max_steps: 1000
   num_episodes: 16
-  num_workers: 4
+  num_workers: 16
   seed: 0 #${oc.env:RANDOM_SEED,12345}
-  episode_timeout_seconds: 30 # Timeout for the main process waiting for a worker episode result
+  episode_timeout_seconds: 60 # Timeout for the main process waiting for a worker episode result
 
   # --- New settings for N x M Evaluation ---
   evaluate_multiple_interestingness: True
@@ -57,13 +57,16 @@ experiment:
 timeouts:
   rule_application: 0.6  # Rule application timeout in seconds (previously hardcoded as RULE_APPLICATION_TIMEOUT)
   example_verification: 0.01  # Example verification timeout in seconds (previously hardcoded as EXAMPLE_VERIFICATION_TIMEOUT)
-  z3_prover: 0.01 # Timeout for Z3 proof attempts within an environment step
+  z3_prover: 2.0 # Timeout for Z3 proof attempts within an environment step
   z3_example_search: 0.5 # Timeout for Z3-based example/non-example search (in seconds)
 
 # Z3 Usage Control
 z3_usage:
-  use_z3_prover: false # Attempt to prove/disprove conjectures using Z3
+  use_z3_prover: true # Attempt to prove/disprove conjectures using Z3
   use_z3_example_search: true # Use Z3 to find examples/non-examples for new concepts
+
+# Environment settings
+restrict_to_finite_field_actions: false  # Allow numeric-only actions for arithmetic experiments
 
 # Policy configuration override
 policy:

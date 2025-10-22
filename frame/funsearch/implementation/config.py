@@ -30,13 +30,18 @@ class ProgramsDatabaseConfig:
     cluster_sampling_temperature_period: Period of linear decay of the cluster
         sampling temperature.
     abstraction_max_prompt_chars: Max chars for abstractions in prompt.
+    abstraction_max_per_prompt: Max number of top-scoring abstractions to include in prompts.
+    abstraction_sampling_temperature: Temperature for sampling abstractions by score.
   """
   functions_per_prompt: int = 2
   num_islands: int = 10
-  reset_period: int = 4 * 60 * 60
+  reset_period: int = 4 * 60 * 60  # Keep for backward compatibility
+  reset_frequency_iterations: int = 10  # Reset every N iterations instead of time
   cluster_sampling_temperature_init: float = 0.1
   cluster_sampling_temperature_period: int = 30_000
   abstraction_max_prompt_chars: int = 32768
+  abstraction_max_per_prompt: int = 5
+  abstraction_sampling_temperature: float = 0.1
 
 
 @dataclasses.dataclass(frozen=True)

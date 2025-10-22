@@ -104,41 +104,45 @@ class LLMCaller:
                 timeout=timeout_duration # Pass timeout to the client
             )
             
-            conv = self.get_or_create_conversation(conversation_id)
-            conv.add_message("user", prompt)
-            
-            messages = [{"role": msg.role, "content": msg.content} for msg in conv.get_messages()]
-            
-            # Add system message if provided
-            if system_prompt is not None:
+            try:
+                conv = self.get_or_create_conversation(conversation_id)
+                conv.add_message("user", prompt)
+                
+                messages = [{"role": msg.role, "content": msg.content} for msg in conv.get_messages()]
+                
+                # Add system message if provided
+                if system_prompt is not None:
+                    if self.logger:
+                        self.logger.info(f"Using system prompt for {conversation_id}")
+                    # Insert system message at the beginning
+                    messages.insert(0, {"role": "system", "content": system_prompt})
+                
+                # Prepare API parameters
+                api_params = {
+                    "model": model,
+                    "messages": messages,
+                    "temperature": temperature,
+                    "n": n,
+                    **kwargs
+                }
+                
+                # Add max_tokens if provided
+                if max_tokens is not None:
+                    api_params["max_tokens"] = max_tokens
+                
+                response = await client.chat.completions.create(**api_params)
+                
+                # Add only the first response to conversation history if n > 1
+                if response.choices:
+                     conv.add_message("assistant", response.choices[0].message.content)
+                
                 if self.logger:
-                    self.logger.info(f"Using system prompt for {conversation_id}")
-                # Insert system message at the beginning
-                messages.insert(0, {"role": "system", "content": system_prompt})
-            
-            # Prepare API parameters
-            api_params = {
-                "model": model,
-                "messages": messages,
-                "temperature": temperature,
-                "n": n,
-                **kwargs
-            }
-            
-            # Add max_tokens if provided
-            if max_tokens is not None:
-                api_params["max_tokens"] = max_tokens
-            
-            response = await client.chat.completions.create(**api_params)
-            
-            # Add only the first response to conversation history if n > 1
-            if response.choices:
-                 conv.add_message("assistant", response.choices[0].message.content)
-            
-            if self.logger:
-                self.logger.info(f"Successfully called OpenAI API with model {model}")
-            
-            return response
+                    self.logger.info(f"Successfully called OpenAI API with model {model}")
+                
+                return response
+            finally:
+                # Ensure the client is properly closed
+                await client.close()
         except AsyncTimeoutError: # Catch the specific timeout error from asyncio/openai
             if self.logger:
                 self.logger.error(f"OpenAI API call timed out after {timeout_duration} seconds (model: {model}).")

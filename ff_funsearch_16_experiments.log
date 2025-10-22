@@ -1,0 +1,137 @@
+nohup: ignoring input
+Starting 16 FunSearch experiments using ff_funsearch-mid config
+Running in 4 batches of 4 parallel experiments each
+==================================================================
+Output will be organized under: outputs/ff_funsearch_mid_16_experiments_20251020_164638
+Starting 4 parallel experiments per batch...
+
+==========================================
+Starting Batch 1 of 4
+==========================================
+Launching experiment 1 of 16...
+Launching experiment 2 of 16...
+Launching experiment 3 of 16...
+Launching experiment 4 of 16...
+Batch 1: All 4 experiments launched. Waiting for completion...
+Batch 1 completed!
+Batch 1 experiments:
+  - outputs/funsearch_runs/2025-10-20/11-07-33
+  - outputs/funsearch_runs/2025-10-20/11-37-26
+  - outputs/funsearch_runs/2025-10-20/16-46-41
+  - outputs/funsearch_runs/2025-10-20/16-46-44
+
+==========================================
+Starting Batch 2 of 4
+==========================================
+Launching experiment 5 of 16...
+Launching experiment 6 of 16...
+Launching experiment 7 of 16...
+Launching experiment 8 of 16...
+Batch 2: All 4 experiments launched. Waiting for completion...
+Batch 2 completed!
+Batch 2 experiments:
+  - outputs/funsearch_runs/2025-10-20/16-46-47
+  - outputs/funsearch_runs/2025-10-20/16-46-50
+  - outputs/funsearch_runs/2025-10-20/16-46-51
+  - outputs/funsearch_runs/2025-10-20/16-46-54
+
+==========================================
+Starting Batch 3 of 4
+==========================================
+Launching experiment 9 of 16...
+Launching experiment 10 of 16...
+Launching experiment 11 of 16...
+Launching experiment 12 of 16...
+Batch 3: All 4 experiments launched. Waiting for completion...
+Batch 3 completed!
+Batch 3 experiments:
+  - outputs/funsearch_runs/2025-10-20/16-46-58
+  - outputs/funsearch_runs/2025-10-20/16-47-01
+  - outputs/funsearch_runs/2025-10-20/16-47-02
+  - outputs/funsearch_runs/2025-10-20/16-47-05
+
+==========================================
+Starting Batch 4 of 4
+==========================================
+Launching experiment 13 of 16...
+Launching experiment 14 of 16...
+Launching experiment 15 of 16...
+Launching experiment 16 of 16...
+Batch 4: All 4 experiments launched. Waiting for completion...
+Batch 4 completed!
+Batch 4 experiments:
+  - outputs/funsearch_runs/2025-10-20/16-47-02
+  - outputs/funsearch_runs/2025-10-20/16-47-05
+  - outputs/funsearch_runs/2025-10-20/16-47-09
+  - outputs/funsearch_runs/2025-10-20/16-47-12
+
+All 16 experiments completed!
+Found all 16 experiment directories:
+  - outputs/funsearch_runs/2025-10-20/11-07-33
+  - outputs/funsearch_runs/2025-10-20/11-37-26
+  - outputs/funsearch_runs/2025-10-20/16-46-41
+  - outputs/funsearch_runs/2025-10-20/16-46-44
+  - outputs/funsearch_runs/2025-10-20/16-46-47
+  - outputs/funsearch_runs/2025-10-20/16-46-50
+  - outputs/funsearch_runs/2025-10-20/16-46-51
+  - outputs/funsearch_runs/2025-10-20/16-46-54
+  - outputs/funsearch_runs/2025-10-20/16-46-58
+  - outputs/funsearch_runs/2025-10-20/16-47-01
+  - outputs/funsearch_runs/2025-10-20/16-47-02
+  - outputs/funsearch_runs/2025-10-20/16-47-05
+  - outputs/funsearch_runs/2025-10-20/16-47-02
+  - outputs/funsearch_runs/2025-10-20/16-47-05
+  - outputs/funsearch_runs/2025-10-20/16-47-09
+  - outputs/funsearch_runs/2025-10-20/16-47-12
+
+Aggregating results...
+====================
+Error parsing outputs/funsearch_runs/2025-10-20/11-07-33/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/11-07-33
+Error parsing outputs/funsearch_runs/2025-10-20/11-37-26/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/11-37-26
+Error parsing outputs/funsearch_runs/2025-10-20/16-46-41/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-46-41
+Error parsing outputs/funsearch_runs/2025-10-20/16-46-44/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-46-44
+Error parsing outputs/funsearch_runs/2025-10-20/16-46-47/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-46-47
+Error parsing outputs/funsearch_runs/2025-10-20/16-46-50/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-46-50
+Error parsing outputs/funsearch_runs/2025-10-20/16-46-51/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-46-51
+Error parsing outputs/funsearch_runs/2025-10-20/16-46-54/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-46-54
+Error parsing outputs/funsearch_runs/2025-10-20/16-46-58/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-46-58
+Error parsing outputs/funsearch_runs/2025-10-20/16-47-01/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-47-01
+Error parsing outputs/funsearch_runs/2025-10-20/16-47-02/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-47-02
+Error parsing outputs/funsearch_runs/2025-10-20/16-47-05/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-47-05
+Error parsing outputs/funsearch_runs/2025-10-20/16-47-02/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-47-02
+Error parsing outputs/funsearch_runs/2025-10-20/16-47-05/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-47-05
+Error parsing outputs/funsearch_runs/2025-10-20/16-47-09/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-47-09
+Error parsing outputs/funsearch_runs/2025-10-20/16-47-12/funsearch.log: local variable 'rewards' referenced before assignment
+Skipping invalid experiment: outputs/funsearch_runs/2025-10-20/16-47-12
+No valid experiments found!
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated

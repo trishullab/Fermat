@@ -21,7 +21,8 @@ echo "  Budget: REDUCED"
 # Run the FunSearch main script using Hydra overrides
 # Using the low budget configuration.
 nohup poetry run python -m frame.funsearch.main \
-  --config-name ff_funsearch-low-budget
+  --config-name ff_funsearch-low-budget \
+  # abstraction.enabled=false
 
 echo "FunSearch experiment with smaller budget completed!"
 # Output directory location depends on Hydra configuration (e.g., ./outputs/YYYY-MM-DD/HH-MM-SS)

@@ -327,7 +327,9 @@ class FunSearchManager:
             "reset_period": self.cfg.programs_database.reset_period,
             "cluster_sampling_temperature_init": self.cfg.programs_database.cluster_sampling_temperature_init,
             "cluster_sampling_temperature_period": self.cfg.programs_database.cluster_sampling_temperature_period,
-            "abstraction_max_prompt_chars": self.cfg.programs_database.get('abstraction_max_prompt_chars', 32768) # Get with a default
+            "abstraction_max_prompt_chars": self.cfg.programs_database.get('abstraction_max_prompt_chars', 32768), # Get with a default
+            "abstraction_max_per_prompt": self.cfg.programs_database.get('abstraction_max_per_prompt', 5), # Get with a default
+            "abstraction_sampling_temperature": self.cfg.programs_database.get('abstraction_sampling_temperature', 0.1) # Get with a default
         }
         db_config = ProgramsDatabaseConfig(**db_config_dict)
         
@@ -455,6 +457,9 @@ class FunSearchManager:
                 logger.info("Running Mutation Sampler...")
                 # Sampler uses the latest state of the database (potentially updated by abstraction)
                 self.mutation_sampler.sample(iteration=i)
+                
+                # Check for iteration-based island reset
+                self.programs_db.check_and_reset_islands(i + 1)
 
                 # --- Populate island_progress_log ---
                 if hasattr(self.programs_db, '_best_score_per_island') and self.programs_db._best_score_per_island:
@@ -856,8 +861,12 @@ class FunSearchManager:
                  logger.info(f"[Island {island_id}] Abstraction task finished.")
 
         def run_all_tasks():
-             tasks = [run_abstraction_for_island_task(island_id) for island_id in range(num_islands)]
-             asyncio.run(asyncio.gather(*tasks))
+             import concurrent.futures
+             with concurrent.futures.ThreadPoolExecutor(max_workers=num_islands) as executor:
+                 # Submit all tasks to the thread pool
+                 futures = [executor.submit(run_abstraction_for_island_task, island_id) for island_id in range(num_islands)]
+                 # Wait for all tasks to complete
+                 concurrent.futures.wait(futures)
 
         logger.info(f"Starting concurrent abstraction step for {num_islands} islands...")
         start_time = time.time()

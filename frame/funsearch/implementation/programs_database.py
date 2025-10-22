@@ -112,10 +112,14 @@ class ProgramsDatabase:
     # Abstraction libraries, one per island
     self._abstraction_libraries: Dict[int, AbstractionLibrary] = {}
     for island_id in range(config.num_islands):
-      # Pass the configured max_prompt_chars to the AbstractionLibrary constructor
-      self._abstraction_libraries[island_id] = AbstractionLibrary(max_prompt_chars=config.abstraction_max_prompt_chars)
+      # Pass the configured max_abstractions_per_prompt and temperature to the AbstractionLibrary constructor
+      self._abstraction_libraries[island_id] = AbstractionLibrary(
+          max_abstractions_per_prompt=config.abstraction_max_per_prompt,
+          sampling_temperature=config.abstraction_sampling_temperature
+      )
 
     self._last_reset_time: float = time.time()
+    self._last_reset_iteration: int = 0  # Track iteration-based resets
 
   def get_prompt(self) -> Prompt:
     """Returns a prompt containing implementations from one chosen island."""
@@ -125,7 +129,10 @@ class ProgramsDatabase:
     if library is None:
         # Should not happen with proper init, but handle defensively
         logger.error(f"Critical error: Abstraction library missing for island {island_id} during get_prompt. Creating empty.")
-        library = AbstractionLibrary()
+        library = AbstractionLibrary(
+            max_abstractions_per_prompt=self._config.abstraction_max_per_prompt,
+            sampling_temperature=self._config.abstraction_sampling_temperature
+        )
         self._abstraction_libraries[island_id] = library # Ensure it exists going forward
     
     # Island's get_prompt now needs the library to format descriptions
@@ -175,9 +182,15 @@ class ProgramsDatabase:
     else:
       self._register_program_in_island(program, island_id, scores_per_test)
 
-    # Check whether it is time to reset an island.
-    if (time.time() - self._last_reset_time > self._config.reset_period):
-      self._last_reset_time = time.time()
+    # Check whether it is time to reset an island (iteration-based)
+    # Note: This will be called from FunSearchManager with current iteration
+
+  def check_and_reset_islands(self, current_iteration: int) -> None:
+    """Check if it's time to reset islands based on iteration count."""
+    iterations_since_reset = current_iteration - self._last_reset_iteration
+    if iterations_since_reset >= self._config.reset_frequency_iterations:
+      logger.info(f"Island reset triggered at iteration {current_iteration} (every {self._config.reset_frequency_iterations} iterations)")
+      self._last_reset_iteration = current_iteration
       self.reset_islands()
 
   def get_top_programs_for_island(self, island_id: int, num_to_sample: int) -> List[Tuple[float, code_manipulation.Function]]:
@@ -279,7 +292,8 @@ class ProgramsDatabase:
       self._best_score_per_island[island_id] = -float('inf')
       self._best_program_per_island[island_id] = None # Also reset best program
       self._best_scores_per_test_per_island[island_id] = None # Also reset best scores
-      founder_island_id = np.random.choice(keep_islands_ids)
+      # Pick the best island from the remaining islands as founder
+      founder_island_id = keep_islands_ids[np.argmax([self._best_score_per_island[i] for i in keep_islands_ids])]
       founder = self._best_program_per_island[founder_island_id]
       founder_scores = self._best_scores_per_test_per_island[founder_island_id]
       

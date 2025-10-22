@@ -12,9 +12,12 @@ defaults:
 programs_database:
   functions_per_prompt: 2
   num_islands: 1
-  reset_period: 3600 # 1 hour in seconds
+  reset_period: 3600 # Keep for backward compatibility
+  reset_frequency_iterations: 5  # Reset every 5 iterations instead of time-based
   cluster_sampling_temperature_init: 0.01
   cluster_sampling_temperature_period: 30000
+  abstraction_max_per_prompt: 3  # Sample up to 3 abstractions per prompt (lower for testing)
+  abstraction_sampling_temperature: 0.2  # Higher temperature for more diversity in testing
 samples_per_prompt: 2
 num_samplers: 1 # Single-threaded setup
 num_evaluators: 1 # Single-threaded setup

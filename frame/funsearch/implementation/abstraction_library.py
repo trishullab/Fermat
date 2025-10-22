@@ -5,6 +5,7 @@ import logging
 import textwrap
 import random # Add random import
 import ast # Add ast import
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +16,8 @@ class Abstraction:
     signature: str    # e.g., (entity_id: str, graph: KnowledgeGraph) -> float
     description: str  # Concise natural language docstring from LLM
     code: str         # Full Python code definition of the function, including 'def' line
+    score: float      # Average score of source programs that led to this abstraction
+    source_program_scores: List[float]  # Individual scores of programs used to create this abstraction
 
     def get_code_without_docstring(self) -> str:
         """
@@ -48,10 +51,11 @@ class Abstraction:
 
 class AbstractionLibrary:
     """Manages a collection of learned Abstraction objects for a single island."""
-    def __init__(self, max_prompt_chars: int = 32768): # Approx 8000 tokens
+    def __init__(self, max_abstractions_per_prompt: int = 5, sampling_temperature: float = 0.1): # Top N abstractions to show
         self._abstractions: Dict[str, Abstraction] = {} # name -> Abstraction
-        self._max_prompt_chars = max_prompt_chars
-        logger.info(f"AbstractionLibrary initialized with max_prompt_chars: {self._max_prompt_chars}")
+        self._max_abstractions_per_prompt = max_abstractions_per_prompt
+        self._sampling_temperature = sampling_temperature
+        logger.info(f"AbstractionLibrary initialized with max_abstractions_per_prompt: {self._max_abstractions_per_prompt}, temperature: {self._sampling_temperature}")
 
     def add_abstraction(self, abstraction: Abstraction) -> bool:
         """Adds a new abstraction to the library. Returns True if added, False otherwise."""
@@ -81,58 +85,71 @@ class AbstractionLibrary:
         """Returns the number of abstractions in the library."""
         return len(self._abstractions)
 
-    def format_for_sampler_prompt(self) -> str:
+    def format_for_sampler_prompt(self, temperature: Optional[float] = None) -> str:
         """
-        Generates a formatted string of available abstractions for the Sampler's system prompt.
-        Includes full function definitions without docstrings.
-        Prunes abstractions if the total character count exceeds _max_prompt_chars.
-        Leaves a buffer of ~1000 chars (approx 250 tokens) for the rest of the prompt and response.
+        Generates a formatted string of abstractions sampled probabilistically by score for the Sampler's system prompt.
+        Uses softmax sampling with temperature to favor higher-scoring abstractions while maintaining diversity.
+        
+        Args:
+            temperature: Controls sampling diversity. Lower values favor higher scores more strongly.
+                        If None, uses the library's configured temperature.
         """
         if not self._abstractions:
             return "  (No abstraction functions available in this island yet.)"
 
-        prompt_buffer = 4096 # Characters to leave for the rest of the prompt and expected output
-        effective_max_chars = self._max_prompt_chars - prompt_buffer
+        # Use provided temperature or fall back to library's configured temperature
+        effective_temperature = temperature if temperature is not None else self._sampling_temperature
 
         header = "**Available Abstraction Functions (Implementations):**\n"
-        current_chars = len(header)
+        
+        # Convert abstractions to list and extract scores
+        abstraction_list = list(self._abstractions.values())
+        scores = np.array([abs_obj.score for abs_obj in abstraction_list])
+        
+        # Apply softmax with temperature to get sampling probabilities
+        probabilities = self._softmax(scores, effective_temperature)
+        
+        # Sample abstractions probabilistically (with replacement to allow duplicates if needed)
+        num_to_sample = min(len(abstraction_list), self._max_abstractions_per_prompt)
+        sampled_indices = np.random.choice(
+            len(abstraction_list), 
+            size=num_to_sample, 
+            p=probabilities,
+            replace=False  # Don't allow duplicates
+        )
+        
+        # Sort sampled abstractions by score for consistent ordering in prompt
+        sampled_abstractions = [abstraction_list[i] for i in sampled_indices]
+        sampled_abstractions.sort(key=lambda abs_obj: -abs_obj.score)  # Descending by score
         
         selected_abstractions_code = []
-        
-        # Sort abstractions: shorter ones first, then alphabetically by name for tie-breaking
-        # This way, we prioritize including more, smaller abstractions if space is limited.
-        sorted_abstractions = sorted(
-            self._abstractions.values(),
-            key=lambda abs_obj: (len(abs_obj.get_code_without_docstring()), abs_obj.name)
-        )
-
-        for abs_obj in sorted_abstractions:
+        for abs_obj in sampled_abstractions:
             code_without_docstring = abs_obj.get_code_without_docstring()
-            # Format: def name(args) -> ret:\n  implementation...
-            # The get_code_without_docstring should already provide this structure.
-            # We just need to ensure it's clean.
-            
-            # Estimate additional characters: code length + formatting (e.g., two newlines)
-            # No longer adding "```python" and "```" for each one, just concatenating defs.
-            code_block_to_add = code_without_docstring + "\n\n" # Add two newlines as separator
-            cost = len(code_block_to_add)
-
-            if current_chars + cost <= effective_max_chars:
-                selected_abstractions_code.append(code_block_to_add)
-                current_chars += cost
-            else:
-                logger.info(f"Reached character limit ({effective_max_chars} for abstractions). Pruning remaining {len(sorted_abstractions) - len(selected_abstractions_code)} abstractions for prompt.")
-                break
+            # Add score information as a comment
+            score_comment = f"# Score: {abs_obj.score:.4f} (from programs with scores: {[f'{s:.2f}' for s in abs_obj.source_program_scores]})\n"
+            code_block_to_add = score_comment + code_without_docstring + "\n\n"
+            selected_abstractions_code.append(code_block_to_add)
         
         if not selected_abstractions_code:
-            # This might happen if even the header + buffer exceeds max_prompt_chars,
-            # or if the very first abstraction is too large.
-            logger.warning("No abstractions could be formatted within the character limit for the prompt.")
-            return "  (No abstraction functions could be included due to token limits.)"
+            logger.warning("No abstractions available for prompt formatting.")
+            return "  (No abstraction functions could be included.)"
 
         final_prompt_str = header + "".join(selected_abstractions_code)
-        logger.info(f"Formatted abstractions for prompt. Total chars: {current_chars} (limit for section: {effective_max_chars}). Abstractions included: {len(selected_abstractions_code)}/{len(self._abstractions)}")
+        logger.info(f"Sampled {len(selected_abstractions_code)} abstractions for prompt (out of {len(self._abstractions)} total) "
+                   f"using temperature {effective_temperature}. Score range: {sampled_abstractions[0].score:.4f} to {sampled_abstractions[-1].score:.4f}")
         return final_prompt_str
+    
+    def _softmax(self, logits: np.ndarray, temperature: float) -> np.ndarray:
+        """Returns the tempered softmax of 1D finite `logits`."""
+        if temperature == 0:
+            # If temperature is 0, return one-hot for the maximum
+            result = np.zeros_like(logits)
+            result[np.argmax(logits)] = 1.0
+            return result
+        
+        scaled_logits = logits / temperature
+        exp_logits = np.exp(scaled_logits - np.max(scaled_logits))  # Subtract max for numerical stability
+        return exp_logits / np.sum(exp_logits)
 
     def generate_definitions_for_sandbox(self) -> str:
         """Generates a string containing Python code definitions for all abstractions.

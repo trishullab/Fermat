@@ -13,7 +13,7 @@ experiment:
   description: "Generate N interestingness functions and evaluate each M times, starting from finite field basic concepts."
   max_steps: 1000
   num_episodes: 64
-  num_workers: 32
+  num_workers: 48
   seed: 0 # ${oc.env:RANDOM_SEED,12345}
 
   # --- New settings for N x M Evaluation ---

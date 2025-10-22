@@ -366,7 +366,9 @@ class AbstractionSampler:
         # 4. Parse and Validate Response
         if llm_response:
             logger.debug(f"[AbsSampler - Island {island_id}] Raw LLM response:\n{llm_response[:1000]}...")
-            new_abstractions = self._parse_abstraction_llm_response(llm_response, island_id)
+            # Extract source program scores for scoring abstractions
+            source_scores = [score for score, _ in top_programs]
+            new_abstractions = self._parse_abstraction_llm_response(llm_response, island_id, source_scores)
             return new_abstractions
         else:
             logger.error(f"[AbsSampler - Island {island_id}] LLM call failed or returned no response.")
@@ -449,10 +451,13 @@ class AbstractionSampler:
             logger.error(f"[AbsSampler - Island {island_id}] Error calling LLM: {e}", exc_info=True)
             return None
 
-    def _parse_abstraction_llm_response(self, response_text: str, island_id: int) -> List[Abstraction]:
+    def _parse_abstraction_llm_response(self, response_text: str, island_id: int, source_program_scores: List[float]) -> List[Abstraction]:
         """Parses the LLM response text to extract Abstraction objects from fenced code blocks.""" 
         logger.info(f"[AbsSampler - Island {island_id}] Raw LLM response received:\n{response_text}") # Log the raw response
         abstractions = []
+        
+        # Calculate average score for all abstractions created from these programs
+        avg_score = sum(source_program_scores) / len(source_program_scores) if source_program_scores else 0.0
         
         # 1. Regex to find ```python ... ``` blocks
         # Captures the content inside the fences
@@ -509,7 +514,9 @@ class AbstractionSampler:
                         name=name,
                         signature=signature_str,
                         description=description,
-                        code=full_code_for_abstraction 
+                        code=full_code_for_abstraction,
+                        score=avg_score,
+                        source_program_scores=source_program_scores.copy()  # Make a copy to avoid reference issues
                     )
                     abstractions.append(abstraction)
                     logger.info(f"[AbsSampler - Island {island_id}] Successfully parsed abstraction: {name}{signature_str} from code block.")

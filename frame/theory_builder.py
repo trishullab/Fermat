@@ -587,6 +587,9 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
             # Get Z3 usage flags
             use_z3_prover_flag = cfg_dict.get('z3_usage', {}).get('use_z3_prover', True) # Default True
             use_z3_example_search_flag = cfg_dict.get('z3_usage', {}).get('use_z3_example_search', True) # Default True
+            
+            # Get finite field restriction flag
+            restrict_to_finite_field_actions_flag = cfg_dict.get('restrict_to_finite_field_actions', True) # Default True
 
             if 'timeouts' in cfg_dict:
                 if 'rule_application' in cfg_dict['timeouts']:
@@ -636,7 +639,8 @@ def run_episode_worker(worker_args: tuple) -> Dict[str, Any]:
                 z3_prover_timeout=z3_prover_timeout_from_config, # Pass Z3 timeout
                 z3_example_search_timeout=z3_example_search_timeout_from_config, # Pass Z3 example search timeout
                 use_z3_prover=use_z3_prover_flag, # Pass Z3 prover usage flag
-                use_z3_example_search=use_z3_example_search_flag # Pass Z3 example search usage flag
+                use_z3_example_search=use_z3_example_search_flag, # Pass Z3 example search usage flag
+                restrict_to_finite_field_actions=restrict_to_finite_field_actions_flag # Pass finite field restriction flag
             )
             
             # 5. Set rules for the policy if it requires them

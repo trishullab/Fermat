@@ -16,9 +16,12 @@ defaults:
 programs_database:
   functions_per_prompt: 2
   num_islands: 4
-  reset_period: 360000 # 1 hour in seconds
+  reset_period: 360000 # Keep for backward compatibility
+  reset_frequency_iterations: 10  # Reset every 10 iterations instead of time-based
   cluster_sampling_temperature_init: 0.01
   cluster_sampling_temperature_period: 1000
+  abstraction_max_per_prompt: 5  # Sample up to 5 abstractions per prompt
+  abstraction_sampling_temperature: 0.1  # Temperature for sampling abstractions by score
 samples_per_prompt: 2
 num_samplers: 2 # Single-threaded setup
 num_evaluators: 2 # Single-threaded setup
@@ -39,8 +42,8 @@ prompt_yaml_path: ${hydra:runtime.cwd}/frame/configs/prompts/interestingness_pro
 # tb_config_path: ??? # REQUIRED: Set via command line: python -m frame.funsearch.main tb_config_path=/path/to/your/tb_config.yaml
 tb_config_path: "${hydra:runtime.cwd}/frame/configs/ff_generate_interestingness_funsearch.yaml" # Provide the default (which is the generate_interestingness exp)
 frame: 
-  evaluation_episodes_M: 64 # Reduced episodes count (M)
-  evaluation_timeout_seconds: 120 # Reduced timeout to 5 minutes
+  evaluation_episodes_M: 16 # Reduced episodes count (M)
+  evaluation_timeout_seconds: 60 # Reduced timeout to 60 seconds
   save_eval_visualizations: false # Flag to enable visualizations during evaluation
 
 # Template/Specification File
@@ -55,12 +58,12 @@ output_directory: "${hydra:runtime.output_dir}"
 evaluations_dir: "${hydra:runtime.output_dir}/evaluations"
 
 # Iterations of the Funsearch sampling loop
-iterations: 100
+iterations: 64
 
 # --- FunSearch Abstraction Settings ---
 abstraction:
   enabled: true                      # Master switch: set to false to disable the entire abstraction mechanism
-  frequency: 8                       # Run the abstraction step every N main FunSearch iterations (low for testing).
+  frequency: 3                       # Run the abstraction step every N main FunSearch iterations (low for testing).
   programs_to_sample: 3              # How many top programs to analyze (low for testing).
   max_abstractions_per_step: 2       # Target new abstractions per step (low for testing).
   # Optional LLM override block for abstraction task

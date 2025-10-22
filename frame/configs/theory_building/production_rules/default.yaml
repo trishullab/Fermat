@@ -7,7 +7,7 @@ concepts:
   - ExistsRule
   - MatchRule
   - SpecializeRule
-  - SizeRule
+  # - SizeRule
   - ForallRule
   # - ConstantRule
 

@@ -71,9 +71,14 @@ funsearch_system_prompt: |
 
   Your specific task is to **generate a new, potentially improved version** of the `calculate_interestingness` function, named `calculate_interestingness_vN`. You should **analyze all the example functions** provided in the user prompt (`_v0` to `_v(N-1)`) to understand different successful strategies and potentially combine or adapt their ideas.
 
-  The function you write will receive `entity_id` (string) and `graph` (a `KnowledgeGraph` object) as input. You can use the following methods on the `graph` object to get information about the entity (`entity_id`) or the graph itself, the description explains what arguments it takes:
+  The function you write will receive `entity_id` (string) and `graph` (a `KnowledgeGraph` object) as input.
+
+  PRIMITIVES (built-in DSL functions available in every prompt):
+  The following primitives are always available. They are deterministic utilities that query properties of the entity and the knowledge graph. Each entry specifies the signature you should call.
   {primitives_section}
 
+  ABSTRACTIONS (optional, learned helper functions with scores):
+  If present, the following is a scored list of learned helper functions synthesized in earlier steps. Each item includes a brief description and a utility score (higher is generally better). You may use any that meaningfully improve your solution; otherwise, ignore them.
   {abstraction_section}
 
   You also have access to standard Python libraries like `math`. Do not use notation like `graph.METHOD_NAME(args)`, only `METHOD_NAME(args)` will work.
@@ -100,7 +105,7 @@ funsearch_system_prompt: |
   ```
 
 funsearch_abstraction_prompt_addon: |
-  There is also a list of available abstractions that you can use to help you generate the new function, use them if you think they would be helpful.
+  Available Abstractions (scored): Below is a list of optional, learned helper functions you can call. Each entry includes its signature, a short description, and a usefulness score based on recent performance (higher is generally better). You may incorporate any that help you build a better function; you are not required to use them.
   {abstraction_list}
 
 # Data describing available DSL primitives

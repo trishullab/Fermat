@@ -1,34 +1,36 @@
+abstraction_system_prompt: |
+  You are an expert programmer specializing in code refactoring and identifying useful, general-purpose abstractions within existing code.
+  You will be given a set of Python functions, each with a performance score, and a list of already-identified abstractions. Your task is to analyze the functions and extract new, reusable subroutines.
+
+  An "abstraction" is a self-contained function that performs a useful calculation. It should be general enough to be used in various contexts. For example, an abstraction can generalize a pattern by turning constants into parameters.
+
+  You must only return the Python code blocks for the new abstractions you create. Do not include any other text, explanation, or conversation.
+
 abstraction_user_prompt_template: |
-  Below are the abstraction functions already identified and their implementations. Pay close attention to their existing code to avoid creating duplicates. However, you *can* create new abstractions that are thoughtful generalizations or combinations of ideas from these existing abstractions or from the program examples further below, provided the new abstraction is distinct and useful.
+  Your goal is to identify and implement useful, reusable subroutines (abstractions) from the provided program examples.
+
+  ## 1. Existing Abstractions
+  Review the following abstractions that have already been created. **Avoid creating new abstractions that are functionally identical to these.**
   {current_abstractions}
 
-  **Output Format:**
-  ```
-  def abstraction_name(*args) -> float:
-      """
-      Description of the abstraction.
-      """
-      # ... implementation ...
-      return score
-  ```
-
-  The arguments to the abstraction method are up to you to decide.Do not return more than {max_abstractions} abstractions. If you do not believe there are any useful abstractions, return an empty list. 
-  Do not return any abstractions which are just the calculate_interestingness function themselves. Do not return any abstractions which do error-handling, or anything else unrelated to calculation of the interestingness.
-  Keep the documentation concise. Do not name any abstractions you make the same name as any of the abstractions already provided, and do not name it `calculate_interestingness`.
-  You can make abstractions which are improvements over other abstractions, if you think they are useful and distinct or more general. If you make an improvement abstraction, add "_vn" for some n to the end of the name to ensure a distinct name.
-  Importantly, please do not make abstractions which seem to do things already handled by other abstractions! Do not "abstract" the abstractions themselves, and do not make an entire given program an abstraction, you can and should do smaller subroutines.
-  Make sure the abstractions you generate are syntactically correct and do not call variables which don't exist. The abstractions you choose do not have to be common to many of the given functions, they should just abstract out useful operations which are not already handled by other abstractions.
-  You can compose abstractions if you think it makes sense to do so, but importantly, make sure to keep the abstractions *general* - do not hard-code values which could be passed as arguments, for instance. YOU MUST PROVIDE THE IMPLEMENTATION OF THE ABSTRACTIONS YOU RETURN!
-  You should prefer making abstractions from functions which have higher scores. MAKE SURE YOU DON'T CREATE A NEW ABSTRACTION WHICH IS THE SAME AS AN EXISTING ABSTRACTION, BUT WITH A DIFFERENT NAME!
-
-  Here are the functions (program examples) you are given:
+  ## 2. Program Examples to Analyze
+  Here are the programs to analyze, along with their performance scores. You should **prioritize creating abstractions from programs with higher scores**, as they are more likely to contain useful logic.
   {program_examples}
 
-abstraction_system_prompt: |
-  You are a helpful assistant that identifies useful abstractions/subroutines in a set of given functions. An abstraction is not just a subprogram, but one which can also abstract out constant multipliers and other operations, if desired.
-  You will be given a set of functions used to calculate interestingness along with a score indicating their value. If you believe that there are
-  useful abstractions or subroutines in these functions, you should identify them and return them in a list of
-  python code blocks, each representing an abstraction, along with a short description of the abstraction as a docstring. Use your discretion,
-  but abstractions can be fairly general.
+  ## 3. Your Task & Guiding Principles
+  Carefully analyze the program examples and identify common or useful patterns that can be generalized into new abstractions.
+  - An abstraction should be a **small, reusable function** that captures a specific calculation or logical step.
+  - Good abstractions are **general**. Instead of hard-coding values, define them as function arguments. For example, if you see `(x - y) * 0.5` in a program, a good abstraction would be `def scaled_difference(a, b, factor): return (a - b) * factor`, not `def specific_difference(a, b): return (a - b) * 0.5`.
+  - You can create **improved or generalized versions** of existing abstractions. If you do, append `_v2`, `_v3`, etc., to the original name to ensure it is unique.
+  - You may also **compose existing abstractions** to create a new, more powerful one.
 
-  You should only return the python code blocks and docstrings, nothing else.
+  ## 4. Required Output Format
+  Provide your response as a list of Python functions. Each function must have a concise docstring explaining its purpose. Use descriptive argument names.
+
+  ```python
+  def new_abstraction_name(arg1, arg2: float) -> any:
+      """
+      A concise description of what this abstraction calculates.
+      """
+      # ... implementation ...
+      return result
